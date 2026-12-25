@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { buildStorybook, corner, manifestOf, ok, readPng, script, tempDir } from './helpers.ts';
+import { buildStorybook, corner, manifestOf, ok, readJson, readPng, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-isolation-');
 
@@ -39,6 +39,67 @@ describe('a story that shows the date and something random', () => {
     assert.ok(one && two);
     assert.deepEqual(corner(one), [255, 0, 0]);
     assert.ok(readPng(one).data.equals(readPng(two).data));
+  });
+});
+
+describe('a story with an SVG that moves by itself', () => {
+  it('is captured without the animation, and stands still in the snapshot too', () => {
+    const dir = path.join(tmp, 'svg');
+    const box = { title: 'SVG', width: 100, height: 20, color: '#ff0000' };
+    // Red, and blue for as long as it is animated.
+    const animate = '<animate attributeName="fill" values="#00f" dur="1s" repeatCount="indefinite"/>';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#f00">${animate}</rect></svg>`;
+    buildStorybook(dir, [
+      { ...box, id: 'svg--inline', name: 'Inline', html: svg },
+      { ...box, id: 'svg--image', name: 'Image', image: `data:image/svg+xml,${encodeURIComponent(svg)}` },
+      // The browser setting that stops it takes the place of Playwright's, which give a page a mouse where there is none (CI).
+      {
+        ...box,
+        id: 'svg--mouse',
+        name: 'Mouse',
+        html: '<style>@media (hover: none), (pointer: none) { div { background: #00f !important } }</style>',
+      },
+    ]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
+    const { html } = readJson<{ html: string }>(path.join(shots, 'svg--inline__light.snapshot.json'));
+    assert.match(html, /<rect [^>]*><\/rect>/);
+  });
+});
+
+describe('a story with an SVG that draws itself in', () => {
+  it('is captured as it is in the end, and so is its snapshot', () => {
+    const dir = path.join(tmp, 'svg-end');
+    const rect = (attrs: string, animation = '') => `<rect width="20" height="20" ${attrs}>${animation}</rect>`;
+    const toRed = '<animate fill="freeze" attributeName="fill" begin="0.3s" dur="0.2s" values="#00f;#f00"/>';
+    const move = '<animateTransform fill="freeze" attributeName="transform" type="translate" dur="0.2s" values="20 0;0 0"/>';
+    const grow = '<animateTransform fill="freeze" attributeName="transform" type="scale" dur="0.2s" values="0;1"/>';
+    const turn = '<animateTransform fill="freeze" additive="sum" attributeName="transform" type="rotate" dur="0.2s" values="0;360"/>';
+    // Red in the end. Blue is the start, or what comes only with a click.
+    const drawings = {
+      attribute: rect('fill="#00f"', toRed),
+      set: rect('fill="#00f"', '<set attributeName="fill" begin="0.2s" to="#f00"/>'),
+      style: rect('style="fill:#00f"', toRed),
+      transform: rect('fill="#00f"') + rect('fill="#f00" transform="translate(20)"', move),
+      // The CSS goes before the attribute that is animated.
+      css: rect('fill="#00f"') + rect('fill="#f00" x="20" style="transform:translate(-20px)"', grow),
+      // One more turn of what is already moved: the turn alone would leave it elsewhere.
+      sum: rect('fill="#f00" x="20" transform="translate(-20)"', turn),
+      click: rect('fill="#f00"', '<set fill="freeze" attributeName="fill" begin="click" to="#00f"/>'),
+    };
+    const stories = Object.entries(drawings).map(([id, drawing]) => ({ id, html: `<svg width="20" height="20">${drawing}</svg>` }));
+    const attach = "this.parentElement.attachShadow({ mode: 'open' }).append(this.nextElementSibling)";
+    stories.push({ id: 'shadow', html: `<div><img src="data:," onerror="${attach}">${stories[0]?.html}</div>` });
+    buildStorybook(
+      dir,
+      stories.map(({ id, html }) => ({ id: `svg--${id}`, title: 'SVG', name: id, width: 100, height: 20, color: '#00f', html })),
+    );
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
+    const { html } = readJson<{ html: string }>(path.join(shots, 'svg--attribute__light.snapshot.json'));
+    assert.match(html, /<rect [^>]*fill="#f00"[^>]*><\/rect>/);
   });
 });
 

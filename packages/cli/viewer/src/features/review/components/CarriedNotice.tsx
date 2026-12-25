@@ -3,13 +3,13 @@ import { Button, WarningIcon } from '@storydiff/ui/react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getStoryLooks } from '../../../lib/model.ts';
+import { focusStoryTree } from '../../../lib/treeFocus.ts';
 import { dropCarried } from '../../../stores/review.ts';
 import { getModel } from '../../../stores/viewer.ts';
 
 const handleDrop = (): void => {
   dropCarried();
-  // The button is gone: the keyboard goes on in the story list.
-  document.querySelector<HTMLElement>('[role="tree"] [tabindex="0"]')?.focus();
+  focusStoryTree();
 };
 
 /** Over the open story: some decisions are not the reader's own. They came with the link, which anyone can write. */

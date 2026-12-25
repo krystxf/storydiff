@@ -8,7 +8,8 @@
 // the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
-// the whole job) the error screen is screenshotted like any other story, without the stack.
+// the whole job) the error screen is screenshotted like any other story, without the stack, and the log
+// has the message.
 
 import path from 'node:path';
 
@@ -67,6 +68,7 @@ async function checkA11y(page: Page): Promise<A11yResults> {
         html: n.html.slice(0, 300),
         failureSummary: (n.failureSummary ?? '').slice(0, 600),
       })),
+      ...(r.nodes.length > MAX_NODES_PER_RULE && { allTargets: r.nodes.map((n) => n.target) }),
     }));
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
 }
@@ -152,14 +154,17 @@ const captureStories = Effect.gen(function* () {
     const loading = yield* settle(page, `${origin}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`);
     const failure = yield* browserCall(() => page.evaluate(storyFailure));
     if (failure && isErrorScreenFailure) return yield* new Failure({ message: failure });
+    if (failure) say('!', task, failure);
 
-    const outside = yield* runInPage(page, areaCode, storyArea, undefined);
+    // The error screen is the whole page, whatever the story left outside its root when it threw.
+    const outside = failure ? { portals: [], area: null } : yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;
     yield* fs.writeFile(path.join(outDir, file), yield* browserCall(() => screenshot(page, outside)));
     const unsettled = loading && `captured while it was still loading: ${loading.replace(origin, '')}`;
     if (unsettled) say('!', task, unsettled);
     // The screenshot is what is checked; a snapshot or an accessibility check that fails is only a missing extra.
     const saveSnapshot = Effect.gen(function* () {
+      if (failure) return undefined; // only the screenshot has the error screen: a snapshot leaves out what is Storybook's own, as axe does
       const { snapshot, late } = yield* runInPage(page, snapshotCode, snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
       if (late.length) say('!', task, `snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
       const json = JSON.stringify(snapshot);
@@ -179,7 +184,7 @@ const captureStories = Effect.gen(function* () {
       }),
     );
     let a11y: A11yResults | undefined;
-    if (isA11yOn) {
+    if (isA11yOn && !failure) {
       const results = yield* Effect.result(browserCall(() => checkA11y(page)).pipe(within(EXTRA_TIMEOUT, 'it')));
       if (Result.isSuccess(results)) a11y = results.success;
       else say('!', task, `accessibility not checked: ${results.failure.message}`);
@@ -192,6 +197,7 @@ const captureStories = Effect.gen(function* () {
       theme,
       file,
       storyFile: files.get(id),
+      ...(failure && { error: failure }),
       ...(unsettled && { unsettled }),
       ...(savedSnapshot && { snapshot: savedSnapshot }),
       ...(a11y && { a11y }),
