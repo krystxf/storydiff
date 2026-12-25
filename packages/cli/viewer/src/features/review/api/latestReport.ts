@@ -16,6 +16,9 @@ import { getReviewComments, stopGuard } from './commentReview.ts';
 const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.String }));
 /** GitHub gives the same answer for a minute, and answers 60 questions an hour. */
 const PAUSE_MS = 60_000;
+/** Someone who did nothing for this long waits, or is away. */
+const WORK_MS = 10_000;
+const USES = ['pointerdown', 'keydown', 'wheel'];
 
 const goTo = ({ url, at }: { url: string; at: number }): void => {
   const state = viewerStore.get();
@@ -34,7 +37,7 @@ const goTo = ({ url, at }: { url: string; at: number }): void => {
   location.assign(`${url}${hash}`);
 };
 
-/** Look for a newer report now, and whenever the reader comes back to the page. Returns a function that stops. */
+/** Look for a newer report now, whenever the reader comes back to the page, and for two minutes after each. Returns a function that stops. */
 export const startLatestReport = (): (() => void) => {
   const { reviewData } = viewerStore.get();
   if (reviewData.kind !== 'data' || reviewData.data.isPrivate) return () => {};
@@ -42,29 +45,49 @@ export const startLatestReport = (): (() => void) => {
   // NOTE: from the link, which anyone can write: it names one build, and says nothing about later ones.
   const wentTo = readDraft(location.hash)?.to;
   let askedAt = -Infinity;
+  let usedAt = -Infinity;
   let isStopped = false;
 
-  const look = Effect.gen(function* () {
-    // NOTE: never under the reader's hands. The next return to the page asks again.
-    const isBusy = (): boolean => isStopped || isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft();
-    if (isBusy() || performance.now() - askedAt < PAUSE_MS) return;
-    askedAt = performance.now();
-    const answer = yield* Effect.tryPromise(async (signal): Promise<unknown> => {
-      // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Effect's HTTP client would add 45 kB to every report
-      const response = await fetch(`${api}/repos/${repository}/issues/comments/${commentId}`, { signal });
-      return response.json();
-    });
-    const { body } = yield* readComment(answer);
-    const latest = readLatestBuild(body, reviewData.data);
-    if (!latest || latest.at <= build.at || latest.at === wentTo) return;
-    if (isBusy()) askedAt = -Infinity;
-    else goTo(latest);
-  }).pipe(Effect.ignore); // Offline, over the limit, or no such comment: this report goes on as it is.
-  const handleFocus = (): void => void Effect.runFork(look);
+  const look = Effect.fnUntraced(
+    function* (isReturn: boolean) {
+      // NOTE: never under the reader's hands. The next look asks again.
+      const isBusy = (): boolean =>
+        isStopped ||
+        isTyping(document.activeElement) ||
+        isOverlayOpen() ||
+        hasRejectDraft() ||
+        (!isReturn && performance.now() - usedAt < WORK_MS);
+      // NOTE: a hidden page leaves the question to the moment the reader returns: it can be asked once a minute.
+      if (document.hidden || isBusy() || performance.now() - askedAt < PAUSE_MS) return;
+      askedAt = performance.now();
+      const answer = yield* Effect.tryPromise(async (signal): Promise<unknown> => {
+        // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Effect's HTTP client would add 45 kB to every report
+        const response = await fetch(`${api}/repos/${repository}/issues/comments/${commentId}`, { signal });
+        return response.json();
+      });
+      const { body } = yield* readComment(answer);
+      const latest = readLatestBuild(body, reviewData.data);
+      if (!latest || latest.at <= build.at || latest.at === wentTo) return;
+      if (isBusy()) {
+        askedAt = -Infinity;
+        return;
+      }
+      // NOTE: a second jump would cancel the first, which can take a while: the report is one large file.
+      isStopped = true;
+      goTo(latest);
+    },
+    (look) => Effect.ignore(look),
+  ); // Offline, over the limit, or no such comment: this report goes on as it is.
+  // NOTE: the report with a review that was just posted takes about a minute, and the reader may wait for it here.
+  const lookLater = Effect.repeat(Effect.delay(look(false), PAUSE_MS), { times: 1 });
+  const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(true), lookLater));
+  const handleUse = (): void => void (usedAt = performance.now());
   handleFocus();
   window.addEventListener('focus', handleFocus);
+  for (const use of USES) window.addEventListener(use, handleUse, { capture: true, passive: true });
   return () => {
     isStopped = true;
     window.removeEventListener('focus', handleFocus);
+    for (const use of USES) window.removeEventListener(use, handleUse, { capture: true });
   };
 };
