@@ -35,7 +35,7 @@
       "entry": [
         "src/cli.ts!",
         "src/native-a11y/{probe,story}.ts!", // story.ts: the React Native capture, built to dist/native, imports it
-        "src/{status,capture,diff,html-report,publish-attachments,evaluate,review-slot}.ts!",
+        "src/{status,capture,diff,html-report,evaluate,review-slot}.ts!",
         "__tests__/**/*.test.ts",
         "__tests__/fixture/build.ts",
         "viewer/{vite.config.ts,src/app/main.tsx,__tests__/*.test.ts}",

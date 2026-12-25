@@ -33,8 +33,8 @@ const savedApprovals = (file: string) => readApprovals(file).pipe(cannotKeep);
  * Where the approvals of the checkout are kept. Fails when no review can follow: now, not after the builds and the
  * screenshots, which take minutes.
  */
-export const prepareReview = Effect.fnUntraced(function* (port: string | boolean | undefined, repoRoot: string) {
-  if (typeof port === 'string') yield* checkPort(Number(port));
+export const prepareReview = Effect.fnUntraced(function* (port: string | undefined, repoRoot: string) {
+  if (port !== undefined) yield* checkPort(Number(port));
   const file = yield* approvalsPath(repoRoot).pipe(cannotKeep);
   yield* savedApprovals(file);
   return file;

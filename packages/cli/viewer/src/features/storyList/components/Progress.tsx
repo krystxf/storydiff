@@ -2,6 +2,7 @@ import { Button } from '@storydiff/ui/react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
+import { focusStoryTree } from '../../../lib/treeFocus.ts';
 import { askApproveAll, askSubmit, canSubmit } from '../../../stores/reviewDialogs.ts';
 import { formatEverywhere, getProgress, hasUndecided, isReviewOver, type Progress as Counts } from '../../../stores/selectors.ts';
 import { clearViewed } from '../../../stores/viewed.ts';
@@ -43,6 +44,11 @@ const selectProgress = (state: ViewerState) => ({
   canSubmit: canSubmit(state),
 });
 
+const handleClear = (): void => {
+  clearViewed();
+  focusStoryTree();
+};
+
 const formatWidth = (count: number, total: number): string => `${total ? (count / total) * 100 : 0}%`;
 
 /** Viewed marks (a file) or the review's decisions (storydiff --review): a count, a bar, and a note. */
@@ -54,7 +60,7 @@ export const Progress = () => {
     <div className="progress" id="progress" hidden={!visual.length}>
       <div className="progress-line">
         <span id="progress-text">{formatProgress(progress, isReview)}</span>
-        <button type="button" className="link-button" id="clear-viewed" hidden={!done || isReview} onClick={clearViewed}>
+        <button type="button" className="link-button" id="clear-viewed" hidden={!done || isReview} onClick={handleClear}>
           Clear
         </button>
       </div>

@@ -86,11 +86,7 @@ export const startSession = Effect.fnUntraced(function* (
   const total = known.size;
   let now: Decisions = { saved: yield* readApprovals(file), rejected: {} };
   const run = crypto.randomBytes(6).toString('hex');
-  yield* resetRejections(
-    file,
-    items.map((i) => i.key),
-    run,
-  );
+  yield* resetRejections(file, items, run);
   let endedWith: Ended | null = null;
   const ended = yield* Deferred.make<Ended>();
 

@@ -33,7 +33,7 @@ export const getStoryId = (item: Item): string => item.id;
 const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
 /** An unchanged story there is something to show of: rendered (web), or its screenshot (React Native). */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
-/** How many elements violate the rules: a rule lists 20, and has every target when it found more (React Native). */
+/** How many elements violate the rules: a rule lists 20, and has every target when it found more. */
 export const countElements = (rules: readonly A11yRule[]): number =>
   rules.reduce((sum, rule) => sum + (rule.allTargets?.length ?? rule.nodes.length), 0);
 export const getIssueCount = (item: Item): number => countElements(item.a11y?.violations ?? []);
