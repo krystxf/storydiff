@@ -29,6 +29,7 @@ const MIME: Record<string, string> = {
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
   '.txt': 'text/plain',
+  '.wasm': 'application/wasm', // or WebAssembly.instantiateStreaming() refuses it
 };
 
 /**

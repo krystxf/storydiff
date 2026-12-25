@@ -189,6 +189,25 @@ describe('a review in the report of a pull request', () => {
     );
   });
 
+  it('shows the comments under the list, or above the story where the sidebar has no place for them', async () => {
+    const data = reviewOf([{ login: 'ann', entries: [entry('card--default__dark', 'rejected', 'Too tall')] }]);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto(`${reportWith('place', data)}#card--default__dark`);
+    const underList = page.locator('.sidebar #discussion');
+    const aboveStory = page.locator('.detail #discussion');
+    await underList.waitFor();
+    await page.locator('#focus').click();
+    await aboveStory.waitFor();
+    await page.locator('#focus').click();
+    await underList.waitFor();
+    await page.setViewportSize({ width: 1400, height: 600 });
+    await aboveStory.waitFor();
+    // The keyboard scrolls the list alone: in a sidebar that overflows, the open story's row could end up out of sight.
+    assert.equal(await page.locator('.sidebar').evaluate((el) => el.scrollHeight - el.clientHeight), 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await aboveStory.waitFor();
+  });
+
   it('starts on what is not approved on the pull request, and still lets that be decided', async () => {
     const approved = ['button--primary__dark', 'button--primary__light'].map((story) => entry(story, 'approved'));
     await page.goto(reportWith('approved', reviewOf([{ login: 'octocat', entries: approved }])));

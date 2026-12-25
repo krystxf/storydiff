@@ -143,6 +143,8 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     if (!to) throw new Error('its copy lacks some of its elements'); // a custom element is made anew in it
     const tag = from.tagName.toLowerCase();
     if (['script', 'noscript', 'style', 'link', 'iframe', 'object', 'embed'].includes(tag)) return void drop.push(to);
+    // An SVG animation, which the screenshot does not have either: it would go on in the report.
+    if (['animate', 'animatemotion', 'animatetransform', 'set'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
     if (isTag(from, 'canvas')) {
       showDrawing(from, to);
