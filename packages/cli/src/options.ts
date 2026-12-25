@@ -102,7 +102,7 @@ export function parseOptions(argv: string[]): Options {
     if (inline === undefined && value.startsWith('--'))
       throw new Error(`--${name} needs a value, and is followed by ${value}. If that is the value: --${name}=${value}`);
     if (!value.trim() && !CAN_BE_EMPTY.has(name)) throw new Error(`--${name} needs a value (got an empty one).`);
-    args[name] = value;
+    args[name] = name === 'device' && args.device ? `${args.device},${value}` : value;
   }
   if (args.help || args.version) return { args, ref: undefined };
 
