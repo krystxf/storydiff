@@ -287,6 +287,7 @@ function app(): void {
 const [role, ...args] = process.argv.slice(2);
 if (role === 'app') app();
 else if (role === 'xcrun' && args[0] === 'simctl') simctl(args.slice(1));
+else if (role === 'xcrun' && args.at(-1) === '--show-sdk-version') say('26.5');
 else if (role === 'adb') adb(args);
 else if (role === 'emulator') emulator(args);
 else if (role === 'xcodebuild') xcodebuild(args);

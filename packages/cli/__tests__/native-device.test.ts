@@ -10,8 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
+import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
 import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
@@ -151,6 +153,25 @@ describe('the simulator', () => {
       `iPhone 18 Pro Max is not installed with iOS 26.5 (it has iOS 27.2): using ${r.device.name} (iOS 26.5). ` +
         'Choose one with --device "<name>", or drop --os to use iPhone 18 Pro Max.',
     );
+  });
+
+  it('is one that the selected Xcode can build an app for', async () => {
+    const list = JSON.stringify(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]));
+    const choose = async (platform: 'ios' | 'react-native', sdk: string, name?: string) => {
+      const xcrun = fakeCommands((_, ...args) => ({
+        stdout: args.includes('--show-sdk-version') ? `${sdk}\n` : args[1] === 'list' ? list : '',
+      }));
+      const { device, warning } = await runEffect(chooseDevice({ platform, device: name }, 'darwin').pipe(Effect.provide(xcrun)));
+      return [device.platform === 'ios' && `${device.name}, ${device.os}`, warning];
+    };
+    assert.deepEqual(await choose('ios', '27.2'), ['iPhone 18 Pro Max, iOS 27.2', undefined]);
+    const [older, warning] = await choose('ios', '26.5');
+    assert.equal(older, 'iPhone 17 Pro Max, iOS 26.5');
+    const leftOut = /\nThe selected Xcode builds for iOS [\d.]+ at most, so it cannot use:\n.* {2}iPhone 18 Pro Max \(iOS 27\.2\)/s;
+    assert.match(String(warning), leftOut);
+    await assert.rejects(choose('ios', '26.5', DEFAULT_DEVICE), /^Failure: No iPhone simulator is named "iPhone 18 Pro Max"/);
+    await assert.rejects(choose('ios', '18.2'), leftOut);
+    assert.deepEqual(await choose('react-native', '18.2'), ['iPhone 18 Pro Max, iOS 27.2', undefined], 'Expo Go is not built by Xcode');
   });
 
   it('knows a booted one, which is then left running', () => {

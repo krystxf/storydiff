@@ -442,7 +442,8 @@ emulator or a phone (the Android SDK, and a JDK for Gradle; on macOS or Linux), 
 commit in a temporary git
 worktree, and opens the report. The branch argument, `--review`, `--json`, the approvals and
 [the device](#which-device) are as for React Native, except that an Android app runs on the emulator that
-runs, else the first virtual device, on macOS too.
+runs, else the first virtual device, on macOS too, and an iOS app only on a simulator whose iOS is not newer
+than the SDK of the selected Xcode.
 
 | Option              | Default                 | Description                                                                                                                                                                                          |
 | ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
