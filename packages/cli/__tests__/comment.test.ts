@@ -130,7 +130,7 @@ describe('evaluate.ts: the pure half', () => {
     );
     assert.match(
       r.body,
-      /\n<img src="https:\/\/avatars\.example\/ann\?s=1&amp;v=4" width="20" height="20" alt=""> <a href="https:\/\/github\.example\/ann">ann<\/a> ✅ 1 approved · <img [^>]*> <a [^>]*>ben<\/a> ❌ 1 rejected\n/,
+      /\n<img [^>]*> <a [^>]*>ben<\/a> ❌ 1 rejected · <img src="https:\/\/avatars\.example\/ann\?s=1&amp;v=4" width="20" height="20" alt=""> <a href="https:\/\/github\.example\/ann">ann<\/a> ✅ 1 approved\n/,
     );
     // Rejected in both themes for the same reason: said once.
     r = render(report, [{ login: 'ben', entries: [entry(light, 'rejected', 'No'), entry(dark, 'rejected', 'No')] }]);
