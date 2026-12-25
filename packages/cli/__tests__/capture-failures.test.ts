@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 
 import type { Report } from '../src/report.ts';
 import { buildStorybook, descendants, manifestOf, ok, reportOf, root, script, tempDir, type FixtureStory } from './helpers.ts';
@@ -105,6 +105,35 @@ describe('a story that throws, without --story-errors', () => {
     });
     messages.forEach((message, n) => assert.ok(pictures[0]![n] === pictures[1]![n], message));
     assert.equal(new Set(pictures[0]).size, messages.length);
+  });
+
+  describe('in the report of the action', () => {
+    const dir = path.join(tmp, 'throws-report');
+    let report: Report;
+    before(() => {
+      const box: FixtureStory = { id: 'breaks--story', title: 'Box', name: 'Story', width: 100, height: 20, color: '#ff0000', a11y: 'img' };
+      const always = { ...box, id: 'always--story', throws: 'No theme' };
+      for (const [side, stories] of Object.entries({
+        base: [box, always],
+        head: [{ ...box, throws: 'No label' }, always, { ...box, id: 'new--story', throws: 'No data' }],
+      })) {
+        buildStorybook(path.join(dir, side), stories);
+        ok(script('capture.ts', ['--static', `${side}/storybook-static`, '--out', `shots-${side}`], dir));
+      }
+      ok(script('diff.ts', ['--base', 'shots-base', '--head', 'shots-head', '--out', 'out'], dir));
+      report = reportOf(path.join(dir, 'out'));
+    });
+
+    it('is shown by its screenshot, which has the error screen: a snapshot of it would be empty', () => {
+      assert.deepEqual(
+        report.items.map((i) => [i.id, i.status, i.images?.after, i.snapshots?.after]),
+        [
+          ['always--story', 'unchanged', 'always--story__light.after.png', undefined],
+          ['breaks--story', 'changed', 'breaks--story__light.after.png', undefined],
+          ['new--story', 'added', 'new--story__light.after.png', undefined],
+        ],
+      );
+    });
   });
 });
 
