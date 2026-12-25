@@ -126,8 +126,6 @@ describe('native-a11y: asking the app over the channel', () => {
       name: 'Save',
       nativeChildren: ['SymbolView'],
       role: 'button',
-      hint: 'Saves',
-      state: { disabled: true },
       hitSlop: { top: 4, left: 3, bottom: 2, right: 1 },
     };
     const text: Full<'text'> = {

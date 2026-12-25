@@ -67,8 +67,6 @@ type NativeA11yProps = {
    */
   nativeChildren?: string[];
   role?: string;
-  hint?: string;
-  state?: Record<string, unknown>;
   hitSlop?: Insets;
 };
 

@@ -41,8 +41,6 @@ const controlFields = {
   name: Schema.String,
   nativeChildren: optional.strings,
   role: optional.string,
-  hint: optional.string,
-  state: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   hitSlop: Schema.optionalKey(
     Schema.Struct({ top: optional.number, left: optional.number, bottom: optional.number, right: optional.number }),
   ),

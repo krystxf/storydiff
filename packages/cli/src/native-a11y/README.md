@@ -181,7 +181,7 @@ Sample tree (`ui-collapsible--default`, light):
 { "source": "rn-fiber-probe", "platform": "ios", "storyId": "components-ui-collapsible--default",
   "elements": [
    { "id": "e2", "hostType": "RCTView", "path": "Story > RCTView > RCTView > RCTView", "kind": "touchable",
-     "accessible": true, "name": "Tap to expand", "state": {}, "frame": { "x": 24, "y": 71, "width": 342, "height": 24 } },
+     "accessible": true, "name": "Tap to expand", "frame": { "x": 24, "y": 71, "width": 342, "height": 24 } },
    { "id": "e5", "hostType": "RCTText", "path": "Story > RCTView > RCTView > RCTView > RCTText", "kind": "text",
      "insideAccessible": true, "text": "Tap to expand", "color": "#000000", "fontSize": 14, "fontWeight": "500",
      "backgroundColor": "#ffffff", "frame": { "x": 56, "y": 72.67, "width": 93, "height": 20.33 } } ] }

@@ -29,8 +29,6 @@ export type ColorMeasurement =
       status: 'measured';
       fg: Rgb;
       bg: Rgb;
-      textPixels: number;
-      backgroundShare: number;
       /** The median width of the glyphs' core, in screenshot pixels (see strokeWidth). */
       strokeWidth: number;
     }
@@ -162,7 +160,7 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
       bg,
     };
   }
-  return { status: 'measured', fg, bg, textPixels: text.length, backgroundShare: share, strokeWidth: strokeWidth(core, r) };
+  return { status: 'measured', fg, bg, strokeWidth: strokeWidth(core, r) };
 }
 
 /**
