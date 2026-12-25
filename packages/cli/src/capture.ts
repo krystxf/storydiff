@@ -8,7 +8,8 @@
 // the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
-// the whole job) the error screen is screenshotted like any other story, without the stack.
+// the whole job) the error screen is screenshotted like any other story, without the stack, and the log
+// has the message.
 
 import path from 'node:path';
 
@@ -152,6 +153,7 @@ const captureStories = Effect.gen(function* () {
     const loading = yield* settle(page, `${origin}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`);
     const failure = yield* browserCall(() => page.evaluate(storyFailure));
     if (failure && isErrorScreenFailure) return yield* new Failure({ message: failure });
+    if (failure) say('!', task, failure);
 
     const outside = yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;

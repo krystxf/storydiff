@@ -109,6 +109,7 @@ describe('a story that throws, without --story-errors', () => {
 
   describe('in the report of the action', () => {
     const dir = path.join(tmp, 'throws-report');
+    let log = '';
     let report: Report;
     before(() => {
       const box: FixtureStory = { id: 'breaks--story', title: 'Box', name: 'Story', width: 100, height: 20, color: '#ff0000', a11y: 'img' };
@@ -118,7 +119,7 @@ describe('a story that throws, without --story-errors', () => {
         head: [{ ...box, throws: 'No label' }, always, { ...box, id: 'new--story', throws: 'No data' }],
       })) {
         buildStorybook(path.join(dir, side), stories);
-        ok(script('capture.ts', ['--static', `${side}/storybook-static`, '--out', `shots-${side}`], dir));
+        log = ok(script('capture.ts', ['--static', `${side}/storybook-static`, '--out', `shots-${side}`], dir)).stderr;
       }
       ok(script('diff.ts', ['--base', 'shots-base', '--head', 'shots-head', '--out', 'out'], dir));
       report = reportOf(path.join(dir, 'out'));
@@ -133,6 +134,11 @@ describe('a story that throws, without --story-errors', () => {
           ['new--story', 'added', 'new--story__light.after.png', undefined],
         ],
       );
+    });
+
+    it('is named in the log, with its error', () => {
+      for (const [id, message] of Object.entries({ always: 'No theme', breaks: 'No label', new: 'No data' }))
+        assert.ok(log.includes(`! ${id}--story [light]: The story threw an error: ${message}`), log);
     });
   });
 });
