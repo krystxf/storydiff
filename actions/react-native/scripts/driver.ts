@@ -58,9 +58,9 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
     resetApp: stopApp,
     stopApp,
     // `simctl openurl` asks "Open in Expo Go?" on a simulator where nothing approved the exp scheme
-    // (Expo CLI approves it when it opens the app). Expo Go's launch argument needs no approval; the
-    // other arguments set its preferences for this launch only: no introduction to the developer
-    // menu (a newly installed Expo Go shows it over the story) and no floating tools button.
+    // (device.ts does, for the action). Expo Go's launch argument needs no approval; the other
+    // arguments set its preferences for this launch only: no introduction to the developer menu
+    // (a newly installed Expo Go shows it over the story) and no floating tools button.
     openUrl: (url) =>
       opensApp
         ? simctl(
