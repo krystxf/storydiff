@@ -28,6 +28,9 @@ orig="$(git rev-parse HEAD)"
 # What others changed in between is in the head, so it has to be in the base too.
 if [ "$orig" = "${GITHUB_SHA:-}" ] && git rev-parse -q --verify "$orig^2" > /dev/null; then
   STORYDIFF_BASE_SHA="$(git rev-parse "$orig^1")"
+else # another checkout, such as the pull request's own commit: compare with the commit it branched
+  # off. A shallow clone may not have that one.
+  STORYDIFF_BASE_SHA="$(git merge-base "$orig" "$STORYDIFF_BASE_SHA" 2> /dev/null || echo "$STORYDIFF_BASE_SHA")"
 fi
 git checkout -q --force --detach "$STORYDIFF_BASE_SHA"
 trap 'git checkout -q --force --detach "$orig"' EXIT

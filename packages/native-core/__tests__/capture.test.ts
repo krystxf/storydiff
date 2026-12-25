@@ -204,15 +204,23 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   assert.equal(res.status, 1);
   assert.match(res.stderr, /Usage: /);
 
-  // A shallow clone has no parents of GitHub's merge: the base of the event stays.
-  git('checkout', '-q', '--detach', base);
-  assert.equal(capture({ GITHUB_SHA: base, STORYDIFF_BASE_SHA: head }).status, 0);
+  // A shallow clone has no parents of GitHub's merge and no common commit: the base of the event stays.
+  const shallow = git('commit-tree', '-m', 'shallow', `${base}^{tree}`);
+  git('checkout', '-q', '--detach', shallow);
+  assert.equal(capture({ GITHUB_SHA: shallow, STORYDIFF_BASE_SHA: head }).status, 0);
   assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:head\n');
 
   // GitHub merged the pull request into a newer base than the event names.
+  git('checkout', '-q', '--detach', base);
   fs.writeFileSync(path.join(repo, 'version.txt'), 'newer base');
   git('commit', '-qam', 'newer base');
+  const newer = git('rev-parse', 'HEAD');
   git('merge', '-q', '-s', 'ours', '-m', 'merge', head);
   assert.equal(capture({ GITHUB_SHA: git('rev-parse', 'HEAD') }).status, 0);
   assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:newer base\n');
+
+  // The workflow checked out the pull request's own commit: what changed on main since is not its change.
+  git('checkout', '-q', '--detach', head);
+  assert.equal(capture({ STORYDIFF_BASE_SHA: newer }).status, 0);
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
 });

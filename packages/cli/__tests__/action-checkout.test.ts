@@ -71,7 +71,7 @@ if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, p
         BUILD_COMMAND: buildCommand,
         STATIC_DIR: 'static',
         THEMES: '',
-        BASE_SHA: line('rev-parse', 'HEAD~1'),
+        BASE_SHA: env.BASE_SHA ?? line('rev-parse', 'HEAD~1'),
         ...env,
       },
     });
@@ -144,13 +144,13 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
       return ws.calls().at(-2);
     };
     assert.equal(await baseOf(merge), 'capture .storydiff/base on newer base: base');
-    // The workflow checked out something else: the base of the event stays.
     assert.equal(await baseOf(''), 'capture .storydiff/base on base: base');
+    // The workflow checked out the pull request's own commit: what changed on main since is not its change.
     ws.git('checkout', '-q', 'main');
-    assert.equal(await baseOf(merge), 'capture .storydiff/base on base: base');
-    // Without a second parent, as in a shallow clone, it stays too.
-    ws.git('checkout', '-q', '--detach', `${merge}^1`);
-    assert.match((await baseOf(ws.line('rev-parse', 'HEAD'), merge)) ?? '', /^capture \.storydiff\/base on merge: /);
+    assert.equal(await baseOf(merge, `${merge}^1`), 'capture .storydiff/base on base: base');
+    // A shallow clone has no parents and no common commit: the base of the event stays.
+    ws.git('checkout', '-q', '--detach', ws.line('commit-tree', '-m', 'shallow', `${merge}^{tree}`));
+    assert.equal(await baseOf(ws.line('rev-parse', 'HEAD')), 'capture .storydiff/base on base: base');
   });
 
   it('captures light and dark when the themes input is empty', async () => {

@@ -41,6 +41,9 @@ ORIG="$(git rev-parse HEAD)"
 # What others changed in between is in the head, so it has to be in the base too.
 if [ "$ORIG" = "${GITHUB_SHA:-}" ] && git rev-parse -q --verify "$ORIG^2" > /dev/null; then
   BASE_SHA="$(git rev-parse "$ORIG^1")"
+else # another checkout, such as the pull request's own commit: compare with the commit it branched
+  # off. A shallow clone may not have that one.
+  BASE_SHA="$(git merge-base "$ORIG" "$BASE_SHA" 2> /dev/null || echo "$BASE_SHA")"
 fi
 echo "Capturing the base commit ${BASE_SHA:0:7}…"
 top="$(git rev-parse --show-toplevel)"
