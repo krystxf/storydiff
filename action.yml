@@ -86,8 +86,9 @@ runs:
 
     # A review names the look it is about; the job of a review gets report.json alone, so the look of
     # each changed story (a hash of its head screenshot) goes into it. Before the HTML report is built,
-    # which takes the same looks.
+    # which takes the same looks. When nothing changed there is no HTML report, and the comment says so.
     - name: Record what each change looks like
+      id: looks
       if: github.event_name == 'pull_request'
       shell: bash
       env:
@@ -101,7 +102,7 @@ runs:
     # first check the install against the runner's own store. Like the report, it never blocks the check.
     # Interim: this step goes once the action runs the storydiff-cli package, which ships the viewer.
     - name: Build the report viewer
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       run: |
@@ -119,7 +120,7 @@ runs:
     # The HTML report links to the comment and shows the reviews so far; the comment names the newest build
     # of the report. A failure here leaves a report that nobody can review in, and the comment says so.
     - name: Start the report comment
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       env:
@@ -133,7 +134,7 @@ runs:
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
     - name: Build HTML report
       id: html
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       env:
@@ -328,7 +329,7 @@ runs:
         html=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=storydiff-report.html&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty') || html=""
         if [ -z "$html" ]; then
-          echo "::notice::The HTML report of this commit is gone, so the reviews are only in the comment."
+          echo "::notice::This commit has no HTML report to put the reviews into."
         elif REPORT=report.json node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --start && [ -f review-data.json ] \
           && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$html/zip" > storydiff-report.html \
           && node "${{ github.action_path }}/packages/cli/src/review-slot.ts" --report storydiff-report.html --data review-data.json; then
