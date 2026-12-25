@@ -16,15 +16,19 @@ import type { Image } from './measure.ts';
 import type { NativeTree, Stretch } from './types.ts';
 
 /** What capture writes next to the manifest as a11y.json. */
-type A11yStatus = {
-  checked: boolean;
-  /** Why no story was checked. */
-  reason?: string;
-  /** Stories (a story in one theme) with results. */
-  stories: number;
-  /** Median milliseconds per story: asking the app, and checking. */
-  ms?: { probe: number; check: number };
-};
+type A11yStatus =
+  | {
+      checked: true;
+      /** Stories (a story in one theme) with results. */
+      stories: number;
+      /** Median milliseconds per story: asking the app, and checking. */
+      ms: { probe: number; check: number };
+    }
+  | {
+      checked: false;
+      /** Why no story was checked. */
+      reason: string;
+    };
 
 export const A11Y_OFF_REASON = 'Accessibility checks were turned off.';
 export const PROBE_MISSING_REASON =
@@ -252,7 +256,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
 
   const status = (): A11yStatus => {
     if (stories) return { checked: true, stories, ms: { probe: median(probeMs), check: median(checkMs) } };
-    return { checked: false, reason: opts.enabled ? (reason ?? 'No story could be checked.') : A11Y_OFF_REASON, stories: 0 };
+    return { checked: false, reason: opts.enabled ? (reason ?? 'No story could be checked.') : A11Y_OFF_REASON };
   };
   return { check, status };
 });
