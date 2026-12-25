@@ -230,7 +230,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.deepEqual(checkText('#bbbbbb', '#eeeeee', { disabled: true }), { violations: [], incomplete: [] });
     const img = canvas(100, 40, [255, 255, 255]);
     const r = checkNativeA11y(tree([text({ frame: { x: 300, y: 300, width: 50, height: 20 }, color: '#999' })]), img, { scale: SCALE });
-    assert.deepEqual(r.violations, []);
+    assert.deepEqual(r, { violations: [], incomplete: [] });
   });
 
   it('measures exact colors on a real anti-aliased capture: #3c87f7 on white', () => {

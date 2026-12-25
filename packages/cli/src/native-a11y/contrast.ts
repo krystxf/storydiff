@@ -60,6 +60,7 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
     }
   }
   if (m.status === 'undetermined') {
+    if (m.code === 'offscreen') return; // nothing in the screenshot to review
     out.add('incomplete', 'native-text-contrast', node(e, o, `Could not measure the contrast: ${m.reason}.`));
     return;
   }
