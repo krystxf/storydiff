@@ -48,7 +48,8 @@ function place(type: string, props: Fields, style: Fields, ctx: Ctx, id: string)
   const next: Ctx = {
     path,
     opacity,
-    background: !isTransparent(bg) ? bg : ctx.background,
+    // A color that cannot be read (PlatformColor) still covers those behind it: unknown, not theirs.
+    background: isTransparent(bg) && (bg || !style.backgroundColor) ? ctx.background : bg,
     hidden: ctx.hidden || isHiddenFromA11y(props),
     inText: ctx.inText || TEXT_TYPES.has(type),
     inAccessible: ctx.inAccessible || props.accessible === true,
