@@ -74,7 +74,7 @@ const main = Effect.gen(function* () {
   const reportJson = yield* fs.readFileString(reportPath);
   const report = yield* attempt(() => parseReport(reportJson));
   const files = [...new Set(report.items.flatMap((i) => Object.values(i.images || {})))];
-  if (!token || /^(ghs_|ghr_)/.test(token)) {
+  if (files.length && (!token || /^(ghs_|ghr_)/.test(token))) {
     return yield* new Failure({
       message:
         'Set attachment-token to a user PAT or OAuth token with repository push access; Actions GITHUB_TOKEN cannot upload attachments.',

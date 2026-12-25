@@ -81,7 +81,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
    }
    ```
 
-5. **Create the secret.** Add a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN`. Its value must be a user PAT or OAuth token with push access to the repository. The Actions `GITHUB_TOKEN` can't upload images as PR attachments.
+5. **Create the secret.** Add a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN`. Its value must be a user PAT or OAuth token with push access to the repository. The Actions `GITHUB_TOKEN` can't upload images as PR attachments. Add it as a Dependabot secret too if you use Dependabot: its pull requests don't get Actions secrets.
 
 6. **Add the workflow**, for example `.github/workflows/storydiff-android.yml`:
 

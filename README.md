@@ -45,7 +45,8 @@ and so on): see [Upgrading](#upgrading).
 
 Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN` containing a user PAT or OAuth
 token with push access to the repository. The built-in Actions `GITHUB_TOKEN` cannot upload
-attachments. Keep this token scoped to repositories that need screenshot publishing.
+attachments. Keep this token scoped to repositories that need screenshot publishing. If you use
+Dependabot, add it as a Dependabot secret too: its pull requests don't get Actions secrets.
 
 Add one workflow to your repo (e.g. `.github/workflows/storydiff.yml`):
 

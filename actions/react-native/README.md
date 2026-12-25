@@ -12,7 +12,7 @@ The React Native member of the storydiff family, `krystxf/storydiff/react-native
 
 ## Quickstart
 
-1. Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN`. Its value must be a user PAT or OAuth token with push access to the repository. The Actions `GITHUB_TOKEN` can't upload images as PR attachments.
+1. Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN`. Its value must be a user PAT or OAuth token with push access to the repository. The Actions `GITHUB_TOKEN` can't upload images as PR attachments. Add it as a Dependabot secret too if you use Dependabot: its pull requests don't get Actions secrets.
 2. Add a workflow, for example `.github/workflows/storydiff-rn.yml`:
 
 ```yaml

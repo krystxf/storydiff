@@ -22,13 +22,13 @@ const REPORT = {
 };
 
 /** Run the script with a gh that answers the first `failures` reads of the comment with `status`, then with `answer`. */
-function upload(failures: number, { status = 404, answer = COMMENT } = {}) {
+function upload(failures: number, { status = 404, answer = COMMENT, token = 'user-token', input = REPORT } = {}) {
   const dir = tempDir('storydiff-upload-');
   const reportFile = path.join(dir, 'report.json');
   const reads = path.join(dir, 'reads.log');
   const pauses = path.join(dir, 'pauses.log');
   const preload = path.join(dir, 'no-pause.mjs');
-  fs.writeFileSync(reportFile, JSON.stringify(REPORT));
+  fs.writeFileSync(reportFile, JSON.stringify(input));
   fs.writeFileSync(path.join(dir, 'after.png'), 'png');
   // The script's pauses are written down and not waited for.
   fs.writeFileSync(
@@ -54,7 +54,7 @@ printf '%s' '${answer}'
     NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
     GITHUB_REPOSITORY: 'acme/app',
     PR_NUMBER: '7',
-    GH_TOKEN: 'user-token',
+    GH_TOKEN: token,
     STATUS_TOKEN: '',
     REPORT: reportFile,
   });
@@ -112,6 +112,23 @@ describe('reading an upload comment back', () => {
       assert.ok(!r.stderr.includes('user-token'));
       assert.equal(r.reads.length, 1);
       assert.deepEqual(r.pauses, []);
+    }
+  });
+});
+
+describe('the attachment token', () => {
+  it('is not needed when there is no image to upload: Dependabot does not get it', () => {
+    const input = { ...REPORT, totals: { ...REPORT.totals, added: 0 }, items: [] };
+    const r = upload(0, { token: '', input });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.report, { ...input, imageUrls: {} });
+  });
+
+  it('must be there, and be of a user, when there is one', () => {
+    for (const token of ['', 'ghs_actions']) {
+      const r = upload(0, { token });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /^Set attachment-token to a user PAT/);
     }
   });
 });
