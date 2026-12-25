@@ -9,7 +9,7 @@ import * as Option from 'effect/Option';
 
 import type { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
-import type { parseThemes } from '../../../packages/native-core/scripts/capture-common.ts';
+import type { parseThemes, Theme } from '../../../packages/native-core/scripts/capture-common.ts';
 import {
   decodePng,
   encodePng,
@@ -109,7 +109,7 @@ type PassState = {
 };
 
 /** Capture every story in one theme. */
-const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassState, theme: string) {
+const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassState, theme: Theme) {
   const { platform, outDir, device, metro, a11y, stories, files, app } = pass;
   const fs = yield* FileSystem;
   yield* app.switchTo(theme);
@@ -212,7 +212,7 @@ const screenMoves = Effect.fnUntraced(function* (device: Driver, server: Metro['
 });
 
 type SameScreen = {
-  theme: string;
+  theme: Theme;
   /** The stories that show the same screen. */
   run: Story[];
   /** The stories to ask the app for. */
