@@ -6,8 +6,7 @@ import { describe, it } from 'node:test';
 import type { GhComment } from '../src/github.ts';
 import { reportComments } from '../src/report-comments.ts';
 
-const user = (login: string, type = 'User'): NonNullable<GhComment['user']> => ({
-  type,
+const user = (login: string): NonNullable<GhComment['user']> => ({
   login,
   avatar_url: `https://avatars.example/${login}`,
   html_url: `https://github.example/${login}`,
@@ -22,7 +21,7 @@ const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
 
 describe('evaluate.ts: the pure half', () => {
   it("reportComments: the token's own marked comments, part 1 first, the legacy marker too", () => {
-    const own = user('github-actions[bot]', 'Bot');
+    const own = user('github-actions[bot]');
     const found = reportComments(
       [
         comment('<!-- storydiff-bot part=2 -->\nsecond', { id: 2, user: own }),
