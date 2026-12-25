@@ -106,10 +106,25 @@ describe('evaluate.ts against the API', () => {
       // The same for one that its author edited before the rejection.
       const edited = review('maintainer', entry(item({}), 'rejected'));
       gh.edit(edited, approval.body);
-      assert.equal(await statusNow(), 'success', 'an edit by its author is new');
+      assert.equal(await statusNow(), 'success', 'the approval is as new as its comment');
       review('maintainer', entry(item({}), 'rejected'));
       gh.hide(edited);
       assert.equal(await statusNow(), 'failure');
+    });
+
+    it('an old approval that its author edits stays behind the rejection after it', async () => {
+      const approval = review('maintainer', entry(item({})));
+      const rejection = review('maintainer', entry(item({}), 'rejected'));
+      gh.edit(approval, `${approval.body}\n\nSee my rejection below.`);
+      assert.equal(await statusNow(), 'failure');
+      gh.edit(rejection, approval.body);
+      assert.equal(await statusNow(), 'success', 'the rejection became an approval');
+      gh.edit(approval, rejection.body.replace('"approved"', 'rejected'));
+      assert.equal(await statusNow(), 'pending', 'what cannot be read is as new as the edit');
+      gh.edit(rejection, `${rejection.body}\n`);
+      assert.equal(await statusNow(), 'pending', 'and an approval from before it does not settle it');
+      review('maintainer', entry(item({})));
+      assert.equal(await statusNow(), 'success');
     });
 
     it('a hidden rejection counts as before', async () => {
