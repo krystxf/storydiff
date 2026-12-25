@@ -123,11 +123,12 @@ describe('evaluate.ts against the API', () => {
       assert.equal(await statusNow(), 'success', 'the later approval of the same person stays the later one');
     });
 
-    it('an edit made after the comments were read does not make their old text new', async () => {
-      const approval = review('maintainer', entry(item({})));
-      review('maintainer', entry(item({}), 'rejected'));
-      gh.hide(approval);
-      gh.afterComments = () => gh.edit(approval, 'Never mind.');
+    it('a rejection counts when a comment before it is deleted while the comments are read', async () => {
+      const filler = Array.from({ length: 99 }, () => gh.comment('chatter', 'x'));
+      review('maintainer', entry(item({})));
+      gh.permissions = { maintainer: 'write', other: 'write' };
+      review('other', entry(item({}), 'rejected')); // the first of page 2
+      gh.afterComments = () => (gh.comments = gh.comments.filter((c) => c !== filler[0]));
       assert.equal(await statusNow(), 'failure');
     });
   });
