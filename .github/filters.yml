@@ -41,6 +41,13 @@ native:
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
 
+# The Swift package that an iOS app adds.
+swift:
+  - *shared
+  - 'Package.swift'
+  - 'actions/ios/Sources/**'
+  - 'actions/ios/Tests/**'
+
 # The Storybook of the shared components (packages/ui). Only its build is checked.
 storybook:
   - *shared
