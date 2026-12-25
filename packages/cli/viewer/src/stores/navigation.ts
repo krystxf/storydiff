@@ -40,10 +40,14 @@ const showCapture = (key: string | null): void => {
   const mode: Mode = item && item.status !== 'changed' ? 'single' : state.compareMode;
   viewport.resetToBase();
   clearA11yFocus();
-  const { theme, device = state.device } = item ?? state;
-  if (theme !== state.theme) setStored('theme', theme);
-  if (device !== state.device) setStored('device', device);
-  set({ key, mode, theme, device, isListOpen: false, openCount: state.openCount + 1 });
+  set({ key, mode, isListOpen: false, openCount: state.openCount + 1 });
+};
+/** The theme and the device to look at from now on: of a switch or a link, not of each story that opens. A story that
+ *  changed in one theme only opens in it, and the next one is back in the chosen theme. */
+export const keepChoice = ({ theme, device = get().device }: Item): void => {
+  setStored('theme', theme);
+  setStored('device', device);
+  set({ theme, device });
 };
 
 /** While a search is on: the story open when it began, and the last one it opened itself (as the open one left
@@ -114,15 +118,16 @@ export const openStory = (key: string): void => {
 export const switchTo = (axis: Axis, value: string): void => {
   const item = getCurrent();
   const next = item && getChoices(getModel(), item, axis).find((v) => v[axis] === value);
-  if (next && next !== item) showCapture(next.key);
+  if (!next || next === item) return;
+  keepChoice(next);
+  showCapture(next.key);
 };
 /** Show the open story in its next theme, or on the next device. */
 export const switchToNext = (axis: Axis): void => {
   const item = getCurrent();
   if (!item) return;
   const all = getChoices(getModel(), item, axis);
-  const next = all[(all.indexOf(item) + 1) % all.length];
-  if (next && next !== item) showCapture(next.key);
+  switchTo(axis, all[(all.indexOf(item) + 1) % all.length]?.[axis] ?? '');
 };
 
 /** Scroll the list to the first story filed under a folder path (the crumbs of the title). */

@@ -6,7 +6,7 @@ import type { ReviewDataResult } from '../lib/reviewData.ts';
 import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
 import { getStored, getStoredKey, getStoredSet } from '../lib/storage.ts';
 import { getCollapsedKey, keepCollapsedFor, readCollapsed } from './folders.ts';
-import { openCapture, openFirstUndecided, resetFilters, setStarting } from './navigation.ts';
+import { keepChoice, openCapture, openFirstUndecided, resetFilters, setStarting } from './navigation.ts';
 import { getShown, hasUndecided } from './selectors.ts';
 import { createInitialState, getModel, setReport, viewerStore, type CompareMode } from './viewer.ts';
 import { isCompareMode, setMode } from './viewSwitches.ts';
@@ -61,6 +61,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
       : null,
   });
   const link = readLink(hash);
+  if (link.item) keepChoice(link.item);
   const start = link.item ?? getShown()[0];
   if (start?.status === 'changed' && link.mode) set({ compareMode: link.mode });
   // NOTE: the old Differences view.
@@ -84,6 +85,7 @@ export const followLink = (hash: string): void => {
   if (!item) return;
   if (item.key !== get().key) {
     if (!getShown().some((shown) => shown.key === item.key)) resetFilters();
+    keepChoice(item);
     openCapture(item.key);
   }
   if (item.status === 'changed') setMode(mode ?? '2up');

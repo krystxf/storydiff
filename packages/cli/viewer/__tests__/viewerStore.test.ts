@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { Item, ReportData } from '../src/lib/model.ts';
-import { goToNextUnviewed, setFilter, stepStory } from '../src/stores/navigation.ts';
+import { goToNextUnviewed, setFilter, stepStory, switchToNext } from '../src/stores/navigation.ts';
 import { followLink, initViewer } from '../src/stores/report.ts';
 import { applyReview } from '../src/stores/review.ts';
 import { markViewed } from '../src/stores/viewed.ts';
@@ -73,6 +73,21 @@ it('opens a story on the device that it changed on', () => {
   assert.equal(get().key, 'A__Two__dark');
   stepStory(1);
   assert.equal(get().key, 'B__One__dark');
+});
+
+it('goes back to the chosen theme after a story that changed in another one only', () => {
+  const items = ['A', 'B', 'C'].flatMap((name) => [
+    capture(name, 'dark', 'changed'),
+    capture(name, 'light', name === 'B' ? 'unchanged' : 'changed'),
+  ]);
+  initViewer(createData(items), { kind: 'none' }, '#ui-a__light');
+  stepStory(1);
+  assert.equal(get().key, 'ui-b__dark');
+  stepStory(1);
+  assert.equal(get().key, 'ui-c__light', 'the theme of the link');
+  switchToNext('theme');
+  stepStory(-2);
+  assert.equal(get().key, 'ui-a__dark');
 });
 
 describe('N with nowhere to go', () => {
