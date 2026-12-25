@@ -1,4 +1,4 @@
-import { formatNumber } from '../../../lib/format.ts';
+import { formatStoryCount } from '../../../lib/format.ts';
 import type { Model } from '../../../lib/model.ts';
 import type { Filter } from '../../../stores/viewer.ts';
 
@@ -6,7 +6,7 @@ type EmptyText = { title: string; text: string };
 
 /** What the stage says when no story is open. */
 export const getEmptyText = (
-  { browsable, unchanged, errors }: Pick<Model, 'browsable' | 'unchanged' | 'errors'>,
+  { browsable, count, failedCount }: Pick<Model, 'browsable' | 'count' | 'failedCount'>,
   filter: Filter,
 ): EmptyText => {
   if (browsable.length && filter === 'unchanged')
@@ -17,17 +17,18 @@ export const getEmptyText = (
   if (browsable.length) return { title: 'No story matches', text: 'No story with screenshots matches. Pick another group on the left.' };
 
   // A story that could not be captured may have changed, so the report does not say that nothing did.
-  if (errors.length) {
-    const others = unchanged.length ? `The other ${formatNumber(unchanged.length)} stories look the same as on the base branch. ` : '';
+  // It can be the same in one theme and have failed in another, so the ones that are the same are not counted here.
+  if (failedCount) {
+    const others = count.unchanged ? 'What was compared looks the same as on the base branch. ' : '';
     return {
       title: 'Not everything was compared',
-      text: `${others}${formatNumber(errors.length)} could not be captured, and may have changed: the list names them.`,
+      text: `${others}${formatStoryCount(failedCount)} could not be captured, and may have changed: the list names them.`,
     };
   }
   return {
     title: 'No visual changes',
-    text: unchanged.length
-      ? `All ${formatNumber(unchanged.length)} stories look the same as on the base branch.`
+    text: count.unchanged
+      ? `All ${formatStoryCount(count.unchanged)} look the same as on the base branch.`
       : 'There are no stories in this report.',
   };
 };
