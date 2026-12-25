@@ -190,18 +190,17 @@ export async function snapshotStory({
 }: StoryArea & { timeout: number }): Promise<{ snapshot: Snapshot; late: string[] }> {
   const { toDataUrl, late } = fileLoader(timeout);
   const root = document.getElementById('storybook-root');
-  const source: Element = root ?? document.body;
-  // What the story portalled to the body is in the screenshot, so it is in the snapshot too.
-  const extras = portals.flatMap((n) => document.body.children[n] ?? []).filter((el) => el !== source);
+  // What the story portalled to the body is in the screenshot, so it is in the snapshot too, in the page's order:
+  // what is above the root moves it down.
+  const sources = root ? Array.from(document.body.children).filter((el, n) => el === root || portals.includes(n)) : [document.body];
   // Font files are most of a snapshot's weight, and Storybook ships its own for its interface.
   // Keep only the @font-face rules for families the story's elements actually ask for.
-  const usedFamilies = fontFamilies([source, ...extras]);
+  const usedFamilies = fontFamilies(sources);
   // Not awaited yet: all files share one time limit, so one that never comes must not hold up the others.
   const sheets = Promise.all(
     [...Array.from(document.styleSheets), ...document.adoptedStyleSheets].map((sheet) => sheetCss(sheet, usedFamilies, toDataUrl)),
   );
 
-  const sources = root ? [source, ...extras] : [source];
   const clones = sources.map((el) => el.cloneNode(true)).filter((el) => el instanceof Element);
   const live = sources.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
   const copy = clones.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);

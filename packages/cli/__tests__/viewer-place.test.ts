@@ -24,6 +24,7 @@ const STORIES: FixtureStory[] = [
   { ...story, id: 'box--margin', name: 'Margin', around, child },
   { ...story, id: 'box--dialog', name: 'Dialog', around, child, portal: '#00aa00' },
   { ...story, id: 'box--corner', name: 'Corner', around, child: `${child}left:-12px;top:-12px` },
+  { ...story, id: 'box--banner', name: 'Banner', above: '#ffff00' },
   { ...story, id: 'box--window', name: 'Window', child: `${child}top:10px;width:50vw;height:50vh` },
 ];
 
