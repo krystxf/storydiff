@@ -13,7 +13,7 @@ import { WebSocketConstructor } from 'effect/socket/Socket';
 
 import { attempt, Failure } from '../runtime.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from './probe.ts';
-import type { NativeElement, NativeTree } from './types.ts';
+import type { NativeElement, NativeTree, Stretch } from './types.ts';
 
 const optional = {
   string: Schema.optionalKey(Schema.String),
@@ -69,6 +69,7 @@ const treeSchema = Schema.Struct({
   storyId: Schema.String,
   window: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
   area: Schema.optionalKey(frameSchema),
+  scroll: Schema.optionalKey(Schema.Struct({ height: Schema.Finite, content: Schema.Finite })),
   elements: Schema.Array(Schema.Unknown),
 });
 /** Each element on its own: one that does not fit is left out, and the others are still checked. */
@@ -89,8 +90,8 @@ const resultSchema = Schema.fromJsonString(
 export class ProbeTimeout extends Data.TaggedError('ProbeTimeout')<{ readonly message: string }> {}
 
 export type ProbeClient = {
-  /** The tree of the story on screen; fails when the app does not answer in time. */
-  tree(timeoutMs?: number): Effect.Effect<NativeTree, ProbeTimeout | Failure>;
+  /** The tree of the story on screen, laid out as `stretch` says; fails when the app does not answer in time. */
+  tree(stretch?: Stretch, timeoutMs?: number): Effect.Effect<NativeTree, ProbeTimeout | Failure>;
 };
 
 /** A connection to the app, closed with the scope. */
@@ -112,7 +113,7 @@ export const connectProbe = Effect.fnUntraced(function* (wsUrl: string) {
     const [reply] = result.value.args;
     waiting.get(reply.requestId)?.(reply);
   });
-  const tree: ProbeClient['tree'] = (timeoutMs = 4000) =>
+  const tree: ProbeClient['tree'] = (stretch, timeoutMs = 4000) =>
     Effect.suspend(() => {
       const requestId = crypto.randomUUID();
       return Effect.callback<NativeTree, Failure>((resume) => {
@@ -126,7 +127,7 @@ export const connectProbe = Effect.fnUntraced(function* (wsUrl: string) {
               : Effect.fail(new Failure({ message: reply.error ?? 'empty answer' })),
           ),
         );
-        ws.send(JSON.stringify({ type: REQUEST_EVENT, args: [{ requestId }] }));
+        ws.send(JSON.stringify({ type: REQUEST_EVENT, args: [{ requestId, ...stretch }] }));
       }).pipe(
         Effect.timeoutOrElse({
           duration: timeoutMs,
