@@ -15,15 +15,15 @@ describe('evaluate.ts against the API', () => {
     const report = reportOf([item({})]);
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1);
-    assert.match(gh.bodiesBy()[0] ?? '', /^<!-- storydiff-bot -->\n## 🖼️ Storydiff\n/);
+    assert.match(gh.bodiesBy()[0] ?? '', /^<!-- storydiff-bot -->\n## <picture>.*alt="Storydiff"><\/picture>\n/);
     assert.deepEqual(
       gh.statuses.map((s) => [s.sha, s.state, s.context, s.description]),
-      [['abcdef1234', 'pending', 'storydiff', '1 visual change(s) need approval']],
+      [['abcdef1234', 'pending', 'storydiff', '1 story needs approval']],
     );
     review('maintainer', entry(item({})));
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
-    assert.match(gh.bodiesBy()[0] ?? '', /✅ All 1 visual change approved\./);
+    assert.match(gh.bodiesBy()[0] ?? '', /> \*\*1 story approved\*\*/);
     assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
@@ -43,14 +43,12 @@ describe('evaluate.ts against the API', () => {
     assert.equal(own.updated_at, written);
   });
 
-  it('continues a long report in more comments, and deletes the parts it no longer needs', async () => {
-    const many = Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` }));
-    await evaluate(reportOf(many));
-    const parts = gh.bodiesBy();
-    assert.ok(parts.length > 1);
-    assert.ok(parts.every((b) => b.length <= 65536));
+  it('deletes the other parts of a report that an older version wrote', async () => {
+    const [first, second] = ['<!-- storydiff-bot -->\nold', '<!-- storydiff-bot part=2 -->\nold'].map((body) => gh.comment(gh.me, body));
     await evaluate(reportOf([item({})]));
-    assert.equal(gh.bodiesBy().length, 1);
+    assert.deepEqual(gh.comments, [first], 'updated, and the only one');
+    assert.doesNotMatch(first?.body ?? '', /old$/);
+    assert.ok(second);
   });
 
   it("updates only the token's own report comments: a copied marker is someone else's comment", async () => {
@@ -140,7 +138,7 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.bodiesBy()[0]?.includes(FORK_NOTE), false);
     await evaluate(report, { STORYDIFF_FORK: '1' });
     assert.ok(gh.bodiesBy()[0]?.includes(FORK_NOTE));
-    assert.match(gh.bodiesBy()[0] ?? '', /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
+    assert.match(gh.bodiesBy()[0] ?? '', /^> \[!WARNING\]\n> \*\*This pull request comes from a fork\*\*/m);
   });
 
   describe('two first runs overlapped and both posted the report', () => {
@@ -161,17 +159,6 @@ describe('evaluate.ts against the API', () => {
       assert.ok(!gh.comments.includes(second), 'the other is gone');
       await evaluate(report);
       assert.equal(gh.statuses.at(-1)!.state, 'success', 'and it stays approved');
-    });
-
-    it('deletes the copies of every part of a long report', async () => {
-      const long = reportOf(Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` })));
-      await evaluate(long);
-      const parts = gh.bodiesBy();
-      assert.ok(parts.length > 1);
-      for (const body of parts) gh.comment(gh.me, body);
-      await evaluate(long);
-      const markers = gh.bodiesBy().map((b) => b.split('\n')[0]);
-      assert.equal(new Set(markers).size, markers.length, 'one comment per part');
     });
 
     it('a copy that another run deleted first is no error; any other failure ends as an error', async () => {
