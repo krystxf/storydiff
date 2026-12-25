@@ -162,7 +162,7 @@ const captureStories = Effect.gen(function* () {
     if (unsettled) say('!', task, unsettled);
     // The screenshot is what is checked; a snapshot or an accessibility check that fails is only a missing extra.
     const saveSnapshot = Effect.gen(function* () {
-      if (failure) return undefined; // only the screenshot has the error screen: a snapshot leaves out what is Storybook's own
+      if (failure) return undefined; // only the screenshot has the error screen: a snapshot leaves out what is Storybook's own, as axe does
       const { snapshot, late } = yield* runInPage(page, snapshotCode, snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
       if (late.length) say('!', task, `snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
       const json = JSON.stringify(snapshot);
@@ -182,7 +182,7 @@ const captureStories = Effect.gen(function* () {
       }),
     );
     let a11y: A11yResults | undefined;
-    if (isA11yOn) {
+    if (isA11yOn && !failure) {
       const results = yield* Effect.result(browserCall(() => checkA11y(page)).pipe(within(EXTRA_TIMEOUT, 'it')));
       if (Result.isSuccess(results)) a11y = results.success;
       else say('!', task, `accessibility not checked: ${results.failure.message}`);

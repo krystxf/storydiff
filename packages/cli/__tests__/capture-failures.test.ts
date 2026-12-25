@@ -140,6 +140,14 @@ describe('a story that throws, without --story-errors', () => {
       for (const [id, message] of Object.entries({ always: 'No theme', breaks: 'No label', new: 'No data' }))
         assert.ok(log.includes(`! ${id}--story [light]: The story threw an error: ${message}`), log);
     });
+
+    it('does not pass for a story without accessibility issues', () => {
+      assert.deepEqual(
+        report.items.map((i) => i.a11y),
+        [undefined, undefined, undefined],
+      );
+      assert.equal(report.a11yTotals, undefined);
+    });
   });
 });
 
