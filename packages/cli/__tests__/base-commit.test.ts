@@ -53,7 +53,7 @@ describe('a repository that has no base to compare with', () => {
       fs.writeFileSync(path.join(app, 'package.json'), '{}');
       gitIn(repo)('add', '-A');
       gitIn(repo)('commit', '-q', '-m', 'a package');
-      fs.mkdirSync(path.join(app, '.storybook'));
+      if (missing.endsWith('.json')) fs.mkdirSync(path.join(app, '.storybook')); // looked for at the base too
       const object = gitIn(repo)('rev-parse', `HEAD:${missing}`).stdout.trim();
       fs.rmSync(path.join(repo, '.git', 'objects', object.slice(0, 2), object.slice(2)));
       assert.match(cli(app, 'HEAD').stderr, /Git cannot read the files of \w{7}\./, missing);

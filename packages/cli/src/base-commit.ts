@@ -53,14 +53,12 @@ export const missingAtBase = Effect.fnUntraced(function* (
   const unreadable = fail(
     `Git cannot read the files of ${shortBase}. In a partial clone it gets them from the remote: check the connection.`,
   );
-  // Prints nothing for a folder that is not there, and fails for a commit that git cannot read.
-  const folder = prefix && (yield* git(['--literal-pathspecs', 'ls-tree', '--full-tree', baseSha, '--', prefix.replace(/\/$/, '')]));
-  if (folder === null) return yield* unreadable;
-  if (prefix && !folder) return `${prefix} does not exist at ${shortBase}`;
-  if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
-  // A config folder of another name, or a script of package.json, can be the Storybook of the base.
+  // Of this folder: nothing when it is not there, and "./" when it was a submodule.
   const files = yield* git(['ls-tree', '-r', '--name-only', baseSha]);
   if (files === null) return yield* unreadable;
+  if (prefix && (!files || files === './')) return `${prefix} does not exist at ${shortBase}`;
+  if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
+  // A config folder of another name, or a script of package.json, can be the Storybook of the base.
   if (/storybook/i.test(files)) return null;
   const manifest = /^package\.json$/m.test(files) ? yield* git(['show', `${baseSha}:./package.json`]) : '';
   if (manifest === null) return yield* unreadable;
