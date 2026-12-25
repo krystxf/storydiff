@@ -49,6 +49,21 @@ describe('formatResult', () => {
   });
 });
 
+it('names the devices of the captures', () => {
+  const card = { id: 'card', title: 'UI', name: 'Card' };
+  const items = ['iPhone', 'iPad'].map((device) => ({ ...card, look: device, key: `card__${device}__light`, theme: 'light', device }));
+  const rejected = items.map((item) => ({ item, reason: 'cut off' }));
+  const stories = decideStories(
+    items,
+    () => false,
+    () => 'cut off',
+  );
+  assert.equal(
+    formatResult({ approved: [], rejected, undecided: [], stories }),
+    'Rejected:\n  ✗ UI › Card (iPhone light, iPad light)\n      cut off',
+  );
+});
+
 describe('formatErrors', () => {
   it('names a story once for each reason, with the themes that failed for it', () => {
     const failed = (id: string, theme: string, error: string): CaptureError => ({

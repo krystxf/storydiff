@@ -155,7 +155,7 @@ const pageOf = (title: string, data: ReportData) =>
 const writeReviewList = Effect.fnUntraced(function* (file: string, items: readonly ReportDataItem[]) {
   const toReview = items
     .filter((i) => i.status !== 'unchanged' && i.look)
-    .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
+    .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme, device: i.device }));
   yield* (yield* FileSystem).writeFileString(file, JSON.stringify({ items: toReview }));
 });
 

@@ -62,7 +62,7 @@ const startMockReview = Effect.fnUntraced(function* (json: string) {
   const token = 'dev';
   const items: ReviewItem[] = data.items
     .filter((item) => item.status !== 'unchanged' && item.look)
-    .map(({ look, key, id, title, name, theme }) => ({ look: look ?? '', key, id, title, name, theme }));
+    .map(({ look, key, id, title, name, theme, device }) => ({ look: look ?? '', key, id, title, name, theme, ...(device && { device }) }));
   const file = path.join(yield* makeTempDirectory({ prefix: 'storydiff-dev-review-' }), 'approvals.json');
   const { url, ended } = yield* startReview({ html: '', items, token, file });
   console.log(`review server ${url} (decisions in ${file})`);
