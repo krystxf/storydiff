@@ -320,8 +320,28 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       assert.equal(r.status, 1, log(r));
       assert.ok(r.stderr.startsWith(`${reason}\n`), r.stderr);
       assert.ok(r.stderr.endsWith('metro.log ---\nno such bundle\n\n'), r.stderr);
+      assert.doesNotMatch(r.stderr, /starting it again/, 'the capture opens the app itself here');
       assert.equal(r.manifest, null);
     }
+  });
+
+  it('starts a start command again that quit because the device was too slow to open the app', async () => {
+    const dev = await fakeDevice({ crash: 'never' });
+    const slow = `echo x >> starts; [ $(wc -l < starts) -gt 2 ] || { echo Operation timed out; exit 1; }`;
+    const start = `${slow}; xcrun simctl openurl FAKE-UDID exp://app; exec ${dev.env.STORYDIFF_START_COMMAND}`;
+    const r = await runNode({
+      args: captureArgs(dev, 'light'),
+      cwd: dev.dir,
+      env: { ...dev.env, STORYDIFF_APP_URL: '', STORYDIFF_START_COMMAND: start },
+    });
+    assert.equal(r.status, 0, log(r));
+    assert.equal(r.stderr.match(/^Operation timed out$/gm)?.length, 2, r.stderr);
+    assert.ok(fs.existsSync(path.join(dev.out, 'manifest.json')));
+
+    const broken = { STORYDIFF_APP_URL: '', STORYDIFF_START_COMMAND: 'echo x >> starts; exit 3' };
+    fs.rmSync(path.join(dev.app, 'starts'));
+    assert.equal((await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: { ...dev.env, ...broken } })).status, 1);
+    assert.equal(fs.readFileSync(path.join(dev.app, 'starts'), 'utf8'), 'x\n'.repeat(3), 'not for ever');
   });
 
   it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
