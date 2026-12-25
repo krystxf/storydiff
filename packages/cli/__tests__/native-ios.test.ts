@@ -8,7 +8,8 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import type { Report } from '../src/report.ts';
-import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff, type AppResult } from './fake-device.ts';
+import type { JsonResult } from '../src/run-result.ts';
+import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff } from './fake-device.ts';
 import { gitIn, isRunning, type Result } from './helpers.ts';
 
 // A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
@@ -191,8 +192,8 @@ describe('storydiff on an iOS app', { concurrency: true, skip: process.platform 
     becomeApp(dev, IOS_APP);
     const r = await storydiff(dev, ['--json', '--test', 'AppTests/Stories']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as AppResult;
-    assert.deepEqual([json.platform, json.devices.map((d) => d.name)], ['ios', ['iPhone 18 Pro Max']]);
+    const json = JSON.parse(r.stdout) as JsonResult;
+    assert.deepEqual([json.platform, json.devices?.map((d) => d.name)], ['ios', ['iPhone 18 Pro Max']]);
     assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
     assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility is checked only for web and React Native stories.' });
     const [head, base] = buildsOf(dev);

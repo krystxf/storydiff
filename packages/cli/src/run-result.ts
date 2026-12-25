@@ -106,6 +106,8 @@ export function jsonResult(
   };
 }
 
+export type JsonResult = ReturnType<typeof jsonResult>;
+
 /** Print how many stories changed, and which could not be compared. */
 export function printTotals({ totals, errors = [] }: Report, shortBase: string): void {
   console.log(

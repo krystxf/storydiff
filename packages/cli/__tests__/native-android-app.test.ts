@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import type { JsonResult } from '../src/run-result.ts';
 import {
   androidProject,
   assertPutBack,
@@ -20,7 +21,6 @@ import {
   SERIAL,
   signalWhen,
   storydiff,
-  type AppResult,
 } from './fake-device.ts';
 import { descendants, gitIn, isRunning } from './helpers.ts';
 
@@ -32,8 +32,8 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     becomeApp(dev, ANDROID_APP);
     const r = await storydiff(dev, ['--json']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as AppResult;
-    assert.deepEqual([json.platform, json.devices.map((d) => d.name)], ['android', [AVD]]);
+    const json = JSON.parse(r.stdout) as JsonResult;
+    assert.deepEqual([json.platform, json.devices?.map((d) => d.name)], ['android', [AVD]]);
     assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
     assert.match(r.stderr, /Using the Android emulator Pixel_9_API_36/);
     assert.deepEqual(
@@ -58,7 +58,7 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
       const r = await storydiff(dev, ['--json']);
       assert.equal(r.status, 0, log(r));
       assert.equal(r.stderr.includes('Reusing the cached screenshots'), isCached, log(r));
-      const { totals, warnings } = JSON.parse(r.stdout) as AppResult & { warnings: string[] };
+      const { totals, warnings } = JSON.parse(r.stdout) as JsonResult;
       assert.deepEqual(totals, { changed: 0, added: 1, removed: 0, unchanged: 0 });
       assert.match(warnings.join(), /^[0-9a-f]{7} has no stories: all of yours show as added\./);
     }
