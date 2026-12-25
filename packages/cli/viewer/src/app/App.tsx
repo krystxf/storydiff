@@ -43,7 +43,8 @@ const formatHash = (state: ViewerState): string => {
 };
 
 const selectApp = (state: ViewerState) => ({
-  hash: formatHash(state),
+  // NOTE: while the page leaves, its address has the decisions, for Back. When it stays, the link is written again.
+  hash: state.isLeaving ? '' : formatHash(state),
   hasStory: !!state.key,
   hasFoot: selectHasFoot(state),
   isA11yOpen: state.isA11yOpen && !!state.key,
@@ -66,8 +67,7 @@ export const App = () => {
   useEffect(() => {
     const before = location.hash;
     const timer = setTimeout(() => {
-      if (app.hash && before !== app.hash && location.hash === before && !viewerStore.get().isLeaving)
-        history.replaceState(null, '', app.hash);
+      if (app.hash && before !== app.hash && location.hash === before) history.replaceState(null, '', app.hash);
     }, 150);
     return () => clearTimeout(timer);
   }, [app.hash]);

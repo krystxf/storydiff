@@ -189,6 +189,24 @@ describe('a review in the report of a pull request', () => {
       await page.locator('.row[aria-current="true"][data-story="button--ghost"]').waitFor();
     });
 
+    it('leaves no decisions in the address when the reader stops the load', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await hold();
+      await page.clock.install();
+      await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
+      await page.keyboard.press('v');
+      for (const key of ['k', 'k']) await page.keyboard.press(key); // back to the approved story
+      await Promise.all([page.waitForRequest(ARTIFACT), page.clock.runFor(21_000)]);
+      await page.keyboard.press('/');
+      await page.keyboard.press('Escape');
+      await page.locator('#withdraw-approval').click();
+      await page.clock.runFor(1000); // the page writes its address late
+      await page.unrouteAll();
+      await github({ report: '', at: 1000 });
+      await page.reload();
+      assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+    });
+
     it('stays for a click and the wheel while it loads, not for a move of the mouse', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       await page.clock.install();
