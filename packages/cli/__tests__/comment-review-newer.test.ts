@@ -106,6 +106,8 @@ describe('a review in the report of a pull request', () => {
       await page.keyboard.press('v');
       await page.clock.runFor(10_000);
       assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
+      await page.mouse.move(700, 400); // as in a drag
+      await page.clock.runFor(9_000);
       const hide = (isHidden: boolean): Promise<unknown> =>
         page.evaluate((isIt) => Object.defineProperty(document, 'hidden', { value: isIt, configurable: true }), isHidden);
       await hide(true);

@@ -18,7 +18,7 @@ const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.Stri
 const PAUSE_MS = 60_000;
 /** Someone who did nothing for this long waits, or is away. */
 const WORK_MS = 10_000;
-const USES = ['pointerdown', 'keydown', 'wheel'];
+const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
 
 const goTo = ({ url, at }: { url: string; at: number }): void => {
   const state = viewerStore.get();
