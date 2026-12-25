@@ -14,13 +14,13 @@ import { fixtureRepo, gitIn, HEAD, root, type Result } from './helpers.ts';
 
 /**
  * `storydiff HEAD --review` on the fixture: the working tree (HEAD stories) against the last
- * commit (BASE), like a pre-commit hook. The CLI's state folder and os.tmpdir() are the test's own,
- * so the real approvals are never touched.
+ * commit (BASE), like a pre-commit hook. The CLI's state folder is the test's own, so
+ * the real approvals are never touched, and so is os.tmpdir().
  */
 export function reviewCli(tmp: string) {
   const repo = path.join(tmp, 'review-repo');
   const app = path.join(repo, 'apps', 'web');
-  const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), where approvals were kept before
+  const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
   const state = path.join(tmp, 'review-state'); // the CLI's state folder, so the real approvals are never touched
   const git = gitIn(repo);
   const cliArgs = (...args: string[]): string[] => [
