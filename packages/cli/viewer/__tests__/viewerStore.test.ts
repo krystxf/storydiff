@@ -75,6 +75,13 @@ it('opens a story on the device that it changed on', () => {
   assert.equal(get().key, 'B__One__dark');
 });
 
+it('starts a review on the capture that changed again, not on the one that is approved', () => {
+  const data = createData([capture('A', 'dark', 'changed'), capture('A', 'light', 'changed')]);
+  initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '');
+  applyReview({}, new Set(['A-dark']));
+  assert.equal(get().key, 'ui-a__light');
+});
+
 it('goes back to the chosen theme after a story that changed in another one only', () => {
   const items = ['A', 'B', 'C'].flatMap((name) => [
     capture(name, 'dark', 'changed'),

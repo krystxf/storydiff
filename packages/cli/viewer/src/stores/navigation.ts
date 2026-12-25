@@ -186,7 +186,7 @@ export const goToNextUndecided = (): void => {
 export const openFirstUndecided = (): void => {
   const state = get();
   const item = getCurrent(state);
-  if (!item || !isUndecided(state, item)) openUndecided(getShown());
+  if (!item || !isUndecided(state, item) || isDecided(state, item)) openUndecided(getShown());
 };
 const openUndecided = (order: readonly Item[]): void => {
   const state = get();
