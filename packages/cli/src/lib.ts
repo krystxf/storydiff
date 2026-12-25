@@ -13,7 +13,8 @@ import { attempt, Failure } from './runtime.ts';
 export type { CaptureError, DiffStatus } from './report.ts'; // for report-check.ts, which is the same file in native-core
 
 /** The target of every element that a rule found: `nodes` holds the first 20 only, and allTargets all of them when there are more. */
-export const elementTargets = (rule: A11yRule): A11yNode['target'][] => rule.allTargets?.map((t) => [t]) ?? rule.nodes.map((n) => n.target);
+export const elementTargets = (rule: A11yRule): A11yNode['target'][] =>
+  rule.allTargets?.map((t) => (typeof t === 'string' ? [t] : t)) ?? rule.nodes.map((n) => n.target);
 
 /** The accessibility issues of a report as `--json` lists them: one per rule of a story and theme, with every element. */
 export const a11yIssues = (items: readonly ReportItem[]) =>

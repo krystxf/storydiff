@@ -11,10 +11,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 
 import type { Report } from '../src/report.ts';
-import { buildStorybook, descendants, manifestOf, ok, reportOf, root, script, tempDir, type FixtureStory } from './helpers.ts';
+import { buildStorybook, descendants, manifestOf, ok, readPng, reportOf, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-failures-');
 
@@ -105,6 +105,53 @@ describe('a story that throws, without --story-errors', () => {
     });
     messages.forEach((message, n) => assert.ok(pictures[0]![n] === pictures[1]![n], message));
     assert.equal(new Set(pictures[0]).size, messages.length);
+  });
+
+  describe('in the report of the action', () => {
+    const dir = path.join(tmp, 'throws-report');
+    let log = '';
+    let report: Report;
+    before(() => {
+      const box: FixtureStory = { id: 'breaks--story', title: 'Box', name: 'Story', width: 100, height: 20, color: '#ff0000', a11y: 'img' };
+      const always = { ...box, id: 'always--story', throws: 'No theme' };
+      for (const [side, stories] of Object.entries({
+        base: [box, always],
+        head: [{ ...box, throws: 'No label' }, always, { ...box, id: 'new--story', throws: 'No data', portal: '#00ff00' }],
+      })) {
+        buildStorybook(path.join(dir, side), stories);
+        log = ok(script('capture.ts', ['--static', `${side}/storybook-static`, '--out', `shots-${side}`], dir)).stderr;
+      }
+      ok(script('diff.ts', ['--base', 'shots-base', '--head', 'shots-head', '--out', 'out'], dir));
+      report = reportOf(path.join(dir, 'out'));
+    });
+
+    it('is shown by its screenshot, which has the error screen: a snapshot of it would be empty', () => {
+      assert.deepEqual(
+        report.items.map((i) => [i.id, i.status, i.images?.after, i.snapshots?.after]),
+        [
+          ['always--story', 'unchanged', 'always--story__light.after.png', undefined],
+          ['breaks--story', 'changed', 'breaks--story__light.after.png', undefined],
+          ['new--story', 'added', 'new--story__light.after.png', undefined],
+        ],
+      );
+    });
+
+    it('has the whole error screen in it, also when a dialog of the story is still open', () => {
+      for (const { images } of report.items) assert.equal(readPng(path.join(dir, 'out', images?.after ?? '')).width, 2560, images?.after);
+    });
+
+    it('is named in the log, with its error', () => {
+      for (const [id, message] of Object.entries({ always: 'No theme', breaks: 'No label', new: 'No data' }))
+        assert.ok(log.includes(`! ${id}--story [light]: The story threw an error: ${message}`), log);
+    });
+
+    it('does not pass for a story without accessibility issues', () => {
+      assert.deepEqual(
+        report.items.map((i) => i.a11y),
+        [undefined, undefined, undefined],
+      );
+      assert.equal(report.a11yTotals, undefined);
+    });
   });
 });
 

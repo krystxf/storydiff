@@ -42,5 +42,5 @@ export const makeRunFolders = Effect.fnUntraced(function* ({ args, platform, wor
 
 export type RunFolders = Effect.Success<ReturnType<typeof makeRunFolders>>;
 
-/** What the two sides of a run are taken from, and where they go. */
-export type Sides = { place: Place; base: BaseCommit; folders: RunFolders };
+/** What the two sides of a run are taken from, and where they go. When the base does not have the stories' folder, its side is empty. */
+export type Sides = { place: Place; base: BaseCommit; folders: RunFolders; isBaseMissing: boolean };
