@@ -155,7 +155,8 @@ const captureStories = Effect.gen(function* () {
     if (failure && isErrorScreenFailure) return yield* new Failure({ message: failure });
     if (failure) say('!', task, failure);
 
-    const outside = yield* runInPage(page, areaCode, storyArea, undefined);
+    // The error screen is the whole page, whatever the story left outside its root when it threw.
+    const outside = failure ? { portals: [], area: null } : yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;
     yield* fs.writeFile(path.join(outDir, file), yield* browserCall(() => screenshot(page, outside)));
     const unsettled = loading && `captured while it was still loading: ${loading.replace(origin, '')}`;
