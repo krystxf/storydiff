@@ -159,6 +159,41 @@ describe('a review in the report of a pull request', () => {
       assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected', 'Back has them too');
     });
 
+    it('stays for a reason that is typed while it loads, and goes with it later', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      const answer = await hold();
+      await page.clock.install();
+      await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
+      await page.keyboard.press('r');
+      answer();
+      await page.keyboard.type('The heading is very tall');
+      assert.equal(await page.locator('#reject-reason').inputValue(), 'The heading is very tall');
+      await page.keyboard.press('Control+Enter');
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 0 approved, 1 rejected');
+      await page.clock.runFor(21_000);
+      await page.waitForURL(`${ARTIFACT}*`);
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 0 approved, 1 rejected');
+    });
+
+    it('stays for a search that is typed while it loads, and asks again before decisions are left', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      const answer = await hold();
+      await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
+      await page.keyboard.press('v');
+      await page.keyboard.press('/');
+      await page.waitForTimeout(100); // the field has the focus in the next frame
+      answer();
+      await page.keyboard.type('overview');
+      assert.equal(await page.locator('#search').inputValue(), 'overview');
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
+      const asked = page.waitForEvent('dialog');
+      const leaving = page.goto('about:blank');
+      const dialog = await asked;
+      assert.equal(dialog.type(), 'beforeunload');
+      await dialog.accept();
+      await leaving;
+    });
+
     it('is looked for again when it did not load', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       await page.route(ARTIFACT, (route) => route.fulfill({ status: 204 }), { times: 1 }); // the page stays

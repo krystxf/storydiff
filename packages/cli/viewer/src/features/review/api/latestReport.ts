@@ -47,11 +47,12 @@ export const startLatestReport = (): (() => void) => {
   const listening = new AbortController();
   const { signal } = listening;
 
+  const askAgain = (): void => void (askedAt = -Infinity);
+  const isInUse = (): boolean => isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft();
   const look = Effect.fnUntraced(
     function* (isReturn: boolean) {
       // NOTE: never under the reader's hands. The next look asks again.
-      const isBusy = (): boolean =>
-        isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft() || (!isReturn && performance.now() - usedAt < WORK_MS);
+      const isBusy = (): boolean => isInUse() || (!isReturn && performance.now() - usedAt < WORK_MS);
       // NOTE: a hidden page leaves the question to the moment the reader returns: it can be asked once a minute.
       if (document.hidden || isBusy() || performance.now() - askedAt < PAUSE_MS) return;
       askedAt = performance.now();
@@ -63,11 +64,8 @@ export const startLatestReport = (): (() => void) => {
       const { body } = yield* readComment(answer);
       const latest = readLatestBuild(body, reviewData.data);
       if (!latest || latest.at <= build.at || latest.at === wentTo) return;
-      if (isBusy()) {
-        askedAt = -Infinity;
-        return;
-      }
-      goTo(latest);
+      if (isBusy()) askAgain();
+      else goTo(latest);
     },
     (look) => Effect.ignore(look),
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
@@ -84,13 +82,23 @@ export const startLatestReport = (): (() => void) => {
     location.reload(); // with the decisions, from its address
   };
   const handleUse = (): void => void (usedAt = performance.now());
+  // NOTE: what is typed now would be shortcuts in the newer report. A later look goes there.
+  const stayInUse = (): void => {
+    if (!viewerStore.get().goingTo || !isInUse()) return;
+    window.stop();
+    viewerStore.setState({ goingTo: null });
+    askAgain();
+  };
   // NOTE: this page takes decisions until the newer one answers: they go along.
   const unsubscribe = viewerStore.subscribe((now, was) => {
-    if (now.goingTo && (now.viewed !== was.viewed || now.review !== was.review)) goTo(now.goingTo);
+    stayInUse();
+    const { goingTo } = viewerStore.get();
+    if (goingTo && (now.viewed !== was.viewed || now.review !== was.review)) goTo(goingTo);
   });
   handleFocus();
   window.addEventListener('focus', handleFocus, { signal });
   window.addEventListener('blur', handleBlur, { signal });
+  window.addEventListener('focusin', stayInUse, { signal });
   window.addEventListener('pageshow', handlePageShow, { signal });
   for (const use of USES) window.addEventListener(use, handleUse, { signal, capture: true, passive: true });
   return () => {
