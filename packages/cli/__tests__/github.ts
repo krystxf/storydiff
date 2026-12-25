@@ -55,8 +55,8 @@ export class FakeGitHub {
    */
   me: FakeUser = { login: 'github-actions[bot]', type: 'Bot' };
   graphql = true;
-  /** The base branch's .github/CODEOWNERS. */
-  codeowners: string | undefined;
+  /** The base branch's CODEOWNERS by path: its text, or GitHub's whole answer. */
+  codeowners: Record<string, string | object> = {};
   /** Whether the token may read files: without it, GitHub says that nothing is there. */
   canReadFiles = true;
   /**
@@ -177,8 +177,12 @@ export class FakeGitHub {
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/contents\/(.*)$/)) && this.canReadFiles && url.searchParams.get('ref') === 'main') {
       if (!m[1]) return { status: 200, body: [] };
-      if (m[1] === '.github/CODEOWNERS' && this.codeowners !== undefined)
-        return { status: 200, body: { encoding: 'base64', content: Buffer.from(this.codeowners).toString('base64') } };
+      const file = this.codeowners[m[1]];
+      if (file !== undefined)
+        return {
+          status: 200,
+          body: typeof file === 'string' ? { encoding: 'base64', content: Buffer.from(file).toString('base64') } : file,
+        };
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
       const permission = this.permissions[decodeURIComponent(m[1] ?? '')] ?? 404;
