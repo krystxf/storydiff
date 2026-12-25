@@ -270,8 +270,8 @@ itself. The clock runs on from there: a story that shows seconds can still diffe
 real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
 
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
-each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a capture
-of the base on a device failed. Every run replaces them. `DerivedData/` has the build of an iOS app, which stays. `reviews/` has the reports of `--review`. A
+each worktree has a report of its own: `out/` (the report), `head/`, and `base/` after a run on a device.
+Every run replaces them. `DerivedData/` has the build of an iOS app, which stays. `reviews/` has the reports of `--review`. A
 `.gitignore` in the folder has git ignore it, unless `--out` names a folder that was there before.
 storydiff only ever empties folders it made itself. When `--out` names a folder that has a `head/` or
 `out/` of yours (`--out .` in a Next.js app, say), or one inside the cache, it stops before the build.
@@ -317,9 +317,10 @@ used; the serial (`emulator-5554`) then names the Android one.
 - **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
   have. storydiff never creates, wipes or deletes one.
 - **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
-  its time; the base is checked out once, and its screenshots are cached for each device. The report has
+  its time, and one that cannot be used stops the run when its turn comes; the base is checked out once, and its screenshots are cached for each device. The report has
   one row per story, with a device switch next to the theme switch (or press <kbd>P</kbd>), and one
-  decision covers the story on all of them.
+  decision covers the story on all of them. `--os` is not for a list with an Android device: name the
+  iPhone by its UDID there.
 - **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
   `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
 - **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
