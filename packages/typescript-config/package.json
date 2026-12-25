@@ -4,11 +4,6 @@
   "private": true,
   "description": "The TypeScript compiler options the packages of the repository share.",
   "license": "MIT",
-  "files": [
-    "base.json",
-    "node.json",
-    "react.json"
-  ],
   "exports": {
     "./base.json": "./base.json",
     "./node.json": "./node.json",
