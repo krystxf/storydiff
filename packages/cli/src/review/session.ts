@@ -32,7 +32,8 @@ const changedSince = (items: readonly ReviewItem[], saved: Decisions['saved']): 
   return items.filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
 };
 
-const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions): ReviewResult => ({
+/** Where a review stands with these decisions. */
+export const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions): ReviewResult => ({
   approved: items.filter((i) => i.look in saved),
   rejected: items.flatMap((item) => {
     const rejection = rejected[item.look];
