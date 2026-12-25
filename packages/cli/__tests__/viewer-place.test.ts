@@ -27,9 +27,12 @@ const STORIES: FixtureStory[] = [
   { ...story, id: 'box--banner', name: 'Banner', above: '#ffff00' },
   { ...story, id: 'box--window', name: 'Window', child: `${child}top:10px;width:50vw;height:50vh` },
   { ...story, id: 'box--low', name: 'Low', around: 'margin-top:20vh;height:1px', child },
+  { ...story, id: 'box--bottom', name: 'Bottom', child: `${child}position:fixed;right:8px;bottom:600px` },
+  // Larger than the window.
+  { ...story, id: 'box--large', name: 'Large', width: 1400, height: 900, child: `${child}position:fixed;right:8px;bottom:8px` },
 ];
-/** What goes by the height of the window: a live story has a lower one than its screenshot. */
-const BY_HEIGHT = ['box--window', 'box--low'];
+/** What goes by the size of the window: a live story has another one than its screenshot. */
+const BY_WINDOW = ['box--window', 'box--low', 'box--bottom', 'box--large'];
 
 describe('a story in the HTML report', () => {
   const start = untilDone();
@@ -72,7 +75,7 @@ describe('a story in the HTML report', () => {
   };
 
   const open = async (kind: 'snapshot' | 'live', view: string): Promise<Page> => {
-    const page = await browser.newPage({ viewport: { width: 1900, height: 1200 } }); // the stories fit at 100%
+    const page = await browser.newPage({ viewport: { width: 2200, height: 1400 } }); // the stories fit at 100%
     await page.goto(`file://${path.join(dir, 'out', 'storydiff-report.html')}#${view}`);
     await page.addStyleTag({ content: '.canvas canvas,.divider{display:none!important}' });
     await page.locator('iframe.layer-after').waitFor();
@@ -96,7 +99,7 @@ describe('a story in the HTML report', () => {
     };
 
     it(`is where its screenshot has it, as a ${kind} story`, async () => {
-      const ids = STORIES.map(({ id }) => id).filter((id) => kind === 'snapshot' || !BY_HEIGHT.includes(id));
+      const ids = STORIES.map(({ id }) => id).filter((id) => kind === 'snapshot' || !BY_WINDOW.includes(id));
       await Promise.all(ids.flatMap((id) => [check(`${id}__light`, '1up', 0), check(`${id}__dark`, 'swipe', 0.5)]));
     });
   }
