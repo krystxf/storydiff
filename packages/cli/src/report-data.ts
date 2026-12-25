@@ -85,6 +85,14 @@ export const reportDataSchema = Schema.Struct({
 });
 export type ReportData = typeof reportDataSchema.Type;
 
+const looks = Schema.Array(Schema.String);
+/** A decision on whole stories, by the looks of their captures, as the page posts it to /api/decide. null takes it back. */
+export const decideRequestSchema = Schema.Union([
+  Schema.Struct({ looks, decision: Schema.NullOr(Schema.Literal('approved')) }),
+  Schema.Struct({ looks, decision: Schema.Literal('rejected'), reason: Schema.String }),
+]);
+export type DecideRequest = typeof decideRequestSchema.Type;
+
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
 export const reviewStateSchema = Schema.Struct({
   /** Goes up with every change. Answers and events can arrive out of order: a state with a lower one is older. */
