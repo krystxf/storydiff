@@ -203,8 +203,8 @@ function linkInstalled(repo: string, tree: string): LinkedDependencies {
   /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
   const workspacePackage = (real: string): string | null => {
     const rel = path.relative(repoReal, real);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).includes('node_modules')) return null;
-    return rel;
+    if (rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).includes('node_modules')) return null;
+    return rel || '.'; // the package at the repository's root
   };
   const linkEntry = (from: string, to: string, entry: fs.Dirent): void => {
     const source = path.join(from, entry.name);
