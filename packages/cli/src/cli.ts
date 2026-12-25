@@ -68,8 +68,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           repository together; the least recently used go first. Default: 1000
   --clear-cache           Remove the base screenshots that are kept, and exit.
   --no-open               Do not open the report in the browser.
-  --no-html               Write report.json and the PNG screenshots only, without the HTML report. Not with
-                          --review.
+  --no-html               Write report.json, the PNG screenshots and the snapshots, without the HTML
+                          report. Not with --review.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
                           captured. Not with --review.
   --review                Review the changes before you open a pull request (or in a git hook):
