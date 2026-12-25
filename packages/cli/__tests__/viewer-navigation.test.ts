@@ -260,6 +260,15 @@ describe('HTML report viewer', () => {
       await page.locator('#clear-viewed').click();
       assert.equal(await text('#progress-text'), '0 of 9 viewed');
       assert.equal(await page.locator('#clear-viewed').isHidden(), true);
+      const isInTree = (): Promise<boolean> => page.evaluate(() => !!document.activeElement?.closest('[role="tree"]'));
+      assert.equal(await isInTree(), true, 'the focus is not lost with the button');
+      await page.locator('#search').fill('no such story');
+      await page.getByRole('button', { name: 'Show all stories' }).press('Enter');
+      await page.waitForFunction(() => document.activeElement?.closest('[role="tree"]'));
+      await page.keyboard.press('v');
+      await page.locator('#search').fill('no such story');
+      await page.locator('#clear-viewed').click();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'search', 'the list has no line to go on in');
     });
 
     it("shows each control's shortcut in a tooltip", async () => {
