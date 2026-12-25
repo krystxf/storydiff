@@ -141,6 +141,12 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.equal(t.mixedColors, undefined);
   });
 
+  it('reads a color written as a number, 0xRRGGBBAA', async () => {
+    const [t] = await elementsOf(h('RCTText', { style: { color: 0x00_cc_cc_ff, backgroundColor: 0xff_ff_ff_80 } }, 'Hi'));
+    assert.ok(t?.kind === 'text');
+    assert.deepEqual([t.color, t.backgroundColor], ['#00ccccff', '#ffffff80']);
+  });
+
   it("checks text at React Native's default 14 pt when no style sets a size, and at its smallest span", async () => {
     const sizes = async (story: Node) => (await elementsOf(story)).map((e) => e.kind === 'text' && e.fontSize);
     assert.deepEqual(await sizes(h('RCTView', { style: { fontSize: 30 } }, h('RCTText', {}, 'Plain'))), [14]);
