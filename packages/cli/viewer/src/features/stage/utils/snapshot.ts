@@ -105,7 +105,7 @@ export const growToStory = (frame: HTMLIFrameElement, snapshot: SnapshotRef): bo
   const doc = getFrameDocument(frame);
   if (!doc?.documentElement || !doc.body) return false;
   const known = getSnapshotSize(snapshot);
-  const { width, height } = frame.style;
+  const { width, height, clip } = frame.style;
   // NOTE: no paint in between: the frame is measured and put back in one go.
   Object.assign(frame.style, getFrameStyle(snapshot, { size: snapshot }));
   const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
@@ -113,7 +113,7 @@ export const growToStory = (frame: HTMLIFrameElement, snapshot: SnapshotRef): bo
   const pages = snapshot.page ? [] : [doc.documentElement, doc.body];
   const w = Math.ceil(Math.max(snapshot.w, box?.right ?? 0, ...pages.map((el) => el.scrollWidth)));
   const h = Math.ceil(Math.max(snapshot.h, box?.bottom ?? 0, ...pages.map((el) => el.scrollHeight)));
-  Object.assign(frame.style, { width, height });
+  Object.assign(frame.style, { width, height, clip });
   if (w === known.w && h === known.h) return false;
   measuredSizes.set(snapshot, { w, h });
   return true;
