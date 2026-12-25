@@ -297,6 +297,18 @@ test('diff.ts: a manifest may only name a PNG in its own folder', () => {
   );
 });
 
+test('diff.ts: stops for a screenshot that is empty or cut short, even when it is the same on both sides', () => {
+  const whole = png(20, 20, [0, 0, 255, 255]);
+  for (const bytes of [Buffer.alloc(0), whole.subarray(0, -20)]) {
+    const dir = tempDir();
+    const shots = [{ id: 'a', title: 'A', name: 'A', theme: 'light', png: bytes }];
+    for (const side of ['base', 'head']) writeCapture(path.join(dir, 'captures/ios', side), 'ios', shots);
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+    assert.equal(res.code, 1, res.stdout);
+    assert.match(res.stderr, /"a__light\.png" is not a valid PNG/);
+  }
+});
+
 test('diff.ts: a manifest that is cut off is named', () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['ios']);

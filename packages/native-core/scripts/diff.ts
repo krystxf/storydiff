@@ -23,7 +23,7 @@ import { elementTargets } from './a11y.ts';
 import {
   manifestEntrySchema,
   parseJson,
-  readPng,
+  decodePng,
   pad,
   storyKey,
   scriptArgs,
@@ -60,12 +60,15 @@ type Pair =
 /** How much has to differ. */
 type Limits = Pick<Report, 'minPixels' | 'threshold'>;
 
+/** A capture's screenshot as it was read, and where the manifest names it. */
+type Shot = { file: string; bytes: Buffer; where: string };
+
 /**
  * A capture's screenshot, checked again here: the captures come from another job's artifact. The
  * manifest must name a plain file in its own folder, and the file must be a regular file (not a
- * link) that decodes as a PNG, before anything copies or uploads it.
+ * link). It must also decode as a PNG (decode()) before anything copies or uploads it.
  */
-const screenshot = Effect.fnUntraced(function* (dir: string, m: ManifestEntry) {
+const readShot = Effect.fnUntraced(function* (dir: string, m: ManifestEntry) {
   const where = `${path.join(dir, 'manifest.json')} (${m.id}, ${m.theme})`;
   const name = m.file;
   if (typeof name !== 'string' || path.basename(name) !== name || name === '.' || name === '..') {
@@ -78,12 +81,25 @@ const screenshot = Effect.fnUntraced(function* (dir: string, m: ManifestEntry) {
     Effect.orElseSucceed(() => false),
   );
   if (!isFile) return yield* new Failure({ message: `${where} points at a missing file or a link: ${JSON.stringify(name)}` });
-  const png = yield* Effect.mapError(
-    readPng(file),
-    (cause) => new Failure({ message: `${where}: ${JSON.stringify(name)} is not a valid PNG (${cause.message})`, cause }),
-  );
-  return { file, png };
+  return { file, bytes: Buffer.from(yield* fs.readFile(file)), where } satisfies Shot;
 });
+
+const decode = ({ file, bytes, where }: Shot) =>
+  Effect.mapError(
+    decodePng(bytes),
+    (cause) => new Failure({ message: `${where}: ${JSON.stringify(path.basename(file))} is not a valid PNG (${cause.message})`, cause }),
+  );
+
+/** The file of a capture's screenshot, once it is known to be a PNG. */
+const pngFile = Effect.fnUntraced(function* (dir: string, m: ManifestEntry) {
+  const shot = yield* readShot(dir, m);
+  yield* decode(shot);
+  return shot.file;
+});
+
+/** The last chunk of every PNG: a file that was cut short does not end with it. As in packages/cli/src/lib.ts. */
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+const isWholePng = (bytes: Buffer): boolean => bytes.subarray(-PNG_END.length).equals(PNG_END);
 
 /** Every element of a rule, as rule and target. */
 const elementKeys = (rule: A11yRule): string[] => elementTargets(rule).map((target) => `${rule.id}\0${JSON.stringify(target)}`);
@@ -176,18 +192,23 @@ const compareStory = Effect.fnUntraced(function* (
 
   if (!pair.head) {
     const before = `${slug}.before.png`;
-    yield* fs.copyFile((yield* screenshot(baseDir, pair.base)).file, path.join(outDir, before));
+    yield* fs.copyFile(yield* pngFile(baseDir, pair.base), path.join(outDir, before));
     return { ...stub, status: 'removed', images: { before }, ...a11yOf(pair) } satisfies ReportItem;
   }
   if (!pair.base) {
     const after = `${slug}.after.png`;
-    yield* fs.copyFile((yield* screenshot(headDir, pair.head)).file, path.join(outDir, after));
+    yield* fs.copyFile(yield* pngFile(headDir, pair.head), path.join(outDir, after));
     return { ...stub, status: 'added', images: { after }, ...a11yOf(pair) } satisfies ReportItem;
   }
 
-  const base = yield* screenshot(baseDir, pair.base);
-  const head = yield* screenshot(headDir, pair.head);
-  const { diff, diffPixels, ratio, didSizeChange } = comparePixels(base.png, head.png, threshold);
+  const base = yield* readShot(baseDir, pair.base);
+  const head = yield* readShot(headDir, pair.head);
+  // Most stories are unchanged, and a device writes the same bytes for the same screen: skip decoding them (0.1 s each).
+  // Files that are empty or cut short on both sides are not "unchanged": decode() stops the diff for them.
+  if (base.bytes.equals(head.bytes) && isWholePng(head.bytes)) {
+    return { ...stub, status: 'unchanged', diffPixels: 0, ratio: 0, ...a11yOf(pair) } satisfies ReportItem;
+  }
+  const { diff, diffPixels, ratio, didSizeChange } = comparePixels(yield* decode(base), yield* decode(head), threshold);
 
   // With a minimum of 0, any differing pixel counts; identical captures never do.
   if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
@@ -198,12 +219,7 @@ const compareStory = Effect.fnUntraced(function* (
     yield* fs.copyFile(head.file, path.join(outDir, after));
     yield* fs.writeFile(path.join(outDir, dfile), PNG.sync.write(diff));
     // What the change looks like, for approvals: the story and its head screenshot, byte for byte.
-    const look = createHash('sha256')
-      .update(stub.key)
-      .update('\0')
-      .update(yield* fs.readFile(head.file))
-      .digest('hex')
-      .slice(0, 16);
+    const look = createHash('sha256').update(stub.key).update('\0').update(head.bytes).digest('hex').slice(0, 16);
     return {
       ...stub,
       status: 'changed',
