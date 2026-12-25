@@ -106,7 +106,7 @@ describe('native-a11y: a capture pass', () => {
         const run = yield* nativeA11yRun(options);
         for (const storyId of ['a', 'b', 'c'])
           assert.deepEqual(yield* waitFor(run.check({ storyId, screenshot, nextScreen })), { screenshot });
-        assert.deepEqual(run.status(), { checked: false, reason: PROBE_MISSING_REASON, stories: 0 });
+        assert.deepEqual(run.status(), { checked: false, reason: PROBE_MISSING_REASON });
       }),
     );
     assert.equal(asked.length, 2, 'no third wait');
@@ -125,7 +125,8 @@ describe('native-a11y: a capture pass', () => {
         );
         assert.match((yield* waitFor(Effect.flip(run.check({ storyId: 'c', screenshot, nextScreen })))).message, /another story/);
         assert.ok((yield* run.check({ storyId: 'd', screenshot, nextScreen })).results);
-        assert.equal(run.status().stories, 2);
+        const status = run.status();
+        assert.equal(status.checked && status.stories, 2);
       }),
     ));
 
@@ -211,7 +212,7 @@ describe('native-a11y: a capture pass', () => {
         const r = yield* run.check({ storyId: 'a', screenshot: fill(screen(), [20, 80, 30, 100], RED), nextScreen });
         assert.equal(r.screenshot.height, 116 * SCALE);
         assert.equal(r.results, undefined);
-        assert.deepEqual(run.status(), { checked: false, reason: A11Y_OFF_REASON, stories: 0 });
+        assert.deepEqual(run.status(), { checked: false, reason: A11Y_OFF_REASON });
       }),
     ));
 

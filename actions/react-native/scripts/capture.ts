@@ -184,7 +184,7 @@ const capture = Effect.gen(function* () {
   );
   yield* fs.writeFileString(manifestPath, JSON.stringify(manifest, null, 2));
   yield* fs.writeFileString(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
-  if (a11yStatus.ms) {
+  if (a11yStatus.checked) {
     console.log(
       `accessibility: checked ${a11yStatus.stories} screenshots (median ${a11yStatus.ms.probe} ms asking the app, ${a11yStatus.ms.check} ms checking)`,
     );

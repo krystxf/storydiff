@@ -24,7 +24,10 @@ const APP_URL = {
 };
 /** The a11y.json of a capture. */
 const a11yStatusSchema = Schema.fromJsonString(
-  Schema.Struct({ checked: Schema.optionalKey(Schema.Boolean), reason: Schema.optionalKey(Schema.String) }),
+  Schema.Union([
+    Schema.Struct({ checked: Schema.Literal(true) }),
+    Schema.Struct({ checked: Schema.Literal(false), reason: Schema.String }),
+  ]),
 );
 
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
@@ -33,7 +36,7 @@ export const nativeA11yNote = Effect.fnUntraced(function* (out: string, isTurned
   const text = yield* Effect.orElseSucceed((yield* FileSystem).readFileString(path.join(out, 'a11y.json')), () => '');
   return yield* attempt(() => {
     const status = Schema.decodeSync(a11yStatusSchema)(text);
-    return status.checked ? undefined : status.reason || 'No story could be checked.';
+    return status.checked ? undefined : status.reason;
   }).pipe(Effect.orElseSucceed(() => 'The capture did not say whether the accessibility checks ran.'));
 });
 
