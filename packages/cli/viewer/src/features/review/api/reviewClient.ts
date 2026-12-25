@@ -6,6 +6,7 @@
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 
 import { reviewStateSchema, type ReviewState } from '../../../../../src/report-data.ts';
@@ -87,6 +88,7 @@ const cliBackend: ReviewBackend = {
 /** Ask for the state. A failure is said in the progress line, unless the state came another way meanwhile. */
 const load = (api: string): Effect.Effect<void, Unreachable> =>
   Effect.suspend(() => {
+    if (hasEnded()) return Effect.void; // with the answer to a decision, between two tries: the server is gone
     const revisionBefore = revision;
     const say = (error: string) => Effect.sync(() => applyReview({ error }));
     return ask(`${api}/state`, { cache: 'no-store' }).pipe(
@@ -120,8 +122,9 @@ const listen = (api: string, onOpen: () => void): Effect.Effect<void> =>
 /** The waits before following the state again after the events stopped: longer each time, then always 5 seconds. */
 const RETRY_MS = [500, 1000, 2000];
 
-// NOTE: the events can stop for a moment (a sleeping laptop, a dropped connection): the review has ended only
-// when the CLI does not answer either. Otherwise the page follows it again, a little later each time.
+// NOTE: the events can stop for a moment (a sleeping laptop, a dropped connection), and what is asked in that moment
+// fails too: the review has ended only when the CLI does not answer for 3 seconds either. Otherwise the page follows
+// it again, a little later each time.
 const follow = Effect.fnUntraced(
   function* (api: string) {
     for (let retries = 0; ; retries++) {
@@ -129,7 +132,7 @@ const follow = Effect.fnUntraced(
         retries = 0;
       });
       if (hasEnded()) return;
-      yield* load(api);
+      yield* Effect.retry(load(api), { schedule: Schedule.spaced('1 second'), times: 3 });
       if (hasEnded()) return;
       yield* Effect.sleep(RETRY_MS[retries] ?? 5000);
     }

@@ -49,9 +49,10 @@ const proxyTo = (origin: string): Record<string, ProxyOptions> => ({
 
 /** The JSON between the tags of <script id="report-data">, exactly as the report embeds it. */
 const getReportJson = (html: string, from: string): string => {
-  const open = html.indexOf('>', html.indexOf('id="report-data"')) + 1;
+  const at = html.indexOf('id="report-data"');
+  const open = html.indexOf('>', at) + 1;
   const close = html.indexOf('</script>', open);
-  if (open <= 0 || close < 0) throw new Error(`${from} is not a storydiff report`);
+  if (at < 0 || open <= 0 || close < 0) throw new Error(`${from} is not a storydiff report`);
   return html.slice(open, close);
 };
 
