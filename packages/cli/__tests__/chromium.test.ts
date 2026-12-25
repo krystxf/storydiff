@@ -21,8 +21,11 @@ it('the headless Chromium is downloaded when only the full one is there', async 
   const ran: string[][] = [];
   const commands = fakeCommands((_node, _cli, ...args) => {
     ran.push(args);
-    return {};
+    return { code: ran.length - 1 };
   });
-  await Effect.runPromise(ensureBrowser({ env: {}, stdout: 'inherit' }).pipe(Effect.provide(commands)));
+  const ensured = ensureBrowser({ env: {}, stdout: 'inherit' }).pipe(Effect.provide(commands));
+  await Effect.runPromise(ensured);
   assert.deepEqual(ran, [['install', 'chromium', '--only-shell']]);
+  // The second download fails: the reason why the browser does not start can be another than that it is not there.
+  await assert.rejects(Effect.runPromise(ensured), /Downloading Chromium failed\.[^]*Starting it said: [^]*Executable doesn't exist/);
 });

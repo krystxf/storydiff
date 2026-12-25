@@ -18,11 +18,12 @@ import { resetFolder } from '../work-folder.ts';
  * only a start tells: the capture starts a headless one, a download of its own that Playwright gives no path of.
  */
 export const ensureBrowser = Effect.fnUntraced(function* (settings: ForCommands) {
-  if (yield* Effect.isSuccess(Effect.scoped(openBrowser))) return;
+  const problem = yield* Effect.scoped(openBrowser).pipe(Effect.as(null), Effect.catch(Effect.succeed));
+  if (!problem) return;
   step('Downloading Chromium for screenshots (once per Playwright version)');
   const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
   if (!(yield* runChild(settings, process.execPath, [playwrightCli, 'install', 'chromium', '--only-shell'])))
-    return yield* fail('Downloading Chromium failed. Try: npx playwright install chromium');
+    return yield* fail(`Downloading Chromium failed. Try: npx playwright install chromium\nStarting it said: ${problem.message}`);
 });
 
 /** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
