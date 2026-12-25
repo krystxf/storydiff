@@ -98,7 +98,7 @@ object StoryCapture {
         val entries = all.filterNot { configuration.isIgnored(it.name) }.sortedBy { it.id }
         val directory = configuration.outputDirectory
         // Only an earlier capture: storydiffOutputDir can be a folder with other files.
-        directory.listFiles { file -> file.name.endsWith(".png") || file.name == "manifest.json" }?.forEach { it.delete() }
+        directory.listFiles { file -> Regex(".+__(light|dark)\\.png|manifest\\.json").matches(file.name) }?.forEach { it.delete() }
         check(directory.mkdirs() || directory.isDirectory) { "Cannot create $directory" }
         log(
             "capturing ${entries.size} stories (${all.size - entries.size} ignored) in " +
