@@ -26,7 +26,10 @@ const STORIES: FixtureStory[] = [
   { ...story, id: 'box--corner', name: 'Corner', around, child: `${child}left:-12px;top:-12px` },
   { ...story, id: 'box--banner', name: 'Banner', above: '#ffff00' },
   { ...story, id: 'box--window', name: 'Window', child: `${child}top:10px;width:50vw;height:50vh` },
+  { ...story, id: 'box--low', name: 'Low', around: 'margin-top:20vh;height:1px', child },
 ];
+/** What goes by the height of the window: a live story has a lower one than its screenshot. */
+const BY_HEIGHT = ['box--window', 'box--low'];
 
 describe('a story in the HTML report', () => {
   const start = untilDone();
@@ -68,16 +71,21 @@ describe('a story in the HTML report', () => {
     return wrong;
   };
 
+  const open = async (kind: 'snapshot' | 'live', view: string): Promise<Page> => {
+    const page = await browser.newPage({ viewport: { width: 1900, height: 1200 } }); // the stories fit at 100%
+    await page.goto(`file://${path.join(dir, 'out', 'storydiff-report.html')}#${view}`);
+    await page.addStyleTag({ content: '.canvas canvas,.divider{display:none!important}' });
+    await page.locator('iframe.layer-after').waitFor();
+    const isLive = (await page.locator('iframe.layer-after.live').count()) > 0;
+    if (isLive !== (kind === 'live')) await page.locator('#live-toggle').click();
+    await page.locator(kind === 'live' ? 'iframe.layer-after.live' : 'iframe.layer-after:not(.live)').waitFor();
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // the story has settled
+    return page;
+  };
+
   for (const kind of ['snapshot', 'live'] as const) {
     const check = async (key: string, mode: string, split: number): Promise<void> => {
-      const page = await browser.newPage({ viewport: { width: 1900, height: 1200 } }); // the stories fit at 100%
-      await page.goto(`file://${path.join(dir, 'out', 'storydiff-report.html')}#${key}:${mode}`);
-      await page.addStyleTag({ content: '.canvas canvas,.divider{display:none!important}' });
-      await page.locator('iframe.layer-after').waitFor();
-      const isLive = (await page.locator('iframe.layer-after.live').count()) > 0;
-      if (isLive !== (kind === 'live')) await page.locator('#live-toggle').click();
-      await page.locator(kind === 'live' ? 'iframe.layer-after.live' : 'iframe.layer-after:not(.live)').waitFor();
-      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // the story has settled
+      const page = await open(kind, `${key}:${mode}`);
       let wrong = await countWrong(page, key, split);
       for (let n = 0; wrong && n < 20; n++) {
         await page.waitForTimeout(100); // its frame is still loading
@@ -88,7 +96,29 @@ describe('a story in the HTML report', () => {
     };
 
     it(`is where its screenshot has it, as a ${kind} story`, async () => {
-      await Promise.all(STORIES.flatMap(({ id }) => [check(`${id}__light`, '1up', 0), check(`${id}__dark`, 'swipe', 0.5)]));
+      const ids = STORIES.map(({ id }) => id).filter((id) => kind === 'snapshot' || !BY_HEIGHT.includes(id));
+      await Promise.all(ids.flatMap((id) => [check(`${id}__light`, '1up', 0), check(`${id}__dark`, 'swipe', 0.5)]));
     });
   }
+
+  it('shows a dialog that opens in a live story, and a live story that is further up than in its screenshot', async () => {
+    /** Waits until the stage has a box of a color, of this size at least. */
+    const waitForBox = async (page: Page, [r, g, b]: number[], size: number): Promise<void> => {
+      for (let found = 0, n = 0; found < size; n++) {
+        assert.ok(n < 50, `${found} of ${size} pixels`);
+        await page.waitForTimeout(100);
+        const { data } = PNG.sync.read(await page.locator('#stage').screenshot());
+        found = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] === r && data[i + 1] === g && data[i + 2] === b) found++;
+      }
+    };
+    const page = await open('live', 'box--low__light:1up');
+    await waitForBox(page, [0, 0, 255], 998 * 38 - 28 * 28); // without the edge, and the child on it
+    const inStory = page.frameLocator('iframe.layer-after.live').locator('body');
+    await inStory.evaluate((body) =>
+      body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;margin:auto;width:90px;height:20px;background:#0f0"></div>'),
+    );
+    await waitForBox(page, [0, 255, 0], 88 * 18);
+    await page.close();
+  });
 });

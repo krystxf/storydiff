@@ -54,20 +54,23 @@ const measuredSizes = new WeakMap<SnapshotRef, Size>();
 const getSnapshotSize = (snapshot: SnapshotRef): Size => measuredSizes.get(snapshot) ?? snapshot;
 
 /** A frame is as large as the window of the capture, for the story's media queries and vh, and cut to the story.
- *  The page of a live story cannot be moved in its frame, as getSrcdoc() does: there the frame is. */
+ *  The page of a live story cannot be moved in its frame, as getSrcdoc() does: there the frame is. And its window is
+ *  only as high as has the story in the middle: a dialog that someone opens is there, and could not be seen elsewhere. */
 export const getFrameStyle = (
   snapshot: SnapshotRef,
   { isLive = false, size: { w, h } = getSnapshotSize(snapshot) }: { isLive?: boolean; size?: Size } = {},
 ) => {
   const { page } = snapshot;
   const { x, y } = (isLive && page) || { x: 0, y: 0 };
+  const height = page?.h ?? 0;
+  const isLower = isLive && 2 * y + h < height;
   return {
     left: `${-x}px`,
     top: `${-y}px`,
     width: `${Math.max(page?.w ?? 0, x + w)}px`,
-    height: `${Math.max(page?.h ?? 0, y + h)}px`,
-    // NOTE: not the clip-path, which is the swipe's.
-    clip: `rect(${y}px, ${x + w}px, ${y + h}px, ${x}px)`,
+    height: `${Math.max(isLower ? 2 * y + h : height, y + h)}px`,
+    // NOTE: not the clip-path, which is the swipe's. In a lower window, what vh moves down is further up: not cut there.
+    clip: `rect(${isLower ? 0 : y}px, ${x + w}px, ${y + h}px, ${x}px)`,
   };
 };
 

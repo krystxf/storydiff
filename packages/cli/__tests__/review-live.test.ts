@@ -166,12 +166,9 @@ describe('storydiff --review with its stories live', () => {
         page.evaluate((i) => (document.querySelectorAll('.pane')[i] as HTMLElement).style.getPropertyValue('--story-bg'), n);
       assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']);
       assert.deepEqual(
-        await page.locator('iframe.layer-after.live').evaluate((f) => {
-          const { width, height, clip } = (f as HTMLElement).style;
-          return [width, height, clip];
-        }),
-        [`${PAGE_WIDTH / SCALE}px`, '900px', `rect(0px, ${PAGE_WIDTH / SCALE}px, 32px, 0px)`],
-      ); // the window of the capture, cut to the root, which spans the page
+        await page.locator('iframe.layer-after.live').evaluate((f) => [(f as HTMLElement).style.width, (f as HTMLElement).style.height]),
+        [`${PAGE_WIDTH / SCALE}px`, '32px'],
+      ); // the root spans the page
       assert.equal(await text('#zoom-value'), 'Fit', 'wider than its pane: it opens at Fit');
       await page.waitForFunction(() => !document.querySelector('iframe.snapshot-probe'));
       assert.equal(await page.locator('iframe.snapshot-probe').count(), 0, 'the hidden copy is gone once read');
