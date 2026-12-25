@@ -284,6 +284,11 @@ describe('HTML report viewer', () => {
         await page.keyboard.type('pixel');
         assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Pixel 9');
         await page.keyboard.press('Escape');
+        await page.setViewportSize({ width: 880, height: 800 });
+        const last = await page.locator('#toolbar button').last().boundingBox();
+        assert.ok(last && last.x + last.width <= 880, `the toolbar fits: ${JSON.stringify(last)}`);
+        assert.equal((await device.boundingBox())?.height, 44);
+        await page.setViewportSize({ width: 1440, height: 900 });
         await open('');
         assert.equal(await page.locator('#device-field').isVisible(), false, 'a web report has none');
       });
