@@ -41,7 +41,7 @@ export function endDecided(said: string, result: ReviewResult, { report, hasMany
 export type EndedBy = Ended | 'stopped' | undefined;
 
 /** Print how the review ended (approved, submitted, by --timeout or by a signal), once: nothing ends it a second time. */
-export function endReview(how: EndedBy, result: ReviewResult, reviewed: Reviewed, timeout: string | boolean | undefined): ReviewEnd {
+export function endReview(how: EndedBy, result: ReviewResult, reviewed: Reviewed, timeout: string | undefined): ReviewEnd {
   const { report, storiesText, hasManyThemes } = reviewed;
   const { errors = [] } = report;
   if (how === 'approved') {

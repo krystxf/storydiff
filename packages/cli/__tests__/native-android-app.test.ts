@@ -50,6 +50,22 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     assert.doesNotMatch(dev.read('adb'), /logcat -c/, 'the log of the other apps');
   });
 
+  it('shows every story as added, in a folder that the base does not have', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const app = path.join(dev.app, 'new');
+    for (const name of ['gradlew', 'app', 'shot.png']) fs.cpSync(path.join(dev.app, name), path.join(app, name), { recursive: true });
+    const r = await storydiff({ ...dev, app }, ['--json']);
+    assert.equal(r.status, 0, log(r));
+    const { totals, warnings } = JSON.parse(r.stdout) as JsonResult;
+    assert.deepEqual(totals, { changed: 0, added: 1, removed: 0, unchanged: 0 });
+    assert.match(
+      warnings.join(),
+      /^new\/ does not exist at [0-9a-f]{7}, so there is nothing to compare with: every story shows as added\.$/,
+    );
+    assert.equal(buildsOf(dev).length, 1, 'there is no base to build');
+  });
+
   it('says that the base has no stories, also when it is in the cache', async () => {
     const dev = await androidProject({ running: true });
     becomeApp(dev, { ...ANDROID_APP, 'app/src/Stories.kt': '' });

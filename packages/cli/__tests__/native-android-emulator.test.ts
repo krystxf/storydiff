@@ -11,9 +11,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { JsonResult } from '../src/run-result.ts';
 import { androidProject, assertPutBack, AVD, ends, log, png, SERIAL, SETTINGS, signalWhen, stories, storydiff } from './fake-device.ts';
-import { isRunning, type Result } from './helpers.ts';
+import { gitIn, isRunning, type Result } from './helpers.ts';
 
 const WAITS = /Another storydiff run \(pid \d+\) is taking screenshots of this app: waiting for that/;
+/** Metro writes this file of the user's app in each run. */
+const REQUIRES = '.rnstorybook/storybook.requires.ts';
+function commitRequires(app: string): void {
+  fs.writeFileSync(path.join(app, REQUIRES), '// committed');
+  gitIn(app)('add', REQUIRES);
+  gitIn(app)('commit', '-q', '-m', 'requires');
+}
+
 /** A project, and a second device to run it on, whose screen shows something else. */
 async function twoDevices() {
   const [dev, other] = [await androidProject(), await androidProject()];
@@ -41,6 +49,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(dev.read('appearance'), 'dark');
     assert.match(dev.read('adb'), /shell cmd uimode night yes\n.* shell sleep 2\n.* emu kill\n/, 'Android has saved its settings by then');
     assertPutBack(dev, []);
+    assert.ok(!fs.existsSync(path.join(dev.app, REQUIRES)), 'there was none before');
     assert.ok(await ends(Number(dev.read('emulator-pid'))));
     const helper = Number(dev.read('helper-pid'));
     t.after(() => isRunning(helper) && process.kill(helper));
@@ -49,8 +58,10 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
 
   it('uses an emulator that runs, by name or serial, and leaves it running', async () => {
     const dev = await androidProject({ running: true });
+    commitRequires(dev.app);
     const first = await storydiff(dev, ['--device', SERIAL]);
     assert.equal(first.status, 0, log(first));
+    assert.equal(gitIn(dev.app)('status', '--porcelain').stdout, '');
     assert.equal(dev.read('emulator-args'), '', 'none is started');
     assertPutBack(dev, [SERIAL]);
 
@@ -144,10 +155,12 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.ok(await ends(Number(booting.read('emulator-pid'))));
 
     const capturing = await androidProject();
+    commitRequires(capturing.app);
     const isCapturing = (): boolean => capturing.read('selections') !== '';
     const s = await storydiff(capturing, ['--device', AVD], {}, signalWhen(isCapturing, 'SIGTERM'));
     assert.equal(s.status, 143, log(s));
     assertPutBack(capturing, []);
+    assert.equal(gitIn(capturing.app)('status', '--porcelain').stdout, '');
   });
 
   it('puts everything back when a second Ctrl+C reaches the commands that do it', async () => {

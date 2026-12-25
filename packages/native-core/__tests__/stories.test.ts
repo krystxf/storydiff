@@ -48,7 +48,7 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
         logFile: '',
         waitFor: (_what, attempt) => Effect.map(attempt, Option.getOrThrow),
       },
-      a11y: { check, status: () => ({ checked: false, stories: 0 }) },
+      a11y: { check, status: () => ({ checked: false, reason: '' }) },
     },
   );
   const clock = Effect.forever(

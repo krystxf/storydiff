@@ -27,7 +27,7 @@ describe('the lockfiles', () => {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), text);
   };
-  const changed = (): Promise<string[]> => runEffect(changedLockfiles({ ...place, baseSha: git('rev-parse', 'main').stdout.trim() }));
+  const changed = () => runEffect(changedLockfiles({ ...place, baseSha: git('rev-parse', 'main').stdout.trim() }));
   const installed = (): Promise<string> => runEffect(installedDependencies(place));
 
   before(() => {
@@ -47,16 +47,27 @@ describe('the lockfiles', () => {
     assert.deepEqual(await changed(), []);
     write('pnpm-lock.yaml', 'v2\n');
     write('apps/web/package-lock.json', '{}'); // only in the working tree
-    assert.deepEqual(await changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
+    const both = [
+      { file: 'apps/web/package-lock.json', isAtBase: false },
+      { file: 'pnpm-lock.yaml', isAtBase: true },
+    ];
+    assert.deepEqual(await changed(), both);
     fs.rmSync(path.join(repo, 'pnpm-lock.yaml'));
-    assert.deepEqual(await changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
+    assert.deepEqual(await changed(), both);
   });
 
   it('give a warning that has the command to pass', () => {
     assert.equal(dependencyWarning([], 'abc1234'), null);
-    const text = dependencyWarning(['pnpm-lock.yaml'], 'abc1234') ?? '';
+    const text = dependencyWarning([{ file: 'pnpm-lock.yaml', isAtBase: true }], 'abc1234') ?? '';
     assert.match(text, /^pnpm-lock\.yaml is not the same at abc1234/);
     assert.ok(text.includes('--base-install "pnpm install --frozen-lockfile"'), text);
+  });
+
+  it('give no command that needs a lockfile the base does not have', () => {
+    const pnpm = { file: 'pnpm-lock.yaml', isAtBase: false };
+    const moved = dependencyWarning([pnpm, { file: 'yarn.lock', isAtBase: true }], 'abc1234') ?? '';
+    assert.match(moved, /^pnpm-lock\.yaml, yarn\.lock are not the same[^]*--base-install "yarn install/);
+    assert.match(dependencyWarning([pnpm], 'abc1234') ?? '', /--base-install "<command that installs them>"/);
   });
 
   it('name what is installed, together with what node_modules says about itself', async () => {

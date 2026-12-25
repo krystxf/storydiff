@@ -50,11 +50,17 @@ export const missingAtBase = Effect.fnUntraced(function* (
   prefix: string,
   platform: Settings['platform'],
 ) {
-  const isFolderNew = prefix !== '' && (yield* git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`])) === null;
-  if (isFolderNew) return `${prefix} does not exist at ${shortBase}`;
+  const unreadable = fail(
+    `Git cannot read the files of ${shortBase}. In a partial clone it gets them from the remote: check the connection.`,
+  );
+  // Of this folder: nothing when it is not there, and "./" when it was a submodule.
+  const files = yield* git(['ls-tree', '-r', '--name-only', baseSha]);
+  if (files === null) return yield* unreadable;
+  if (prefix && (!files || files === './')) return `${prefix} does not exist at ${shortBase}`;
   if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
   // A config folder of another name, or a script of package.json, can be the Storybook of the base.
-  const files = (yield* git(['ls-tree', '-r', '--name-only', baseSha])) ?? '';
-  const isThere = /storybook/i.test(files) || /storybook/i.test((yield* git(['show', `${baseSha}:./package.json`])) ?? '');
-  return isThere ? null : `There is no Storybook at ${shortBase}`;
+  if (/storybook/i.test(files)) return null;
+  const manifest = /^package\.json$/m.test(files) ? yield* git(['show', `${baseSha}:./package.json`]) : '';
+  if (manifest === null) return yield* unreadable;
+  return /storybook/i.test(manifest) ? null : `There is no Storybook at ${shortBase}`;
 });

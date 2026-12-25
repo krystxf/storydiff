@@ -118,6 +118,17 @@ setInterval(() => {}, 1000);`,
         (app) => void gitIn(app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'),
       ],
       ['a .env file', [], {}, 58, (app) => fs.writeFileSync(path.join(app, '.env'), '')],
+      [
+        'another model of iPhone under the same name',
+        [],
+        {},
+        58,
+        (app) => {
+          const file = path.join(app, '..', 'state', 'devices.json');
+          const type = '"deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17","udid"';
+          fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"udid"', type));
+        },
+      ],
       ['another dependency', [], {}, 58, (app) => fs.writeFileSync(path.join(app, 'node_modules', '.package-lock.json'), '{}')],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
