@@ -76,7 +76,7 @@ export const requestReview = async (request: ReviewRequest): Promise<void> => {
   if (!unanswered) applyReview({ isWaiting: false });
   // NOTE: the last failure stays on the page until something is saved, or fails in its place.
   if (error === null) return applyReview({ failure: null });
-  deciding = null;
+  if (deciding === request.moveOn) deciding = null; // else the reader decided another story meanwhile
   applyReview({ failure: { what: request.what, error, retry: () => void requestReview(request) } });
 };
 

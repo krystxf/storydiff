@@ -34,6 +34,7 @@ describe('static server', () => {
     fs.mkdirSync(path.join(dir, 'outside'));
     fs.writeFileSync(path.join(build, 'index.html'), 'index');
     fs.writeFileSync(path.join(build, 'sub', 'ok.txt'), 'ok');
+    fs.writeFileSync(path.join(build, 'app.wasm'), '');
     fs.writeFileSync(path.join(dir, 'storybook-static-old', 'secret.txt'), 'old secret');
     fs.writeFileSync(path.join(dir, 'outside', 'secret.txt'), 'outside secret');
     fs.symlinkSync(path.join(dir, 'outside'), path.join(build, 'link'), 'junction');
@@ -41,6 +42,9 @@ describe('static server', () => {
       assert.deepEqual(await get(port, '/'), { status: 200, body: 'index' });
       assert.deepEqual(await get(port, '/sub/ok.txt'), { status: 200, body: 'ok' });
       assert.equal((await get(port, '/sub/../sub/ok.txt')).status, 200);
+      // Of any other type, WebAssembly.instantiateStreaming() refuses it.
+      const wasm = await fetch(`http://127.0.0.1:${port}/app.wasm`);
+      assert.equal(wasm.headers.get('content-type'), 'application/wasm');
       for (const route of [
         '/../storybook-static-old/secret.txt',
         '/..%2fstorybook-static-old%2fsecret.txt',

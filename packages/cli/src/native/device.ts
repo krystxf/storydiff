@@ -126,7 +126,7 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     const ready: ReadyDevice = { platform: 'android', name: device.name, isPhone, ...emulator, screen: `${emulator.screen}\n${expoGo}` };
     return ready;
   }
-  const { name, udid, os, type } = device;
+  const { name, udid, os, deviceTypeIdentifier = '' } = device;
   yield* prepareSimulator(device, yield* loadSimulators, log);
   if (expoDir !== null) yield* ensureExpoGo(udid, expoDir, log);
   const ready: ReadyDevice = {
@@ -135,8 +135,8 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     isPhone: false,
     udid,
     os,
-    scale: yield* deviceScale(type),
-    screen: '',
+    scale: yield* deviceScale(deviceTypeIdentifier),
+    screen: deviceTypeIdentifier,
     pin: Effect.void,
     isPinned: Effect.succeed(true),
   };

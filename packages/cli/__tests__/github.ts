@@ -55,8 +55,8 @@ export class FakeGitHub {
    */
   me: FakeUser = { login: 'github-actions[bot]', type: 'Bot' };
   graphql = true;
-  /** The base branch's .github/CODEOWNERS. */
-  codeowners: string | undefined;
+  /** The base branch's CODEOWNERS by path: its text, or GitHub's whole answer. */
+  codeowners: Record<string, string | object> = {};
   /** Whether the token may read files: without it, GitHub says that nothing is there. */
   canReadFiles = true;
   /**
@@ -68,7 +68,7 @@ export class FakeGitHub {
   commentsError = 0;
   /** What GraphQL's answer with the comments says about the next page, instead of the truth. */
   pageInfo: object | undefined;
-  /** What happens right after the comments were read. */
+  /** What happens right after a page of comments was read. */
   afterComments = (): void => {};
   /** What setting a commit status answers instead of doing it: an HTTP status, or 0 to set it. */
   statusError = 0;
@@ -110,7 +110,7 @@ export class FakeGitHub {
     const c: FakeComment = {
       id: this.nextId++,
       body,
-      html_url: `https://github.example/o/r/pull/1#issuecomment-${this.nextId}`,
+      html_url: `https://github.example/o/r/pull/1#issuecomment-${this.nextId - 1}`,
       author_association: 'MEMBER',
       user: author,
       created_at: at,
@@ -137,17 +137,19 @@ export class FakeGitHub {
     return this.comments.filter((c) => c.user.login === login).map((c) => c.body);
   }
 
-  /** GraphQL's answer to who edited the comments and when, from the one at `from`. */
-  private editors(from: number): object {
+  /** GraphQL's answer with the comments after the one with the id `after`, which may be gone. */
+  private commentsPage(after: number): object {
     const name = ({ login, type }: FakeUser) => ({ login: login.replace(/\[bot\]$/, ''), __typename: type });
-    const nodes = this.comments.slice(from, from + 100).map(({ html_url, body, editor, created_at, edited_at }) => ({
+    const rest = this.comments.filter(({ id }) => id > after);
+    const nodes = rest.slice(0, 100).map(({ html_url, body, user, editor, created_at, edited_at }) => ({
       url: html_url,
-      body: body ?? '', // GraphQL always sends one
+      body,
+      author: { ...name(user), avatarUrl: `https://avatars.example/${user.login}`, url: `https://github.example/${user.login}` },
       createdAt: created_at,
       lastEditedAt: edited_at ?? null,
       editor: editor ? name(editor) : null,
     }));
-    const pageInfo = this.pageInfo ?? { hasNextPage: this.comments.length > from + 100, endCursor: String(from + 100) };
+    const pageInfo = this.pageInfo ?? { hasNextPage: rest.length > 100, endCursor: String(rest.slice(0, 100).at(-1)?.id) };
     return { repository: { pullRequest: { comments: { nodes, pageInfo } } } };
   }
 
@@ -161,7 +163,12 @@ export class FakeGitHub {
     }
     if (route === 'POST /graphql') {
       const { query, variables } = body as { query: string; variables?: { after?: string } };
-      if (query.includes('comments(')) return { status: 200, body: { data: this.editors(Number(variables?.after ?? 0)) } };
+      if (query.includes('comments(')) {
+        if (this.commentsError) return { status: this.commentsError, body: { message: `HTTP ${this.commentsError}` } };
+        const data = this.commentsPage(Number(variables?.after ?? 0));
+        this.afterComments();
+        return { status: 200, body: { data } };
+      }
       if (!this.graphql) return { status: 502, body: { message: 'Bad Gateway' } };
       return { status: 200, body: { data: { viewer: { login: this.me.login.replace(/\[bot\]$/, ''), __typename: this.me.type } } } };
     }
@@ -170,8 +177,12 @@ export class FakeGitHub {
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/contents\/(.*)$/)) && this.canReadFiles && url.searchParams.get('ref') === 'main') {
       if (!m[1]) return { status: 200, body: [] };
-      if (m[1] === '.github/CODEOWNERS' && this.codeowners !== undefined)
-        return { status: 200, body: { encoding: 'base64', content: Buffer.from(this.codeowners).toString('base64') } };
+      const file = this.codeowners[m[1]];
+      if (file !== undefined)
+        return {
+          status: 200,
+          body: typeof file === 'string' ? { encoding: 'base64', content: Buffer.from(file).toString('base64') } : file,
+        };
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
       const permission = this.permissions[decodeURIComponent(m[1] ?? '')] ?? 404;
@@ -179,14 +190,6 @@ export class FakeGitHub {
       return typeof permission === 'number'
         ? { status: permission, body: { message: `HTTP ${permission}` } }
         : { status: 200, body: { permission, role_name: permission, user: { login: m[1] } } };
-    }
-    if (/^GET \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
-      if (this.commentsError) return { status: this.commentsError, body: { message: `HTTP ${this.commentsError}` } };
-      const perPage = Number(url.searchParams.get('per_page') ?? 30);
-      const page = Number(url.searchParams.get('page') ?? 1);
-      const sent = this.comments.slice((page - 1) * perPage, page * perPage).map(asSent);
-      this.afterComments();
-      return { status: 200, body: sent };
     }
     if (/^POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
       if (this.createsLeft-- <= 0) return { status: 502, body: { message: 'Bad Gateway' } };

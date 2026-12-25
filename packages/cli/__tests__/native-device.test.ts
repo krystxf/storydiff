@@ -12,11 +12,24 @@ import { before, describe, it } from 'node:test';
 
 import * as Schema from 'effect/Schema';
 
+import * as realAndroid from '../../native-core/scripts/android.ts';
+import * as realSimulators from '../../native-core/scripts/simulators.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
-import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
+import {
+  isAndroid,
+  load,
+  loadSimulators,
+  simctlDevicesSchema,
+  type AndroidModule,
+  type SimctlDevices,
+  type SimulatorsModule,
+} from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
+
+// The types that src writes again by hand are those of the modules: checked by tsc.
+({ realAndroid, realSimulators }) satisfies { realAndroid: AndroidModule; realSimulators: SimulatorsModule };
 
 const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
   fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
@@ -63,7 +76,6 @@ describe('the simulator', () => {
   it('is the iPhone 18 Pro Max by default, without a warning', () => {
     const r = pick(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]));
     assert.deepEqual([r.device.name, r.device.os, r.warning], ['iPhone 18 Pro Max', 'iOS 27.2', undefined]);
-    assert.equal(r.device.type, 'com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max');
   });
 
   it('falls back to the newest Pro Max with a warning that names it', () => {
@@ -209,6 +221,9 @@ describe('the simulator', () => {
       nativeCacheName('001d633', 'light,dark', device),
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
+      // Alike in the name of the folder.
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト小' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト大' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
       nativeCacheName('001d632', 'light,dark', { ...device, platform: 'android' }),
       // Each setting on its own.

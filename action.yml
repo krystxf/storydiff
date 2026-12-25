@@ -27,9 +27,6 @@ inputs:
   a11y:
     description: 'Run accessibility checks (axe-core) on every story and show them in the HTML report. Informational: never fails the check. Set to false to turn off.'
     default: 'true'
-  attachment-token:
-    description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
-    required: true
   github-token:
     description: 'Token with pull-requests:write, statuses:write, actions:read, contents:read. It also reads who edited a review, whether a reviewer has write access, and CODEOWNERS.'
     default: ${{ github.token }}
@@ -47,7 +44,6 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Building Storybook and taking screenshots…"
 
     - name: Install screenshot deps
-      id: install
       if: github.event_name == 'pull_request'
       shell: bash
       env:
@@ -86,8 +82,9 @@ runs:
 
     # A review names the look it is about; the job of a review gets report.json alone, so the look of
     # each changed story (a hash of its head screenshot) goes into it. Before the HTML report is built,
-    # which takes the same looks.
+    # which takes the same looks. When nothing changed there is no HTML report, and the comment says so.
     - name: Record what each change looks like
+      id: looks
       if: github.event_name == 'pull_request'
       shell: bash
       env:
@@ -101,7 +98,7 @@ runs:
     # first check the install against the runner's own store. Like the report, it never blocks the check.
     # Interim: this step goes once the action runs the storydiff-cli package, which ships the viewer.
     - name: Build the report viewer
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       run: |
@@ -119,7 +116,7 @@ runs:
     # The HTML report links to the comment and shows the reviews so far; the comment names the newest build
     # of the report. A failure here leaves a report that nobody can review in, and the comment says so.
     - name: Start the report comment
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       env:
@@ -133,7 +130,7 @@ runs:
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
     - name: Build HTML report
       id: html
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       env:
@@ -166,16 +163,6 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/html-report.ts" --record-url "$ARTIFACT_URL"
 
-    - name: Upload screenshot attachments
-      if: github.event_name == 'pull_request'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.attachment-token }}
-        STATUS_TOKEN: ${{ inputs.github-token }}
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.ts"
-
     - name: Save report for approval checks
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -199,17 +186,8 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
 
-    - name: Remove temporary upload comments
-      # Also after a failed or cancelled upload, but not without the packages that the script needs.
-      if: always() && github.event_name == 'pull_request' && steps.install.outcome == 'success'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.attachment-token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.ts" --cleanup
-
     # Without this, a failed or cancelled run would leave the status pending forever.
-    # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
+    # Skipped once the report step has set a status itself: when it fails after that, its own reason stays.
     - name: Mark check as failed
       if: (failure() || cancelled()) && github.event_name == 'pull_request' && steps.evaluate.outputs.status-set != 'true'
       shell: bash
@@ -328,7 +306,7 @@ runs:
         html=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=storydiff-report.html&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty') || html=""
         if [ -z "$html" ]; then
-          echo "::notice::The HTML report of this commit is gone, so the reviews are only in the comment."
+          echo "::notice::This commit has no HTML report to put the reviews into."
         elif REPORT=report.json node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --start && [ -f review-data.json ] \
           && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$html/zip" > storydiff-report.html \
           && node "${{ github.action_path }}/packages/cli/src/review-slot.ts" --report storydiff-report.html --data review-data.json; then

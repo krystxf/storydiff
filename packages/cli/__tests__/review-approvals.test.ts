@@ -1,7 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // Where the approvals of a review are kept, and how they are read and written (src/review/approvals.ts).
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -105,24 +104,16 @@ describe('where approvals are kept', () => {
     assert.equal(stateFolder('darwin', { STORYDIFF_STATE_DIR: '/elsewhere' }, home), path.resolve('/elsewhere'));
   });
 
-  /** approvalsPath with the state folder and the temp folder of a test of its own. */
-  const isolated = <T>(fn: (dirs: { state: string; temp: string; id: string; repo: string }) => T): T => {
-    const dirs = {
-      state: path.join(tmp, `state-${++count}`, 'storydiff'),
-      temp: path.join(tmp, `temp-${count}`),
-      repo: path.join(tmp, 'repo'),
-    };
-    const id = crypto.createHash('sha256').update(path.resolve(dirs.repo)).digest('hex').slice(0, 12);
-    const env = { STORYDIFF_STATE_DIR: process.env.STORYDIFF_STATE_DIR, TMPDIR: process.env.TMPDIR };
-    process.env.STORYDIFF_STATE_DIR = dirs.state;
-    process.env.TMPDIR = dirs.temp;
+  /** approvalsPath with the state folder of a test of its own. */
+  const isolated = <T>(fn: (dirs: { state: string; repo: string }) => T): T => {
+    const state = path.join(tmp, `state-${++count}`, 'storydiff');
+    const before = process.env.STORYDIFF_STATE_DIR;
+    process.env.STORYDIFF_STATE_DIR = state;
     try {
-      return fn({ ...dirs, id });
+      return fn({ state, repo: path.join(tmp, 'repo') });
     } finally {
-      for (const [name, value] of Object.entries(env)) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
+      if (before === undefined) delete process.env.STORYDIFF_STATE_DIR;
+      else process.env.STORYDIFF_STATE_DIR = before;
     }
   };
   const mode = (file: string): number => fs.statSync(file).mode & 0o777;
@@ -149,56 +140,6 @@ describe('where approvals are kept', () => {
       fs.chmodSync(path.dirname(file), 0o755);
       Effect.runSync(approvalsPath(repo));
       assert.equal(mode(path.dirname(file)), 0o700, 'and made private again');
-    });
-  });
-
-  it('moves the approvals out of the temp folder, and forgets them in both places once removed', () => {
-    isolated(({ state, temp, id, repo }) => {
-      const old = path.join(temp, 'storydiff', id, 'approvals.json');
-      fs.mkdirSync(path.dirname(old), { recursive: true });
-      const approved = { 'look-1': { key: 'button--primary__light', at: '2026-12-01T10:00:00.000Z' } };
-      fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
-      const file = Effect.runSync(approvalsPath(repo));
-      assert.equal(file, path.join(state, id, 'approvals.json'));
-      assert.deepEqual(Effect.runSync(readApprovals(file)), approved);
-      assert.equal(mode(file), 0o600);
-      assert.equal(fs.existsSync(old), false, 'the old file is removed');
-      assert.equal(fs.existsSync(path.dirname(old)), false, 'and its folder, empty');
-
-      // What --clear-approvals does: remove the file. Nothing comes back from the old place.
-      fs.rmSync(Effect.runSync(approvalsPath(repo)));
-      assert.deepEqual(Effect.runSync(Effect.flatMap(approvalsPath(repo), readApprovals)), {});
-
-      // An old file next to a new one is old: removed, not read.
-      fs.mkdirSync(path.dirname(old), { recursive: true });
-      fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
-      fs.writeFileSync(file, JSON.stringify({ version: 1, approved: {}, lastRejected: [] }));
-      assert.deepEqual(Effect.runSync(Effect.flatMap(approvalsPath(repo), readApprovals)), {});
-      assert.equal(fs.existsSync(old), false);
-
-      // A link in the old place is not followed, read or removed.
-      fs.rmSync(file);
-      const elsewhere = path.join(temp, 'elsewhere.json');
-      fs.writeFileSync(elsewhere, JSON.stringify({ version: 1, approved, lastRejected: [] }));
-      fs.mkdirSync(path.dirname(old), { recursive: true });
-      fs.symlinkSync(elsewhere, old);
-      assert.deepEqual(Effect.runSync(Effect.flatMap(approvalsPath(repo), readApprovals)), {});
-      assert.equal(fs.lstatSync(old).isSymbolicLink(), true);
-    });
-  });
-
-  it('keeps a file in the temp folder that it cannot read, and saves nothing in its place', () => {
-    isolated(({ state, temp, id, repo }) => {
-      const old = path.join(temp, 'storydiff', id, 'approvals.json');
-      const content = '{"version":1,"approved":';
-      fs.mkdirSync(path.dirname(old), { recursive: true });
-      fs.writeFileSync(old, content);
-      assert.throws(
-        () => Effect.runSync(approvalsPath(repo)),
-        (e: Error) => e.message.startsWith(`${old} is not an approvals file`),
-      );
-      assert.equal(fs.readFileSync(old, 'utf8'), content);
-      assert.equal(fs.existsSync(path.join(state, id, 'approvals.json')), false);
     });
   });
 

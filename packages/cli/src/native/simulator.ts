@@ -26,9 +26,9 @@ export type Device = {
   /** "iOS 26.5" */
   os: string;
   runtime: string;
+  /** The model, e.g. com.apple.CoreSimulator.SimDeviceType.iPhone-17: a simulator can have any name. */
+  deviceTypeIdentifier?: string;
   booted: boolean;
-  /** Its device type, which knows the scale of the screen. */
-  type?: string;
 };
 
 export type ResolvedDevice = {
@@ -63,8 +63,8 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     udid: d.udid,
     os: sims.runtimeName(d.runtime),
     runtime: d.runtime,
+    deviceTypeIdentifier: d.deviceTypeIdentifier,
     booted: d.state === 'Booted',
-    type: d.deviceTypeIdentifier,
   });
   const available = (): string => [...new Set(iphones.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
   if (!iphones.length) {
@@ -148,7 +148,7 @@ export type CaptureSettings = (ReactNativeSettings | AppSettings) & {
   baseInstall: string;
   /** The submodules that are empty in the working tree: they are for the base too. */
   emptySubmodules: string[];
-  /** Android: what else decides the pixels (ReadyEmulator). An iPhone's name and iOS version say it all. */
+  /** What else decides the pixels: of an iPhone its model, of an Android device see ReadyEmulator. */
   screen: string;
   /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
   dependencies: string | null;
@@ -171,7 +171,8 @@ function storydiffVersion(): string {
 /**
  * The folder name of the cached base screenshots, `<sha>-<themes>-<platform>-<device>-<os>-<hash8>`: they
  * are only good for the same commit, themes, device and OS, and the hash covers what else changes
- * them: the settings and storydiff's version.
+ * them: the settings, storydiff's version, and the whole name of the device, which the folder's name
+ * has only the plain characters of.
  */
 export function nativeCacheName(
   shortSha: string,
@@ -179,7 +180,9 @@ export function nativeCacheName(
   device: Pick<Device, 'name' | 'os'> & { platform: 'ios' | 'android'; settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
-  const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
+  const settings = Object.entries({ ...device.settings, device: device.name, storydiff: storydiffVersion() }).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 8);
   return `${shortSha}-${slug(themes)}-${device.platform}-${slug(device.name)}-${slug(device.os)}-${hash}`;
 }
@@ -211,7 +214,7 @@ const deviceTypesSchema = Schema.Struct({
 
 /** Pixels per point of the device's screen (3 on current iPhones), from its device type. */
 export const deviceScale = Effect.fnUntraced(
-  function* (type: Device['type']) {
+  function* (type: string) {
     const types = yield* simctl('list', 'devicetypes', '--json');
     const { devicetypes } = yield* decodeJson('xcrun simctl list devicetypes', types, deviceTypesSchema);
     const bundle = devicetypes.find((t) => t.identifier === type)?.bundlePath;
