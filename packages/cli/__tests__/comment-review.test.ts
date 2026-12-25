@@ -182,16 +182,28 @@ describe('a review in the report of a pull request', () => {
     );
     await page.locator('[data-story="card--default"]').click();
     assert.match(await text('#discussion'), /Too tall[^]*About an earlier look/);
-    assert.equal(await page.locator('.sidebar #discussion').count(), 1);
-    const size = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('.detail #discussion').waitFor(); // the list is a closed drawer there
-    if (size) await page.setViewportSize(size);
     assert.equal(await page.locator('[data-story="card--default"] [data-posted]').getAttribute('data-posted'), 'rejected');
     assert.deepEqual(
       [...new Set(asked)].filter((host) => !host.startsWith('fonts.')),
       ['api.github.test', 'avatars.githubusercontent.com'],
     );
+  });
+
+  it('shows the comments under the list, or above the story where the sidebar has no place for them', async () => {
+    const data = reviewOf([{ login: 'ann', entries: [entry('card--default__dark', 'rejected', 'Too tall')] }]);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto(`${reportWith('place', data)}#card--default__dark`);
+    const underList = page.locator('.sidebar #discussion');
+    const aboveStory = page.locator('.detail #discussion');
+    await underList.waitFor();
+    await page.locator('#focus').click();
+    await aboveStory.waitFor();
+    await page.locator('#focus').click();
+    await underList.waitFor();
+    await page.setViewportSize({ width: 1400, height: 650 });
+    await aboveStory.waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await aboveStory.waitFor();
   });
 
   it('starts on what is not approved on the pull request, and still lets that be decided', async () => {

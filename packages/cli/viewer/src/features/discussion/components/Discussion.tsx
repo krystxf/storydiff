@@ -1,5 +1,5 @@
-// What was said about the open story on the pull request: under the list of stories, or on a phone, where
-// the list is a drawer, under the story's header. The text of a message is anyone's: it is shown as text.
+// What was said about the open story on the pull request: under the list of stories, or above the story
+// (useIsAboveStory). The text of a message is anyone's: it is shown as text.
 
 import { Avatar, Badge } from '@storydiff/ui/react';
 
