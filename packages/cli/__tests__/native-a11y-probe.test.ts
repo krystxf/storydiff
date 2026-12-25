@@ -101,8 +101,8 @@ function mount(story: Node | Node[]): object {
   return instance;
 }
 
-async function elementsOf(story: Node | Node[], platform = 'ios'): Promise<NativeElement[]> {
-  const tree = await collect(mount(story), 'test--story', platform);
+async function elementsOf(story: Node | Node[]): Promise<NativeElement[]> {
+  const tree = await collect(mount(story), 'test--story');
   assert.deepEqual(tree.window, { width: 390, height: 844 });
   return tree.elements;
 }
@@ -120,7 +120,7 @@ const Pressable = ({ children }: { children?: unknown }) => children;
 
 describe('native-a11y probe: the fiber walk', () => {
   it('reports the view that Storybook draws the story in', async () => {
-    const tree = await collect(mount(h('RCTText', {}, 'Hi')), 'test--story', 'ios');
+    const tree = await collect(mount(h('RCTText', {}, 'Hi')), 'test--story');
     assert.deepEqual(tree.area, SAFE_AREA);
   });
 
@@ -259,7 +259,7 @@ describe('native-a11y probe: the fiber walk', () => {
         h('RCTPullToRefreshControl', { frame: { x: 0, y: 0, width: 390, height: 60 } }),
         h(() => null, {}, h('RCTScrollContentView', { frame: { x: 0, y: 0, width: 390, height: content } }, 'rows')),
       );
-    const scrollOf = async (...story: Node[]) => (await collect(mount(story), 'test--story', 'ios')).scroll;
+    const scrollOf = async (...story: Node[]) => (await collect(mount(story), 'test--story')).scroll;
     assert.deepEqual(await scrollOf(list(100, 900), h('RCTView', {}, list(600, 2000)), list(700, 700, { horizontal: true })), {
       height: 600,
       content: 2000,
@@ -282,9 +282,9 @@ describe('native-a11y probe: the fiber walk', () => {
     Object.assign(globalThis, { nativeFabricUIManager });
     t.after(() => Reflect.deleteProperty(globalThis, 'nativeFabricUIManager'));
     const story = mount(h('RCTText', {}, 'Hi'));
-    await collect(story, 'test--story', 'ios');
+    await collect(story, 'test--story');
     assert.deepEqual(set, [], 'a story is left alone until then');
-    await collect(story, 'test--story', 'ios', { height: 2000, shift: -300 });
+    await collect(story, 'test--story', { height: 2000, shift: -300 });
     assert.deepEqual(set, [SAFE_AREA, { minHeight: 2000, transform: [{ translateY: -300 }] }]);
   });
 
@@ -300,9 +300,9 @@ describe('native-a11y probe: the fiber walk', () => {
 const scrolling = { onResponderGrant: press, onResponderRelease: press, onResponderReject: press, onStartShouldSetResponder: press };
 /** A blank 3x screenshot of the app's window, for the checks that do not look at pixels. */
 const blank = { width: 390 * 3, height: 844 * 3, data: new Uint8Array(390 * 3 * 844 * 3 * 4).fill(255) };
-const check = async (story: Node | Node[], platform = 'ios') => {
-  const tree: NativeTree = await collect(mount(story), 'test--story', platform);
-  return checkNativeA11y(tree, blank, { scale: 3 });
+const check = async (story: Node | Node[], platformTarget?: 'ios' | 'android') => {
+  const tree: NativeTree = await collect(mount(story), 'test--story');
+  return checkNativeA11y(tree, blank, { scale: 3, platformTarget });
 };
 /** The rules each result list has; contrast left out (the blank screenshot has no text drawn on it). */
 const ruleIds = (r: { violations: { id: string }[]; incomplete: { id: string }[] }) => {

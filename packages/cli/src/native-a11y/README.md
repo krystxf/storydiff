@@ -178,7 +178,7 @@ How it works:
 Sample tree (`ui-collapsible--default`, light):
 
 ```json
-{ "source": "rn-fiber-probe", "platform": "ios", "storyId": "components-ui-collapsible--default",
+{ "source": "rn-fiber-probe", "storyId": "components-ui-collapsible--default",
   "elements": [
    { "id": "e2", "hostType": "RCTView", "path": "Story > RCTView > RCTView > RCTView", "kind": "touchable",
      "accessible": true, "name": "Tap to expand", "frame": { "x": 24, "y": 71, "width": 342, "height": 24 } },

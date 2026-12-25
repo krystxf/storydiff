@@ -76,8 +76,8 @@ export function text(overrides: Partial<NativeTextElement> & { frame: NativeText
   };
 }
 
-export function tree(elements: NativeElement[], platform = 'ios'): NativeTree {
-  return { source: 'rn-fiber-probe', platform, storyId: 'test--story', elements };
+export function tree(elements: NativeElement[]): NativeTree {
+  return { source: 'rn-fiber-probe', storyId: 'test--story', elements };
 }
 
 export const ids = (r: NativeA11yResults['violations']) => r.map((rule) => `${rule.id}:${rule.nodes.length}`).sort();
