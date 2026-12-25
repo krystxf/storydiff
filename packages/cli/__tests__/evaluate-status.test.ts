@@ -22,7 +22,7 @@ describe('evaluate.ts against the API', () => {
     }
     // Primary is back, with a look that the review does not name.
     await evaluate(reportOf([primary, secondary]));
-    assert.deepEqual(last(), ['pending', '1 story to review']);
+    assert.deepEqual(last(), ['pending', '1 story needs approval']);
   });
 
   it('says whether it has set the status: the last step of the action then leaves it as it is', async () => {

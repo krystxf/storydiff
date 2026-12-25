@@ -522,19 +522,19 @@ describe('capture → diff → reports', () => {
 
     it('waits until the changes are approved', () => {
       const body = evaluate();
-      assert.match(body, /> \[!WARNING\]\n> \*\*3 stories to review\.\*\*/);
-      assert.match(body, /1 new · 1 removed · .* · `abcdef1`\n/);
-      assert.match(body, /status=pending · 3 stories to review/);
+      assert.match(body, /> \[!WARNING\]\n> \*\*3 stories need approval: they look different\.\*\*/);
+      assert.match(body, /1 new story · 1 removed · .* · `abcdef1`\n/);
+      assert.match(body, /status=pending · 3 stories need approval/);
     });
 
     it('counts the accessibility issues, and does not let it change the status', () => {
       const body = evaluate();
-      assert.match(body, /alt="Accessibility:"> 6 issues, 4 new · /);
+      assert.match(body, /> 4 new accessibility issues · /);
       const quiet = path.join(work, 'no-a11y.json');
       fs.writeFileSync(quiet, JSON.stringify({ ...report, a11yTotals: undefined }));
       const plain = evaluate(quiet);
       assert.ok(!plain.includes('Accessibility'));
-      assert.match(plain, /status=pending · 3 stories to review/);
+      assert.match(plain, /status=pending · 3 stories need approval/);
     });
 
     it('never blocks on added or removed stories alone', () => {
@@ -542,7 +542,7 @@ describe('capture → diff → reports', () => {
       const items = report.items.filter((i) => i.status !== 'changed');
       fs.writeFileSync(only, JSON.stringify({ ...report, items, totals: { ...report.totals, changed: 0 } }));
       const body = evaluate(only);
-      assert.match(body, /status=success · Nothing to review/);
+      assert.match(body, /status=success · Nothing needs approval/);
     });
   });
 });

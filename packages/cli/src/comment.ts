@@ -10,7 +10,7 @@ import { formatVerdicts, reviewersOf, whyBlocked } from './review-data.ts';
 
 /** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
 export const FORK_NOTE =
-  '> [!WARNING]\n> **This pull request comes from a fork**, and its own code took the screenshots. Read the code before you approve.\n\n';
+  '> [!WARNING]\n> **This pull request comes from a fork**, and its own code took the screenshots. Read the code before you approve, and do not rely on this status alone.\n\n';
 
 export type RenderOptions = {
   /** What the reviews decided about the changed stories. */
@@ -42,12 +42,15 @@ const cut = (text: string, length: number): string => (text.length > length ? `$
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const countStories = (n: number): string => count(n, 'story', 'stories');
 
-const nameOf = (i: CheckedItem | CheckedError): string => `<b>${plain(cut(`${i.title} › ${i.name}`, 200))}</b>`;
+const nameOf = (i: CheckedItem | CheckedError): string => cut(`${i.title} › ${i.name}`, 200);
+/** What the captures of one story have in common, in all themes. Two stories can have the same name. */
+const storyOf = (i: CheckedItem): string => `${i.title}\0${i.name}\0${String(i.id)}`;
 
 /** A changed story in all its themes: rejected in one it is rejected, and approved it is only in all. */
-type Story = { name: string; state: 'rejected' | 'waiting' | 'approved'; notes: Set<string> };
+type Story = { name: string; state: 'rejected' | 'waiting' | 'approved'; notes: Set<string>; owners?: string };
+const RANK = { approved: 0, waiting: 1, rejected: 2 };
 
-/** Who rejected a story and why, or what it waits for. */
+/** Who rejected a story and why, or what keeps it waiting. */
 function notesOf({ feedback, ...story }: PullDecision['stories'][number]): string[] {
   if (story.state === 'rejected') {
     return feedback
@@ -61,11 +64,7 @@ function notesOf({ feedback, ...story }: PullDecision['stories'][number]): strin
   if (story.state === 'approved') return [];
   const wasApproved = feedback.some((f) => f.isCounting && !f.isCurrent && f.entry.verdict === 'approved');
   const blocked = whyBlocked(story);
-  return [
-    ...(wasApproved ? ['changed since it was approved'] : []),
-    ...(blocked ? [plain(blocked)] : []),
-    ...(!blocked && story.rule === 'owners' ? [`waits for ${plain(cut(story.owners.users.join(' or '), 200))}`] : []),
-  ];
+  return [...(wasApproved ? ['changed since it was approved'] : []), ...(blocked ? [plain(blocked)] : [])];
 }
 
 function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
@@ -73,13 +72,14 @@ function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
   const stories = new Map<string, Story>();
   for (const i of items) {
     if (i.status !== 'changed') continue;
-    const id = `${i.title}\0${i.name}`;
-    const story = stories.get(id) ?? { name: nameOf(i), state: 'approved', notes: new Set() };
-    stories.set(id, story);
     const said = decided.get(i.key);
-    if (said?.state === 'rejected') story.state = 'rejected';
-    else if (said?.state !== 'approved' && story.state !== 'rejected') story.state = 'waiting';
-    for (const note of said ? notesOf(said) : []) story.notes.add(note);
+    const state = said?.state === 'rejected' || said?.state === 'approved' ? said.state : 'waiting';
+    let story = stories.get(storyOf(i)) ?? { name: nameOf(i), state: 'approved', notes: new Set() };
+    if (RANK[state] > RANK[story.state]) story = { name: story.name, state, notes: new Set() };
+    stories.set(storyOf(i), story);
+    if (!said || state !== story.state) continue;
+    for (const note of notesOf(said)) story.notes.add(note);
+    if (said.state === 'pending' && said.rule === 'owners') story.owners = plain(cut(said.owners.users.join(' or '), 200));
   }
   return [...stories.values()];
 }
@@ -87,23 +87,25 @@ function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
 /** One of GitHub's colored boxes: a sentence, and the first of the stories it is about. */
 function box(color: 'CAUTION' | 'WARNING' | 'TIP', text: string, lines: string[], maxListed: number): string {
   const more = lines.length - maxListed;
-  const list = [...lines.slice(0, maxListed), ...(more > 0 ? [`…and ${more} more`] : [])];
+  const list = [...lines.slice(0, maxListed), ...(maxListed && more > 0 ? [`…and ${more} more`] : [])];
   return `${[`[!${color}]`, text, ...list.map((line) => `- ${line}`)].map((line) => `> ${line}`).join('\n')}\n\n`;
 }
 
-const storyLine = ({ name, notes }: Story): string => [name, ...notes].join(' — ');
+const storyLine = ({ name, notes }: Story): string => [`<b>${plain(name)}</b>`, ...notes].join(' — ');
 
 /** Who reviewed; then what does not count although it was meant to. */
 function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, items: CheckedItem[]): string {
-  const names = new Map(items.map((i) => [i.key, `${i.title}\0${i.name}`]));
-  // Those whose word counts first: any number of others can write a review, and the lists are cut.
-  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key).toSorted((a, b) => Number(b.isCounting) - Number(a.isCounting));
+  const names = new Map(items.map((i) => [i.key, storyOf(i)]));
+  // The list is cut, and any number of people can write a review: first who rejected, then whose word counts.
+  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key).toSorted(
+    (a, b) => Number(b.rejected > 0) - Number(a.rejected > 0) || Number(b.isCounting) - Number(a.isCounting),
+  );
   const awaited = new Set(stories.flatMap((story) => story.awaited));
   const isAwaited = ({ comment }: PullDecision['unreadable'][number]): number => Number(awaited.has(comment.login));
   const shown = reviewers.slice(0, MAX_REVIEWERS).map((reviewer) => {
     const { login, avatar, profile, approved, rejected } = reviewer;
-    const mark = rejected ? '❌' : approved ? '✅' : `➖ ${formatVerdicts(reviewer)}`;
-    return `<img src="${url(avatar)}" width="20" height="20" alt=""> <a href="${url(profile)}">${plain(login)}</a> ${mark}`;
+    const mark = rejected ? '❌' : approved ? '✅' : '➖';
+    return `<img src="${url(avatar)}" width="20" height="20" alt=""> <a href="${url(profile)}">${plain(login)}</a> ${mark} ${formatVerdicts(reviewer)}`;
   });
   if (reviewers.length > shown.length) shown.push(`${reviewers.length - shown.length} more`);
   const problems = [
@@ -121,12 +123,12 @@ function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, ite
     .join('');
 }
 
-/** The accessibility issues. Informational, like Storybook's default "todo" mode: they never change the status. */
+/** The new accessibility issues. Informational, like Storybook's default "todo" mode: they never change the status. */
 function a11yCount(t: unknown): string[] {
-  const violations = isRecord(t) ? num(t.violations) : 0;
-  if (!isRecord(t) || violations <= 0) return [];
+  const added = isRecord(t) ? num(t.new) : 0;
+  if (added <= 0) return [];
   return [
-    `<img src="${ASSETS}/a11y.svg" width="16" height="16" alt="Accessibility:"> ${count(violations, 'issue', 'issues')}, ${num(t.new)} new`,
+    `<img src="${ASSETS}/a11y.svg" width="16" height="16" alt=""> ${count(added, 'new accessibility issue', 'new accessibility issues')}`,
   ];
 }
 
@@ -138,20 +140,25 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
   const changed = changedStories(items, opts.decision);
   const inState = (state: Story['state']): Story[] => changed.filter((story) => story.state === state);
   const [rejected, waiting, approved] = [inState('rejected'), inState('waiting'), inState('approved')];
-  const storiesOf = (status: CheckedItem['status']): number =>
-    new Set(items.filter((i) => i.status === status).map((i) => `${i.title}\0${i.name}`)).size;
+  const storiesOf = (status: CheckedItem['status']): number => new Set(items.filter((i) => i.status === status).map(storyOf)).size;
   const [added, removed] = [storiesOf('added'), storiesOf('removed')];
 
   const reportUrl = opts.runsUrl && artifactUrl(report.htmlReportUrl, opts.runsUrl);
   const notCaptured = `${count(errors.length, 'screenshot', 'screenshots')} could not be taken`;
   const allApproved = `${changed.length > 1 ? 'All ' : ''}${countStories(changed.length)} approved`;
   const isQuiet = !changed.length && !errors.length;
-  const quiet = added + removed ? 'Nothing to review' : 'No visual changes';
+  const quiet = added + removed ? 'Nothing needs approval' : 'No visual changes';
+  const need = (n: number): string => `${countStories(n)} ${n === 1 ? 'needs' : 'need'} approval`;
+  // Said once when it is the same for all of them.
+  const [owners, ...otherOwners] = new Set(waiting.map((story) => story.owners));
+  const waitingLines = waiting.map((story) =>
+    storyLine(otherOwners.length && story.owners ? { ...story, notes: new Set([...story.notes, `waits for ${story.owners}`]) } : story),
+  );
 
   // NOTE: only a report with review data has the review in it, and it has the hidden line too.
   const how =
     reportUrl && opts.latestBuild
-      ? `Decide in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
+      ? `Approve or reject in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
       : 'This commit has no report to review in: push again to get one.';
   const onBase = errors.some((e) => e.side !== 'head')
     ? ' One that always fails on the base can be skipped with `ignore-story-names`.'
@@ -162,11 +169,20 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
         box(
           'CAUTION',
           `**${notCaptured}**, so this cannot be approved. Fix the cause, or run the job again.${onBase}`,
-          errors.map((e) => `${nameOf(e)} · ${plain(e.theme)}, ${WHERE[e.side]}: ${plain(cut(String(e.error).split('\n')[0] ?? '', 200))}`),
+          errors.map((e) => {
+            const reason = literal(cut(String(e.error).split('\n')[0] ?? '', 200));
+            return `<b>${plain(nameOf(e))} · ${plain(cut(e.theme, 50))}</b>, ${WHERE[e.side]}: ${reason}`;
+          }),
           maxListed,
         ),
       rejected.length && box('CAUTION', `**${countStories(rejected.length)} rejected**`, rejected.map(storyLine), maxListed),
-      waiting.length && box('WARNING', `**${countStories(waiting.length)} to review.** ${how}`, waiting.map(storyLine), maxListed),
+      waiting.length &&
+        box(
+          'WARNING',
+          `**${need(waiting.length)}${owners && !otherOwners.length ? ` by ${owners}` : ''}: ${waiting.length === 1 ? 'it looks' : 'they look'} different.** ${how}`,
+          waitingLines,
+          maxListed,
+        ),
       approved.length &&
         box('TIP', `**${approved.length === changed.length ? allApproved : `${countStories(approved.length)} approved`}**`, [], 0),
     ]
@@ -174,9 +190,11 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
       .join('');
 
   const facts = [
-    ...(isQuiet ? [`✅ **${quiet}**${added + removed ? '' : ` in ${count(num(totals.unchanged), 'screenshot', 'screenshots')}`}`] : []),
+    ...(isQuiet
+      ? [added + removed ? `**${quiet}**` : `✅ **${quiet}** in ${count(num(totals.unchanged), 'screenshot', 'screenshots')}`]
+      : []),
     ...(reportUrl ? [`<a href="${url(reportUrl)}"><b>Open the report</b></a>`] : []),
-    ...(added ? [`${added} new`] : []),
+    ...(added ? [count(added, 'new story', 'new stories')] : []),
     ...(removed ? [`${removed} removed`] : []),
     ...a11yCount(report.a11yTotals),
     ...(opts.headSha ? [`\`${opts.headSha.slice(0, 7)}\``] : []),
@@ -186,13 +204,13 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
     (opts.isFork ? FORK_NOTE : '') +
     boxes(maxListed) +
     `${facts.join(' · ')}\n\n` +
-    reviewLines(opts.decision, items);
+    (changed.length ? reviewLines(opts.decision, items) : '');
   const body = write(MAX_LISTED);
 
   const open = [
     ...(errors.length ? [notCaptured] : []),
     ...(rejected.length ? [`${countStories(rejected.length)} rejected`] : []),
-    ...(waiting.length ? [`${countStories(waiting.length)} to review`] : []),
+    ...(waiting.length ? [need(waiting.length)] : []),
   ];
   return {
     body: body.length > COMMENT_LIMIT ? write(0) : body, // stories with enormous names

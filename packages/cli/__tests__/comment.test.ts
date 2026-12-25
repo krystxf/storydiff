@@ -97,14 +97,11 @@ describe('evaluate.ts: the pure half', () => {
         name: 'n',
         theme: 'light',
         side: 'head',
-        error: '![i](HTTPS://evil.example/i) WWW.evil.example \\[a\\] x@-evil.example e/x#1 e/x/issues/1 e/xGH-1',
+        error: '![i](HTTPS://evil.example/i) WWW.evil.example',
       },
     ];
     const { body } = renderComment({ ...reportOf([]), errors }, { decision: decisionOf([]) });
-    assert.match(
-      body,
-      /<b>&#91;t&#93;\(https&#58;\/\/evil\.example\) › n.*: !&#91;i&#93;\(HTTPS&#58;\/\/evil\.example\/i\) WWW&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/issues\/\u20601 e\/xGH-\u20601\n/,
-    );
+    assert.ok(body.includes('<b>&#91;t&#93;(https&#58;//evil.example) › n · light</b>, on this PR: `![i](HTTPS://evil.example/i) WWW'));
   });
 
   it('renderComment: pending until everything is approved, failure once something is rejected', () => {
@@ -113,27 +110,27 @@ describe('evaluate.ts: the pure half', () => {
     const report = reportOf([light, dark, card]);
     let r = render(report);
     // A story in two themes is one story.
-    assert.deepEqual([r.state, r.description], ['pending', '2 stories to review']);
+    assert.deepEqual([r.state, r.description], ['pending', '2 stories need approval']);
     assert.match(
       r.body,
-      /> \[!WARNING\]\n> \*\*2 stories to review\.\*\* [^\n]*\n> - <b>UI\/Button › Primary<\/b>\n> - <b>UI\/Card › Default<\/b>\n\n/,
+      /> \[!WARNING\]\n> \*\*2 stories need approval: they look different\.\*\* [^\n]*\n> - <b>UI\/Button › Primary<\/b>\n> - <b>UI\/Card › Default<\/b>\n\n/,
     );
     assert.doesNotMatch(r.body, /avatars|CAUTION|TIP/);
     r = render(report, [{ login: 'ann', entries: [entry(light)] }]);
-    assert.equal(r.description, '2 stories to review', 'approved in one theme only');
+    assert.equal(r.description, '2 stories need approval', 'approved in one theme only');
     const button = { login: 'ann', entries: [entry(light), entry(dark)] };
     r = render(report, [button]);
-    assert.deepEqual([r.state, r.description], ['pending', '1 story to review']);
+    assert.deepEqual([r.state, r.description], ['pending', '1 story needs approval']);
     assert.match(r.body, /> \[!TIP\]\n> \*\*1 story approved\*\*\n\n/);
     r = render(report, [button, { login: 'ben', entries: [entry(card, 'rejected', 'Too *tall*')] }]);
     assert.deepEqual([r.state, r.description], ['failure', '1 story rejected']);
     assert.match(
       r.body,
-      /> \[!CAUTION\]\n> \*\*1 story rejected\*\*\n> - <b>UI\/Card › Default<\/b> — <a href="[^"]*issuecomment-1">ben<\/a>: Too \*tall\*\n\n/,
+      /> \[!CAUTION\]\n> \*\*1 story rejected\*\*\n> - <b>UI\/Card › Default<\/b> — <a href="[^"]*issuecomment-1">ben<\/a>: Too &#42;tall&#42;\n\n/,
     );
     assert.match(
       r.body,
-      /\n<img src="https:\/\/avatars\.example\/ann\?s=1&amp;v=4" width="20" height="20" alt=""> <a href="https:\/\/github\.example\/ann">ann<\/a> ✅ · <img [^>]*> <a [^>]*>ben<\/a> ❌\n/,
+      /\n<img [^>]*> <a [^>]*>ben<\/a> ❌ 1 rejected · <img src="https:\/\/avatars\.example\/ann\?s=1&amp;v=4" width="20" height="20" alt=""> <a href="https:\/\/github\.example\/ann">ann<\/a> ✅ 1 approved\n/,
     );
     // Rejected in both themes for the same reason: said once.
     r = render(report, [{ login: 'ben', entries: [entry(light, 'rejected', 'No'), entry(dark, 'rejected', 'No')] }]);
@@ -144,6 +141,48 @@ describe('evaluate.ts: the pure half', () => {
     r = render(report, [button, { login: 'ben', entries: [entry(card)] }]);
     assert.deepEqual([r.state, r.description], ['success', 'All 2 stories approved']);
     assert.match(r.body, /> \*\*All 2 stories approved\*\*\n\n/);
+  });
+
+  it('renderComment: says of a rejected story only why it was rejected', () => {
+    const [light, dark] = [item({}), item({ theme: 'dark', key: 'k2' })];
+    const said = [{ login: 'ann', entries: [{ ...entry(light), look: LOOK_B }, entry(dark, 'rejected', 'No')] }];
+    assert.match(render(reportOf([light, dark]), said, '* @ann').body, /UI\/Button › Primary<\/b> — <a [^>]*>ann<\/a>: No\n/);
+  });
+
+  it('renderComment: names the owners of each story when they are not the same', () => {
+    const [button, card] = [item({}), item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k3' })];
+    const report = reportOf([button, card]);
+    const stories = [
+      { key: button.key, look: button.look ?? '', file: 'src/a.stories.tsx' },
+      { key: 'k3', look: card.look ?? '', file: 'src/b.stories.tsx' },
+    ];
+    const decision = decide({
+      stories,
+      comments: [],
+      codeowners: 'src/a.* @ann\nsrc/b.* @ben',
+      canWrite: new Map([
+        ['ann', true],
+        ['ben', true],
+      ]),
+    });
+    const { body } = renderComment(report, { decision });
+    assert.match(body, /\*\*2 stories need approval: they look different\.\*\*/);
+    assert.match(body, /Primary<\/b> — waits for ann\n> - <b>UI\/Card › Default<\/b> — waits for ben\n/);
+  });
+
+  it('renderComment: does not take two stories with one name for one story', () => {
+    const items = [item({}), item({ id: 'button-2', key: 'k2' })];
+    assert.equal(render(reportOf(items)).description, '2 stories need approval');
+  });
+
+  it('renderComment: shows a name as it is written, and only the name', () => {
+    const { body } = render(reportOf([item({ title: '__init__', name: '~~Pay~~ \u202e' })]));
+    assert.ok(body.includes('<b>&#95;&#95;init&#95;&#95; › &#126;&#126;Pay&#126;&#126;</b>\n'));
+  });
+
+  it('renderComment: says nothing of reviews when there is nothing to review', () => {
+    const said = [{ login: 'cat', entries: [entry(item({}))], editor: 'ann' }];
+    assert.doesNotMatch(render(reportOf([item({ status: 'unchanged' })]), said, '[x] @ann').body, /⚠️|avatars/);
   });
 
   it('renderComment: says whom a story waits for, and what does not count', () => {
@@ -157,8 +196,8 @@ describe('evaluate.ts: the pure half', () => {
       ],
       '* @ann @ben\n[x] @ann',
     );
-    assert.match(body, /UI\/Button › Primary<\/b> — changed since it was approved — waits for ann or ben\n/);
-    assert.match(body, /UI\/Card › Default<\/b> — waits for ann or ben\n/);
+    assert.match(body, /\*\*2 stories need approval by ann or ben: they look different\.\*\*/, 'said once');
+    assert.match(body, /UI\/Button › Primary<\/b> — changed since it was approved\n> - <b>UI\/Card › Default<\/b>\n/);
     assert.match(body, />ann<\/a> ➖ no verdict on how it looks now · /);
     assert.match(body, />cat<\/a> ➖ does not count\n/);
     assert.match(body, /⚠️ Line 2 of CODEOWNERS on the base branch cannot be read: `\[x\] @ann`\n/);
@@ -168,7 +207,9 @@ describe('evaluate.ts: the pure half', () => {
     const button = item({});
     const guests = Array.from({ length: 31 }, (_, n) => ({ login: `guest${n}`, entries: [entry(button)] }));
     const { body } = render(reportOf([button]), [...guests, { login: 'ann', entries: [entry(button)] }], '* @ann');
-    assert.match(body, /\n<img [^>]*> <a [^>]*>ann<\/a> ✅ · <img [^>]*> <a [^>]*>guest0<.* · 22 more\n/);
+    const no = { login: 'zed', entries: [entry(button, 'rejected', 'No')] };
+    assert.match(render(reportOf([button]), [...guests, no]).body, /\n<img [^>]*> <a [^>]*>zed<\/a> ❌ 1 rejected · /, 'first of all');
+    assert.match(body, /\n<img [^>]*> <a [^>]*>ann<\/a> ✅ 1 approved · <img [^>]*> <a [^>]*>guest0<.* · 22 more\n/);
     const edited = [...guests.slice(0, 5), { login: 'ann', entries: [entry(button)] }].map((said) => ({ ...said, editor: 'cat' }));
     assert.match(render(reportOf([button]), edited, '* @ann').body, /A review by ann<\/a> does not count/);
   });
@@ -177,8 +218,8 @@ describe('evaluate.ts: the pure half', () => {
     const added = ['light', 'dark'].map((theme) => item({ theme, key: theme, status: 'added', images: { after: 'a.png' } }));
     const gone = item({ name: 'Old', key: 'old', status: 'removed', images: { before: 'b.png' } });
     const r = render(reportOf([...added, gone]));
-    assert.deepEqual([r.state, r.description], ['success', 'Nothing to review']);
-    assert.match(r.body, /\n✅ \*\*Nothing to review\*\* · 1 new · 1 removed · `abcdef1`\n/);
+    assert.deepEqual([r.state, r.description], ['success', 'Nothing needs approval']);
+    assert.match(r.body, /\n\*\*Nothing needs approval\*\* · 1 new story · 1 removed · `abcdef1`\n/);
     assert.equal(render(reportOf([])).description, 'No visual changes');
   });
 
@@ -199,8 +240,8 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(r.description, '1 screenshot could not be taken');
     assert.match(r.body, /> \[!CAUTION\]\n> \*\*1 screenshot could not be taken\*\*, so this cannot be approved\./);
     assert.doesNotMatch(r.body, /ignore-story-names/);
-    assert.match(r.body, /\n> - <b>UI\/Chart › Default<\/b> · light, on this PR: story did not render\n/);
-    assert.doesNotMatch(r.body, /No visual changes|Nothing to review|(?:story|stories) approved/);
+    assert.match(r.body, /\n> - <b>UI\/Chart › Default · light<\/b>, on this PR: `story did not render`\n/);
+    assert.doesNotMatch(r.body, /No visual changes|Nothing needs|(?:story|stories) approved/);
 
     r = render({ ...reportOf([]), errors: [error({ side: 'both' }), error({ side: 'base' })] });
     assert.equal(r.description, '2 screenshots could not be taken');
@@ -210,7 +251,7 @@ describe('evaluate.ts: the pure half', () => {
 
     // An approval covers changes, not a capture that failed.
     const changed = { ...reportOf([item({})]), errors: [error()] };
-    assert.equal(render(changed).description, '1 screenshot could not be taken, 1 story to review');
+    assert.equal(render(changed).description, '1 screenshot could not be taken, 1 story needs approval');
     r = render(changed, [{ login: 'ann', entries: [entry(item({}))] }]);
     assert.equal(r.state, 'error');
     assert.equal(r.description, '1 screenshot could not be taken');
@@ -220,16 +261,20 @@ describe('evaluate.ts: the pure half', () => {
     const items = (count: number, name: string) =>
       Array.from({ length: count }, (_, i) => item({ id: `c${i}`, title: `Component${i}`, name, key: `k${i}` }));
     const many = render(reportOf(items(2500, 'Default')));
-    assert.equal(many.description, '2500 stories to review');
+    assert.equal(many.description, '2500 stories need approval');
     assert.match(many.body, /\n> - <b>Component9 › Default<\/b>\n> - …and 2490 more\n\n/);
-    const report = reportOf(items(10, '['.repeat(500)));
-    const owners = `* ${Array.from({ length: 5 }, (_, n) => `@o${n}`).join(' ')}`;
+    const long = '~'.repeat(500); // each takes six characters in the comment
+    const failed = { key: 'k', id: 'i', title: long, name: long, theme: long, side: 'head' as const, error: long };
+    const report = { ...reportOf(items(20, long)), errors: Array.from({ length: 10 }, () => failed) };
     const said = Array.from({ length: 5 }, (_, n) => ({
       login: `o${n}`,
-      entries: report.items.map((i) => entry(i, 'rejected', '['.repeat(500))),
+      entries: report.items.slice(10).map((i) => entry(i, 'rejected', long)),
     }));
-    const { body } = render(report, said, owners);
+    const { body } = render(report, said, '* @o0 @o1 @o2 @o3 @o4');
     assert.ok(body.length <= 65536, `${body.length} characters`);
-    assert.match(body, /\*\*10 stories rejected\*\*\n> - (?:…and 10 more|<b>)/);
+    assert.match(
+      body,
+      /\*\*10 screenshots could not be taken\*\*[^\n]*\n\n> \[!CAUTION\]\n> \*\*10 stories rejected\*\*\n\n> \[!WARNING\]\n> \*\*10 stories need approval[^\n]*\n\n/,
+    );
   });
 });
