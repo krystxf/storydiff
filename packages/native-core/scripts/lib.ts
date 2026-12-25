@@ -171,9 +171,10 @@ export const parseJson = Effect.fnUntraced(function* <S extends Schema.Constrain
   );
 });
 
+export const decodePng = (bytes: Uint8Array) => attempt(() => PNG.sync.read(Buffer.from(bytes)));
+
 export const readPng = Effect.fnUntraced(function* (file: string) {
-  const bytes = yield* (yield* FileSystem).readFile(file);
-  return yield* attempt(() => PNG.sync.read(Buffer.from(bytes)));
+  return yield* decodePng(yield* (yield* FileSystem).readFile(file));
 });
 
 export function encodePng({ width, height, data }: Pick<PNG, 'width' | 'height'> & { data: Uint8Array }): Buffer {

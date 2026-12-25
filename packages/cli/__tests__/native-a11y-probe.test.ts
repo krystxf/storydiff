@@ -251,6 +251,43 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.deepEqual(text?.frame, { x: 1, y: 52, width: 30, height: 4 });
   });
 
+  it('reports the tallest vertical scroll view, with the height of what it scrolls', async () => {
+    const list = (height: number, content: number, props: Record<string, unknown> = {}) =>
+      h(
+        'RCTScrollView',
+        { ...props, frame: { x: 0, y: 0, width: 390, height } },
+        h('RCTPullToRefreshControl', { frame: { x: 0, y: 0, width: 390, height: 60 } }),
+        h(() => null, {}, h('RCTScrollContentView', { frame: { x: 0, y: 0, width: 390, height: content } }, 'rows')),
+      );
+    const scrollOf = async (...story: Node[]) => (await collect(mount(story), 'test--story', 'ios')).scroll;
+    assert.deepEqual(await scrollOf(list(100, 900), h('RCTView', {}, list(600, 2000)), list(700, 700, { horizontal: true })), {
+      height: 600,
+      content: 2000,
+    });
+    assert.equal(await scrollOf(h('RCTView', {})), undefined);
+    assert.equal(
+      await scrollOf(list(600, 2000), h('RCTView', {}, h('ModalHostView', {}))),
+      undefined,
+      'a Modal does not move with the story',
+    );
+  });
+
+  it('lays the story out higher when it is asked to, in the view that Storybook draws it in', async (t) => {
+    const set: unknown[] = [];
+    const nativeFabricUIManager = {
+      measureInWindow: (node: NativeFrame, done: (...xywh: number[]) => void) => done(...xywh(node)),
+      setNativeProps: (node: unknown, style: unknown) => void set.push(node, style),
+    };
+    const xywh = (f: NativeFrame): [number, number, number, number] => [f.x, f.y, f.width, f.height];
+    Object.assign(globalThis, { nativeFabricUIManager });
+    t.after(() => Reflect.deleteProperty(globalThis, 'nativeFabricUIManager'));
+    const story = mount(h('RCTText', {}, 'Hi'));
+    await collect(story, 'test--story', 'ios');
+    assert.deepEqual(set, [], 'a story is left alone until then');
+    await collect(story, 'test--story', 'ios', { height: 2000, shift: -300 });
+    assert.deepEqual(set, [SAFE_AREA, { minHeight: 2000, transform: [{ translateY: -300 }] }]);
+  });
+
   it('carries disabled state and hitSlop', async () => {
     const [t] = await elementsOf(h('RCTView', { ...pressable, accessibilityState: { disabled: true }, hitSlop: 10 }));
     assert.ok(t?.kind === 'touchable');
