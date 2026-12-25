@@ -5,12 +5,19 @@ import { consumeKey } from '../../../lib/keyEvents.ts';
 import { viewport } from '../../../stores/viewport.ts';
 
 const SPLIT_STEP = 0.02;
+const STEPS: Partial<Record<string, number>> = {
+  ArrowLeft: -SPLIT_STEP,
+  ArrowDown: -SPLIT_STEP,
+  ArrowRight: SPLIT_STEP,
+  ArrowUp: SPLIT_STEP,
+};
 
 const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  const step = STEPS[event.key];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   consumeKey(event);
-  viewport.setSplit(viewport.getSplit() + (event.key === 'ArrowLeft' ? -SPLIT_STEP : SPLIT_STEP));
+  viewport.setSplit(viewport.getSplit() + step);
 };
 
 /** Where before ends and after begins: dragged by the pointer (../utils/pointerGestures.ts) or moved with the arrows.

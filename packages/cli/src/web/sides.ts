@@ -46,12 +46,8 @@ const captureBase = Effect.fnUntraced(function* (settings: Settings, { place, ba
 }, Effect.scoped);
 
 /** Capture the working tree into `headDir`, and the base into `baseDir`. */
-export const captureWebSides = Effect.fnUntraced(function* (
-  settings: Settings,
-  { isBaseMissing, ...sides }: Sides & { isBaseMissing: boolean },
-  warnings: string[],
-) {
-  const { place, base, folders } = sides;
+export const captureWebSides = Effect.fnUntraced(function* (settings: Settings, sides: Sides, warnings: string[]) {
+  const { place, base, folders, isBaseMissing } = sides;
   const { baseDir, headBuild, headDir } = folders;
   const { shortBase } = base;
   const disk = yield* FileSystem;

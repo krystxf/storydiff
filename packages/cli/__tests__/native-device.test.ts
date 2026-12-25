@@ -14,11 +14,24 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
 import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
+import * as realAndroid from '../../native-core/scripts/android.ts';
+import * as realSimulators from '../../native-core/scripts/simulators.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
-import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
+import {
+  isAndroid,
+  load,
+  loadSimulators,
+  simctlDevicesSchema,
+  type AndroidModule,
+  type SimctlDevices,
+  type SimulatorsModule,
+} from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
+
+// The types that src writes again by hand are those of the modules: checked by tsc.
+({ realAndroid, realSimulators }) satisfies { realAndroid: AndroidModule; realSimulators: SimulatorsModule };
 
 const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
   fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
@@ -246,6 +259,9 @@ describe('the simulator', () => {
       nativeCacheName('001d633', 'light,dark', device),
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
+      // Alike in the name of the folder.
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト小' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト大' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
       nativeCacheName('001d632', 'light,dark', { ...device, platform: 'android' }),
       // Each setting on its own.
