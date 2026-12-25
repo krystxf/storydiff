@@ -118,7 +118,7 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, adb: string, serial: 
     if (failed.length)
       console.error(`! Not all settings of the device could be put back. When it is connected again, run:\n  ${byHand(failed)}`);
   });
-  return Effect.map(Effect.acquireRelease(read, putBack), byHand);
+  return Effect.map(Effect.acquireRelease(read, putBack, { interruptible: true }), byHand);
 };
 
 /** What Gradle writes next to the APKs it built. */
