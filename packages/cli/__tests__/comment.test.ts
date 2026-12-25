@@ -130,6 +130,9 @@ describe('evaluate.ts: the pure half', () => {
       r.bodies[0],
       /\*\*Reviewers\*\*\n\n<img src="https:\/\/avatars\.example\/ann\?s=1&amp;v=4" width="20" height="20" alt=""> <a href="https:\/\/github\.example\/ann">ann<\/a> ✅ 1 approved<br>\n<img [^>]*> <a [^>]*>ben<\/a> ❌ 1 rejected\n\n/,
     );
+    // A long message is cut, also in the middle of an emoji.
+    r = render(report, [{ login: 'ben', entries: [entry(card, 'rejected', `${'a'.repeat(299)}😀`)] }]);
+    assert.ok(r.bodies[0].includes('a'.repeat(299)) && r.bodies[0].isWellFormed());
     r = render(report, [button, { login: 'ben', entries: [entry(card)] }]);
     assert.deepEqual([r.state, r.description], ['success', 'All 3 visual change(s) approved']);
   });
