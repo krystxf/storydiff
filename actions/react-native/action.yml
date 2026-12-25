@@ -201,7 +201,7 @@ runs:
         name: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
         # The * keeps the platform's folder in the artifact.
         path: .storydiff-rn/captures/${{ inputs.platform }}*
-        retention-days: 1
+        retention-days: 30 # as long as GitHub lets a failed job be re-run: the report needs every platform
         overwrite: true
 
     - name: Upload Metro logs
