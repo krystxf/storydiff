@@ -61,6 +61,7 @@ const listenToShortcuts = (): (() => void) => {
       event.stopImmediatePropagation();
       return;
     }
+    heldKeys.delete(getKeyId(event)); // a first press: a Mac sends no keyup for a key let go while ⌘ is down
     wasOverlayOpen = isOverlayOpen();
   };
   const runOnce = (event: KeyboardEvent, action: () => void): void => {
