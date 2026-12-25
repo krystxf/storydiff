@@ -71,8 +71,13 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const tooNew = names(listed.filter((d) => isIphone(d) && isTooNew(d)));
   const leftOut = tooNew && `\nThe selected Xcode builds for iOS ${sdk} at most, so it cannot use:\n${tooNew}`;
   const available = (): string => names(iphones) + leftOut;
+  const isMissing = leftOut ? 'cannot be used' : 'is not installed';
+  // simctl creates it on the newest runtime, which is one that Xcode cannot use when some are left out.
+  const orCreate = (what: string, n: string): string => (leftOut ? '.' : `, or create ${what}: ${createCommand(n)}`);
   if (!iphones.length) {
-    throw new Error(`No iPhone simulator is installed. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS${leftOut}`);
+    throw new Error(
+      `No iPhone simulator ${leftOut ? 'can be used' : 'is installed'}. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS${leftOut}`,
+    );
   }
 
   const osVersion = os?.trim().replace(/^iOS\s*/i, '');
@@ -106,12 +111,13 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     const elsewhere = iphones.filter((d) => d.name.toLowerCase() === name.toLowerCase());
     if (elsewhere.length) {
       throw new Error(
-        `"${name}" is not installed with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. Change or drop --os.`,
+        `"${name}" ${isMissing} with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. ` +
+          `Change or drop --os.${leftOut}`,
       );
     }
     throw new Error(
-      `No iPhone simulator is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. The iPhones here:\n${available()}\n` +
-        `Pass one of them with --device, or create it: ${createCommand(name)}`,
+      `No iPhone simulator ${leftOut ? 'that can be used ' : ''}is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. ` +
+        `The iPhones here:\n${names(iphones)}\nPass one of them with --device${orCreate('it', name)}${leftOut}`,
     );
   }
 
@@ -129,8 +135,8 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     warning: defaultElsewhere.length
       ? `${DEFAULT_DEVICE} is not installed with iOS ${osVersion} (it has ${defaultElsewhere.join(', ')}): using ${device.name} (${device.os}). ` +
         `Choose one with --device "<name>", or drop --os to use ${DEFAULT_DEVICE}.`
-      : `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
-        `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}${leftOut}`,
+      : `${DEFAULT_DEVICE} ${isMissing}: using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>"${orCreate('the default', DEFAULT_DEVICE)}${leftOut}`,
   };
 }
 
