@@ -16,7 +16,7 @@
 //   - The names of host components (probe-props.ts).
 
 import { elementsOf } from './probe-elements.ts';
-import { currentFiberOf, measure, read, rootHostOf } from './probe-fiber.ts';
+import { currentFiberOf, hostAbove, measure, read, rootHostOf } from './probe-fiber.ts';
 import type { NativeElement, NativeTree } from './types.ts';
 
 export const REQUEST_EVENT = 'storydiff/a11y-request';
@@ -39,8 +39,11 @@ export type ChannelLike = {
 export async function collect(instance: unknown, storyId: string, platform: string): Promise<NativeTree> {
   const probe = currentFiberOf(instance);
   const pending = elementsOf(probe?.child);
-  const appRoot = rootHostOf(probe);
-  const [window, ...frames] = await Promise.all([appRoot ? measure(appRoot) : null, ...pending.map((p) => measure(p.fiber))]);
+  const around = [rootHostOf(probe), hostAbove(probe)];
+  const [window, area, ...frames] = await Promise.all([
+    ...around.map((host) => host && measure(host)),
+    ...pending.map((p) => measure(p.fiber)),
+  ]);
   const elements: NativeElement[] = [];
   pending.forEach((p, i) => {
     const frame = frames[i];
@@ -51,6 +54,7 @@ export async function collect(instance: unknown, storyId: string, platform: stri
     platform,
     storyId,
     ...(window && { window: { width: window.width, height: window.height } }),
+    ...(area && { area }),
     elements,
   };
 }

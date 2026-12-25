@@ -344,7 +344,7 @@ What differs from web:
 - **Only screenshots.** There is no rendered story and no live story in the report, so the compare
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
   report's first line names the device and iOS version, and images are sized by the device's
-  scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
+  scale (3 on current iPhones).
 - **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
   web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
   Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
@@ -358,7 +358,13 @@ What differs from web:
   Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
   reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
   place of `a11y`.
-- **A screenshot is the whole screen**, 1320 × 2868 pixels on a Pro Max.
+- **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
+  that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
+  and below the story are cut off, but for 32 to 64 points. So a change of only that empty space beyond
+  them does not show. A story that draws nothing keeps the whole height between the bars, and one with
+  `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
+  2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
+  the decorator shows every story as changed, once.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
@@ -372,7 +378,7 @@ bundling and Expo Go starting; a screenshot takes about half a second.
   stopped at the end. One that runs already is used as it is, and keeps running.
 - **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
   signal, no notifications), and animations and error dialogs are turned off. All of it, and the
-  appearance, is put back. The screenshot has the navigation bar in it.
+  appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
 - **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
   every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
   each virtual device), in place of one for another SDK. Its data is cleared before each side, or it

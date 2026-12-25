@@ -9,8 +9,8 @@
 //                         through RCT_METRO_PORT
 //      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: black)
 //      STORYDIFF_A11Y           false: skip the accessibility checks (see nativeA11yRun)
-//      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for the accessibility checks (default:
-//                         the screenshot's width over the app's root view, as the app reports it)
+//      STORYDIFF_SCREEN_SCALE   screenshot pixels per point (default: the screenshot's width over the
+//                         app's root view, as the app reports it)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
 //      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
@@ -94,7 +94,8 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const metro = yield* startMetro({ startCommand, appDir, outDir, metroPort, wsPort, readyTimeoutMs });
 
   // The app answers over the Storybook channel when it has storydiff's decorator
-  // (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
+  // (packages/cli/src/native-a11y/probe.ts); without it a screenshot is the whole screen, and no story
+  // gets accessibility results: a11y.json says why.
   const top = yield* device.statusBarHeight;
   const a11y = yield* nativeA11yRun({
     channel: metro.server,

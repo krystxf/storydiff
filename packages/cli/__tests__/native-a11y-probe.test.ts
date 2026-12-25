@@ -24,6 +24,7 @@ type Fiber = {
 type Node = { type: string | ((props: never) => unknown); props: Record<string, unknown>; children: (Node | string)[] };
 
 const FRAME: NativeFrame = { x: 0, y: 0, width: 100, height: 44 };
+const SAFE_AREA: NativeFrame = { x: 0, y: 47, width: 390, height: 763 };
 
 /** JSX for the tests: h('RCTView', { testID: 'a' }, h('RCTText', {}, 'Hi')). Pass `frame` in props to place it. */
 function h(type: Node['type'], props: Record<string, unknown> | null, ...children: (Node | string)[]): Node {
@@ -64,8 +65,8 @@ function link(parent: Fiber, children: (Node | string)[]) {
 }
 
 /**
- * Mount `story` under the probe as React would: a HostRoot, the app's root view (390×844), the
- * probe's class fiber (its instance's `_reactInternals`), then the story.
+ * Mount `story` under the probe as React would: a HostRoot, the app's root view (390×844), Storybook's
+ * view in its safe area, the probe's class fiber (its instance's `_reactInternals`), then the story.
  */
 function mount(story: Node | Node[]): object {
   const instance: { _reactInternals?: Fiber } = {};
@@ -82,6 +83,8 @@ function mount(story: Node | Node[]): object {
   root.stateNode = { current: root };
   const app = fiberOf(h('RCTView', { frame: { x: 0, y: 0, width: 390, height: 844 } }), root);
   root.child = app;
+  const view = fiberOf(h('RCTView', { frame: SAFE_AREA }), app);
+  app.child = view;
   const probe: Fiber = {
     tag: 1,
     type: class Probe {},
@@ -89,10 +92,10 @@ function mount(story: Node | Node[]): object {
     stateNode: instance,
     child: null,
     sibling: null,
-    return: app,
+    return: view,
     alternate: null,
   };
-  app.child = probe;
+  view.child = probe;
   link(probe, Array.isArray(story) ? story : [story]);
   instance._reactInternals = probe;
   return instance;
@@ -116,6 +119,11 @@ const pressable = {
 const Pressable = ({ children }: { children?: unknown }) => children;
 
 describe('native-a11y probe: the fiber walk', () => {
+  it('reports the view that Storybook draws the story in', async () => {
+    const tree = await collect(mount(h('RCTText', {}, 'Hi')), 'test--story', 'ios');
+    assert.deepEqual(tree.area, SAFE_AREA);
+  });
+
   it('reports top-level text with its declared style, nested spans as part of it', async () => {
     const [t, ...rest] = await elementsOf(
       h(

@@ -176,6 +176,12 @@ export const readPng = Effect.fnUntraced(function* (file: string) {
   return yield* attempt(() => PNG.sync.read(Buffer.from(bytes)));
 });
 
+export function encodePng({ width, height, data }: Pick<PNG, 'width' | 'height'> & { data: Uint8Array }): Buffer {
+  const png = new PNG({ width, height });
+  png.data.set(data);
+  return PNG.sync.write(png);
+}
+
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
 export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
   const out = new PNG({ width: w, height: h });

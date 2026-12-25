@@ -55,7 +55,7 @@ export const FLAVORS: Record<FlavorName, Flavor> = {
     id: 'storydiff-rn',
     platforms: ['ios', 'android'],
     heading: '## 📱 Storydiff · React Native',
-    // Whole device screens, status bar included: taller than the native actions' story captures.
+    // As wide as the device's screen, and without storydiff's decorator as high too: taller than the native actions' story captures.
     rowImageWidth: 200,
     singleImageWidth: 240,
     footer: (names) => `${names || 'iOS and Android'} screenshots, each compared against its own base-branch capture`,

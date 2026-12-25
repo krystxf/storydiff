@@ -122,7 +122,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install deps
-        run: pnpm install --frozen-lockfile --filter @storydiff/native-core --filter storydiff-monorepo
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        # The React Native capture shares files with the CLI.
+        run: pnpm install --frozen-lockfile --filter @storydiff/native-core --filter storydiff-cli --filter storydiff-monorepo
       - name: Test
         run: pnpm --filter @storydiff/native-core test
 

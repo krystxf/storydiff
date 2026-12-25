@@ -191,7 +191,7 @@ skip it by adding its name to `ignore-story-names`.
    - `STORYBOOK_ENABLED=true`: Metro swaps the app entry for `.rnstorybook/index.ts`
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
    - `STORYBOOK_WS_HOST/PORT`: the address of the channel server the app connects to
-3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. Then, unless `a11y` is `false`, the app is asked over the same channel for the story's elements and they are checked (see [Accessibility](#accessibility)). This repeats for each appearance (`light`, `dark`).
+3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. Then the app is asked over the same channel where the story is and what is in it, which needs [the decorator](#accessibility): the rows above and below what the story draws are cut off, and, unless `a11y` is `false`, its elements are checked. Without the decorator a screenshot is the whole screen. This repeats for each appearance (`light`, `dark`).
 4. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same device.
 
 ## Inputs
@@ -244,7 +244,8 @@ The PR comment then gets a line with the number of issues and how many are new, 
 screenshot (the ones with new issues first). As in the web action, accessibility is informational:
 it never changes the `storydiff-rn` status. Issues are new when the base did not have the same rule
 on the same element (its path from the story root, with its text or name); a base commit without
-the decorator has no results, so nothing is marked new. Without the decorator nothing is checked,
+the decorator has no results, so nothing is marked new. Its screenshots are of the whole screen, so
+the pull request that adds the decorator shows every story as changed, once. Without the decorator nothing is checked,
 the comment has no accessibility line, and the capture log says why.
 
 ## Notes

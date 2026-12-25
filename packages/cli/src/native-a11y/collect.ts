@@ -21,12 +21,13 @@ const optional = {
   boolean: Schema.optionalKey(Schema.Boolean),
   strings: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))),
 };
+const frameSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite });
 const elementFields = {
   id: Schema.String,
   hostType: Schema.String,
   path: Schema.String,
   testID: optional.string,
-  frame: Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite }),
+  frame: frameSchema,
   hidden: optional.boolean,
   insideAccessible: optional.boolean,
   disabled: optional.boolean,
@@ -67,6 +68,7 @@ const treeSchema = Schema.Struct({
   platform: Schema.String,
   storyId: Schema.String,
   window: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
+  area: Schema.optionalKey(frameSchema),
   elements: Schema.Array(Schema.Unknown),
 });
 /** Each element on its own: one that does not fit is left out, and the others are still checked. */
