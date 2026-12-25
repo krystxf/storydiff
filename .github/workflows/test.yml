@@ -27,6 +27,7 @@ jobs:
       cli: ${{ steps.filter.outputs.cli }}
       native: ${{ steps.filter.outputs.native }}
       storybook: ${{ steps.filter.outputs.storybook }}
+      swift: ${{ steps.filter.outputs.swift }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -76,23 +77,24 @@ jobs:
 
   e2e-macos:
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # The same suite on macOS, where most people run the CLI: fonts render differently, the
     # browser and the terminal are opened and focused through macOS, and paths are
-    # case-insensitive. Its own job, so the required check above keeps its name. Only on main:
-    # GitHub gives few macOS machines at once, and pull requests filled the queue.
+    # case-insensitive. Its own job, so the required check above keeps its name.
     name: e2e (web, macos)
-    # One runs and one waits; the last to enter the queue replaces the one waiting, and that is not
-    # always the newest push. So the job tests the newest main, and its result can show on an older
-    # commit than the one it tested.
+    # GitHub gives few macOS machines at once. So on main one runs and one waits; the last to enter
+    # the queue replaces the one waiting, and that is not always the newest push. So the job tests
+    # the newest main, and its result can show on an older commit than the one it tested.
+    # Every pull request has a group of its own: another one must not cancel its required check.
     concurrency:
-      group: e2e-macos
+      group: e2e-macos-${{ github.ref }}
     runs-on: macos-latest
-    timeout-minutes: 30
+    # Counts from when a machine takes the job, not while it waits for one. The suite needs 20 to 29.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.event_name == 'push' && 'main' || '' }} # empty: the pull request
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -108,6 +110,42 @@ jobs:
         run: bash src/install-chromium.sh
       - name: Test
         run: pnpm test
+
+  swift:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.swift == 'true') }}
+    # Builds the Storydiff Swift package (Package.swift at the root, sources in actions/ios) and
+    # runs its unit tests, as an app that adds it would. It imports UIKit, so `swift build` on macOS
+    # cannot build it: xcodebuild does, for the iOS simulator.
+    name: test (swift)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build for the iOS simulator
+        run: |
+          xcodebuild -version
+          xcodebuild build -scheme Storydiff -destination 'generic/platform=iOS Simulator'
+      - name: Pick a simulator
+        id: device
+        # An iPhone on the newest iOS runtime the selected Xcode has.
+        run: |
+          device="$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-[0-9-]+$"))
+              | (.key | capture("iOS-(?<v>[0-9-]+)$").v | split("-") | map(tonumber)) as $os
+              | .value[] | select(.deviceTypeIdentifier | test("iPhone")) | {udid, name, $os}]
+            | sort_by(.os) | last | select(.) | "\(.udid) \(.name) (iOS \(.os | map(tostring) | join(".")))"')"
+          [ -n "$device" ] || { echo "::error::No iPhone simulator on this runner."; exit 1; }
+          echo "Testing on $device"
+          echo "udid=${device%% *}" >> "$GITHUB_OUTPUT"
+      - name: Test
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+        run: xcodebuild test -scheme Storydiff -destination "platform=iOS Simulator,id=$UDID"
 
   native-core:
     needs: changes
