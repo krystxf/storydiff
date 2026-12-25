@@ -5,32 +5,14 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import { PNG } from 'pngjs';
 
+import { a11yRuleSchema } from './a11y.ts';
 import { messageOf } from './errors.ts';
 import { PLATFORMS, type Platform } from './platforms.ts';
 import { attempt, Failure } from './runtime.ts';
 
+export type { A11yRule } from './a11y.ts';
 export * from './platforms.ts';
 export * from './story-key.ts';
-
-/** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/report.ts). */
-const a11yNodeSchema = Schema.Struct({
-  target: Schema.Array(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
-  html: Schema.String,
-  failureSummary: Schema.String,
-  /** Where it is on the screenshot, in its pixels. */
-  rect: Schema.optionalKey(Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite })),
-});
-
-const a11yRuleSchema = Schema.Struct({
-  id: Schema.String,
-  impact: Schema.NullOr(Schema.String),
-  help: Schema.String,
-  helpUrl: Schema.String,
-  nodes: Schema.Array(a11yNodeSchema),
-  /** A rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
-  allTargets: Schema.optionalKey(Schema.Array(Schema.String)),
-});
-export type A11yRule = typeof a11yRuleSchema.Type;
 
 const a11yResultsSchema = Schema.Struct({
   violations: Schema.Array(a11yRuleSchema),
