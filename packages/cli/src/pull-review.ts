@@ -52,9 +52,10 @@ export const reviewPullRequest = Effect.fnUntraced(function* (gh: GitHub, items:
   const written = comments.flatMap(({ user, html_url }): PullComment[] => {
     const edit = editors.get(html_url);
     if (!user || !edit) return [];
-    const { editor, body, writtenAt } = edit; // from one answer: an edit in between must not give an old text a new time
+    const { editor, body, postedAt, writtenAt } = edit; // from one answer: an edit in between must not give an old text a new time
     const { login, avatar_url: avatar, html_url: profile } = user;
-    return [{ login, ...(editor && { editor }), body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
+    const edited = editor && { editor, postedAt: Date.parse(postedAt) };
+    return [{ login, ...edited, body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
   });
   const canWrite = new Map<string, boolean>();
   for (const login of loginsToCheck({ stories, comments: written, codeowners })) {

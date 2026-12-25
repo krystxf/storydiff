@@ -722,7 +722,9 @@ Each changed story needs **at least one approval and no rejection from a code ow
   however many approved.
 - **Revoking:** delete the comment, or post a new review. Hiding a comment changes nothing.
 - **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
-  reviewer said before it does not count any more: their stories wait for a new review.
+  reviewer said before it does not count any more: their stories wait for a new review. When reviewers
+  edit an approval of their own, it does not get newer: it stays behind a rejection they posted after it.
+  A rejection does get newer when they edit it.
 - **The check trusts everyone with write access:** it does not notice when one of them deletes the
   rejection of somebody else. After you change the base branch of a pull request, push again: its
   `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
