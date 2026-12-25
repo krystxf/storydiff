@@ -19,6 +19,6 @@ allowBuilds:
   esbuild: true
 
 # One @types/node for everything, the dependencies of dependencies included (@types/pngjs asks for
-# any): the major of .nvmrc, so that no newer API type-checks.
+# any): the major of the oldest Node we support (engines), so that no newer API type-checks.
 overrides:
-  '@types/node': ^24.19.5
+  '@types/node': ^22.20.8
