@@ -73,11 +73,11 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
-                          themes. Exit 0 when all are approved; exit 1 when any is rejected (the
-                          reasons are printed), not reviewed or could not be captured, or on Ctrl+C
-                          or --timeout. A signal before the review is open exits with its own code
-                          (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved per checkout,
-                          for those exact pixels, in a folder of yours:
+                          themes and devices. Exit 0 when all are approved; exit 1 when any is
+                          rejected (the reasons are printed), not reviewed or could not be captured,
+                          or on Ctrl+C or --timeout. A signal before the review is open exits with
+                          its own code (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved per
+                          checkout, for those exact pixels, in a folder of yours:
                           ~/Library/Application Support/storydiff (macOS), ~/.local/state/storydiff
                           or $XDG_STATE_HOME/storydiff (Linux), %LOCALAPPDATA%\\storydiff (Windows),
                           or the one STORYDIFF_STATE_DIR names.
@@ -95,7 +95,8 @@ phone (the Android SDK): React Native ones in Expo Go, on any; those of an iOS o
 the app (an Android app on macOS or Linux only):
   --device <name|id>      An iPhone simulator (name or UDID), an Android virtual device (the name that
                           "emulator -list-avds" prints, or the adb serial of a running one), or an
-                          Android phone (the serial that "adb devices" prints).
+                          Android phone (the serial that "adb devices" prints). Several with commas
+                          between them are captured one after the other, into one report.
                           Default: iPhone 18 Pro Max; when it is not installed, the newest Pro Max,
                           else the newest iPhone (a warning says which). On Linux and Windows, and
                           for an Android app: the Android emulator that runs, else the first virtual
@@ -161,8 +162,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   }
 
   const sides = { place, base, folders };
-  /** The device the stories were captured on, and why they have no accessibility results (on a device). */
-  let captured: Pick<Report, 'device' | 'a11yNote'> = {};
+  /** The devices the stories were captured on, and why they have no accessibility results (on a device). */
+  let captured: Pick<Report, 'devices' | 'a11yNote'> = {};
   if (platform === 'web') yield* captureWebSides(settings, { ...sides, isBaseMissing: missing !== null }, warnings);
   else captured = yield* captureNativeSides(settings, sides, warnings);
 

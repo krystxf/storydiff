@@ -4,8 +4,8 @@
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
 //      and anything else that is not a number in range stops the diff
-//      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
-//                         why its stories have no accessibility results)
+//      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and for stories on a device which ones and
+//                         why they have no accessibility results)
 
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -117,9 +117,9 @@ const snapshotsOf = Effect.fnUntraced(function* (dirs: Dirs, name: string, b?: M
   return before || after ? { snapshots: { ...(before && { before }), ...(after && { after }) } } : {};
 });
 
-/** The captures of one side by story and theme. */
+/** The captures of one side by story, device and theme. */
 function capturesOf(all: readonly ManifestEntry[]) {
-  const key = (m: ManifestEntry): string => `${m.id}__${m.theme}`;
+  const key = (m: ManifestEntry): string => `${m.id}__${m.device ?? ''}__${m.theme}`;
   return {
     captured: new Map(all.filter(isCaptured).map((m) => [key(m), m])),
     // A capture that failed on either side (a timeout, a crash) says nothing about the story: it is an
@@ -131,24 +131,26 @@ function capturesOf(all: readonly ManifestEntry[]) {
 /** What the report says of a story that failed on the base, the head or both. */
 function captureError(m: ManifestEntry, side: CaptureError['side']): CaptureError {
   return {
-    key: storyKey(m.id, m.theme),
+    key: storyKey(m.id, m.theme, m.device),
     id: m.id,
     title: m.title,
     name: m.name,
     theme: m.theme,
+    device: m.device,
     side,
     // Playwright colours parts of its messages for a terminal.
     error: stripVTControlCharacters(m.error || 'not captured'),
   };
 }
 
-/** What every story of the report has. The key names its files and the report's link to it: filename-safe, and still one per story and theme. */
-const itemOf = ({ id, title, name, theme }: Captured, file: string | undefined) => ({
+/** What every story of the report has. The key names its files and the report's link to it: filename-safe, and still one per story, device and theme. */
+const itemOf = ({ id, title, name, theme, device }: Captured, file: string | undefined) => ({
   id,
   title,
   name,
   theme,
-  key: storyKey(id, theme),
+  device,
+  key: storyKey(id, theme, device),
   file: file ?? null,
 });
 

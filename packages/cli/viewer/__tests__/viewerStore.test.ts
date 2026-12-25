@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { Item, ReportData } from '../src/lib/model.ts';
-import { goToNextUnviewed, setFilter, stepStory } from '../src/stores/navigation.ts';
+import { goToNextUnviewed, setFilter, stepStory, switchToNext } from '../src/stores/navigation.ts';
 import { followLink, initViewer } from '../src/stores/report.ts';
 import { applyReview } from '../src/stores/review.ts';
 import { markViewed } from '../src/stores/viewed.ts';
@@ -22,7 +22,7 @@ const capture = (name: string, theme: string, status: Item['status']): Item => (
   snapshots: { after: { html: '', css: [], w: 10, h: 10 } } as unknown as Item['snapshots'],
 });
 const createData = (items: Item[]): ReportData => ({
-  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },
   totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
   styles: {},
   items,
@@ -57,6 +57,61 @@ describe('the compare mode', () => {
     followLink('#ui-a__dark');
     assert.equal(get().mode, '2up');
   });
+});
+
+describe('with several devices', () => {
+  const on = (name: string, device: string, status: Item['status'], theme = 'dark'): Item => ({
+    ...capture(name, theme, status),
+    id: name,
+    key: `${name}__${device}__${theme}`,
+    device,
+  });
+  const devices = ['One', 'Two'].map((name) => ({ name, os: 'iOS 27.2', udid: name, scale: 3 }));
+  const start = (items: Item[], hash = ''): void => {
+    const data = createData(items);
+    initViewer({ ...data, meta: { ...data.meta, devices } }, { kind: 'none' }, hash);
+  };
+
+  it('opens a story on the device that it changed on', () => {
+    start([on('A', 'One', 'unchanged'), on('A', 'Two', 'changed'), on('B', 'One', 'changed'), on('B', 'Two', 'unchanged')]);
+    assert.equal(get().key, 'A__Two__dark');
+    stepStory(1);
+    assert.equal(get().key, 'B__One__dark');
+  });
+
+  it('chooses the device alone with its switch, not the theme that the story is open in', () => {
+    const items = ['A', 'B', 'C'].flatMap((name) =>
+      ['One', 'Two'].flatMap((device) => [on(name, device, 'changed'), on(name, device, name === 'B' ? 'unchanged' : 'changed', 'light')]),
+    );
+    start(items, '#A__One__light');
+    stepStory(1);
+    switchToNext('device');
+    assert.equal(get().key, 'B__Two__dark');
+    stepStory(1);
+    assert.equal(get().key, 'C__Two__light');
+  });
+});
+
+it('starts a review on the capture that changed again, not on the one that is approved', () => {
+  const data = createData([capture('A', 'dark', 'changed'), capture('A', 'light', 'changed')]);
+  initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '');
+  applyReview({}, new Set(['A-dark']));
+  assert.equal(get().key, 'ui-a__light');
+});
+
+it('goes back to the chosen theme after a story that changed in another one only', () => {
+  const items = ['A', 'B', 'C'].flatMap((name) => [
+    capture(name, 'dark', 'changed'),
+    capture(name, 'light', name === 'B' ? 'unchanged' : 'changed'),
+  ]);
+  initViewer(createData(items), { kind: 'none' }, '#ui-a__light');
+  stepStory(1);
+  assert.equal(get().key, 'ui-b__dark');
+  stepStory(1);
+  assert.equal(get().key, 'ui-c__light', 'the theme of the link');
+  switchToNext('theme');
+  stepStory(-2);
+  assert.equal(get().key, 'ui-a__dark');
 });
 
 describe('N with nowhere to go', () => {

@@ -257,6 +257,42 @@ describe('HTML report viewer', () => {
         await page.waitForURL(/#switch--on__light/);
       });
 
+      it('switches the device apart from the theme, and names it where captures are listed', async () => {
+        const devices = ['iPhone 17', 'Pixel 9'];
+        const copy = variant('devices', (data) => {
+          const items = devices.flatMap((device) =>
+            data.items.map((item) => ({ ...item, device, key: `${item.id}__${device}__${item.theme}` })),
+          );
+          Object.assign(data, { items, meta: { ...data.meta, devices: devices.map((name) => ({ name, scale: 2 })) } });
+        });
+        await page.goto(`file://${copy}#switch--on__iPhone 17__dark`);
+        const device = page.locator('#devices');
+        assert.equal(await device.innerText(), 'iPhone 17');
+        assert.equal(await page.locator('.row').count(), 7, 'a story has one row for all its devices');
+        await page.keyboard.press('p');
+        assert.equal(await device.innerText(), 'Pixel 9');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
+        await page.keyboard.press('t');
+        assert.equal(await device.innerText(), 'Pixel 9');
+        assert.equal(await text('#story-title'), 'UI / Switch › On');
+        await device.click();
+        assert.deepEqual(await page.locator('#device-menu [role="option"]').allTextContents(), devices);
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        await page.waitForURL(/#switch--on__iPhone%2017__light/);
+        await page.keyboard.press('ControlOrMeta+k');
+        await page.keyboard.type('pixel');
+        assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Pixel 9');
+        await page.keyboard.press('Escape');
+        await page.setViewportSize({ width: 880, height: 800 });
+        const last = await page.locator('#toolbar button').last().boundingBox();
+        assert.ok(last && last.x + last.width <= 880, `the toolbar fits: ${JSON.stringify(last)}`);
+        assert.equal((await device.boundingBox())?.height, 44);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await open('');
+        assert.equal(await page.locator('#device-field').isVisible(), false, 'a web report has none');
+      });
+
       it('goes to the next story that is not viewed with N, switching theme where needed', async () => {
         await open('#button--primary__light');
         await page.click('#tally button[data-status="changed"]'); // Switch then shows its dark capture: the light one did not change

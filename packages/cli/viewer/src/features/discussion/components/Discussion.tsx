@@ -4,7 +4,7 @@
 import { Avatar, Badge } from '@storydiff/ui/react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { capitalize, formatNumber, formatThemeList } from '../../../lib/format.ts';
+import { capitalize, formatList, formatNumber } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
 import { getCurrent } from '../../../stores/selectors.ts';
 import { getModel, viewerStore } from '../../../stores/viewer.ts';
@@ -49,7 +49,7 @@ export const Discussion = () => {
                   </a>
                   <Badge variant={entry.verdict}>{capitalize(entry.verdict)}</Badge>
                   {uncounted ? <Badge variant="uncounted">{uncounted}</Badge> : null}
-                  {keys.length < themes.size ? <span>{`${formatThemeList(keys.map((key) => themes.get(key) ?? ''))} only`}</span> : null}
+                  {keys.length < themes.size ? <span>{`${formatList(keys.map((key) => themes.get(key) ?? ''))} only`}</span> : null}
                   <a className="text-on-surface-variant" href={comment.url} target="_blank" rel="noopener noreferrer">
                     <time dateTime={new Date(comment.editedAt).toISOString()}>{formatTime(comment.editedAt)}</time>
                   </a>

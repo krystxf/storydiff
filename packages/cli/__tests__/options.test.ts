@@ -23,6 +23,10 @@ describe('the command line', () => {
     });
   });
 
+  it('takes --device several times, as it takes several names', () => {
+    assert.equal(parseOptions(['--device', 'iPhone 17', '--device=iPhone 16']).args.device, 'iPhone 17,iPhone 16');
+  });
+
   it('takes one ref, from the argument or from --base', () => {
     assert.equal(parseOptions(['--no-open', 'main']).ref, 'main');
     assert.equal(parseOptions(['--base', 'main']).ref, 'main');

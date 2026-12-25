@@ -2,10 +2,9 @@ import { Button, CheckIcon, CommentIcon, CrossIcon, IconButton, Kbd } from '@sto
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
 import { askComment, askReject } from '../../../stores/reviewDialogs.ts';
-import { getCurrent, getMessage, getStoryState, isViewed } from '../../../stores/selectors.ts';
+import { formatScope, getCurrent, getMessage, getStoryState, isViewed } from '../../../stores/selectors.ts';
 import { markViewed, withdrawApproval } from '../../../stores/viewed.ts';
 import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 
@@ -13,19 +12,19 @@ const selectDecision = (state: ViewerState) => {
   const item = getCurrent(state);
   const isReview = !!state.review;
   const storyState = getStoryState(state, item);
-  const themes = isReview && item ? getToReview(getModel(), item).map((v) => v.theme) : [];
+  const toReview = isReview && item ? getToReview(getModel(), item) : [];
   return {
     isReview,
     isOver: !!state.review?.ended,
     // NOTE: only what changed is reviewed. In a review the buttons decide the story, so they are there on a
-    // theme it did not change in too.
-    isHidden: !item || (isReview ? themes.length === 0 : item.status === 'unchanged'),
+    // capture that did not change too.
+    isHidden: !item || (isReview ? toReview.length === 0 : item.status === 'unchanged'),
     isOn: isReview ? storyState === 'approved' : !!item && isViewed(state, item),
     isRejected: storyState === 'rejected',
     canComment: state.review?.kind === 'comment',
     hasComment: !!item && storyState !== 'rejected' && !!getMessage(state, item),
-    // NOTE: a decision covers every theme the story changed in; the buttons say so when there are several.
-    themesNote: themes.length > 1 ? `For the ${formatThemeList(themes)} themes` : undefined,
+    // NOTE: a decision covers every theme and device the story changed in; the buttons say so when there are several.
+    scopeNote: toReview.length > 1 ? `For the ${formatScope(toReview)}` : undefined,
   };
 };
 
@@ -50,7 +49,7 @@ export const DecisionButtons = () => {
   const decision = useViewer(selectDecision);
   return (
     <>
-      <Tip tip={formatViewedTip(decision)} shortcut="viewed" note={decision.isReview ? decision.themesNote : 'Saved in this browser only'}>
+      <Tip tip={formatViewedTip(decision)} shortcut="viewed" note={decision.isReview ? decision.scopeNote : 'Saved in this browser only'}>
         <Button
           className="viewed-button"
           id="viewed"
@@ -78,7 +77,7 @@ export const DecisionButtons = () => {
       <Tip
         tip={decision.isRejected ? 'Edit the reason or withdraw the rejection' : 'Reject this story'}
         shortcut="reject"
-        note={decision.themesNote}
+        note={decision.scopeNote}
       >
         <Button
           className="viewed-button reject-button"
@@ -94,7 +93,7 @@ export const DecisionButtons = () => {
         </Button>
       </Tip>
       {decision.canComment && !decision.isHidden ? (
-        <Tip tip={decision.hasComment ? 'Edit your comment' : 'Comment on this story'} shortcut="comment" note={decision.themesNote}>
+        <Tip tip={decision.hasComment ? 'Edit your comment' : 'Comment on this story'} shortcut="comment" note={decision.scopeNote}>
           <IconButton
             className="data-on:bg-secondary-container"
             id="comment-story"

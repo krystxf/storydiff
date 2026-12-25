@@ -9,8 +9,8 @@ export const formatStoryName = (item: Pick<Item, 'title' | 'name'>): string => `
 export const formatTitle = (title: string): string => getFolders(title).join(' / ');
 export const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** "dark", "dark and light", "dark, light and contrast". */
-export const formatThemeList = (themes: readonly string[]): string =>
-  themes.length > 1 ? `${themes.slice(0, -1).join(', ')} and ${themes[themes.length - 1]}` : themes[0] || '';
+export const formatList = (names: readonly string[]): string =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
 
 const formatIssues = (n: number): string => `${formatNumber(n)} accessibility issue${n === 1 ? '' : 's'}`;
 export const formatIssuesText = (item: Item): string => {

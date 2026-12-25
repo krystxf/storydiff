@@ -24,6 +24,7 @@ describe('story ids that are not filename-safe', () => {
   it('keeps ids that are safe already, and tells apart the others', () => {
     assert.equal(safeId('button--primary'), 'button--primary');
     assert.equal(storyKey('button--primary', 'dark'), 'button--primary__dark');
+    assert.equal(storyKey('button--primary', 'dark', 'iPhone 17'), 'button--primary__iPhone-17__dark');
     assert.notEqual(safeId('ボタン--primary'), safeId('カード--primary'));
     assert.equal(safeId('ボタン--primary'), safeId('ボタン--primary'));
     assert.match(safeId('ボタン--primary'), /^-----primary_[0-9a-f]{8}$/);

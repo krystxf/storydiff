@@ -10,7 +10,7 @@ import { getModel } from '../../../stores/viewer.ts';
 const formatTip = (status: DiffStatus, isChosen: boolean): string =>
   isChosen ? 'Show all stories' : `Show only ${STATUS_LABEL[status].toLowerCase()} stories`;
 
-/** The tally is the summary and the filter: the stories by result (a story's worst theme's, as its row shows).
+/** The tally is the summary and the filter: the stories by result (a story's worst capture's, as its row shows).
  *  Each block is as wide as its share of the stories; the chosen one
  *  turns into a pill and its shape turns. One choice at a time, moved through with the arrow keys. */
 export const Tally = () => {

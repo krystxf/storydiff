@@ -1,12 +1,12 @@
 // What reaches the page from outside: the report it opens with, the story in its link, and what another tab
 // of the browser stored.
 
-import { createModel, getStoryLooks, getVariants, type Item, type ReportData } from '../lib/model.ts';
+import { createModel, getStoryLooks, type Item, type ReportData } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
 import { getStored, getStoredKey, getStoredSet } from '../lib/storage.ts';
 import { getCollapsedKey, keepCollapsedFor, readCollapsed } from './folders.ts';
-import { openCapture, openFirstUndecided, resetFilters, setStarting } from './navigation.ts';
+import { keepChoice, openCapture, openFirstUndecided, resetFilters, setStarting } from './navigation.ts';
 import { getShown, hasUndecided } from './selectors.ts';
 import { createInitialState, getModel, setReport, viewerStore, type CompareMode } from './viewer.ts';
 import { isCompareMode, setMode } from './viewSwitches.ts';
@@ -41,6 +41,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
     carried: draft,
     reviewData,
     theme: getStored('theme') || model.themes[0] || '',
+    device: getStored('device') || model.devices[0] || '',
     isA11yOpen: getStored('a11y') === '1',
     isDiffOn: getStored('diff') !== '0',
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
@@ -60,9 +61,8 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
       : null,
   });
   const link = readLink(hash);
-  // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
-  const first = model.browsable[0];
-  const start = link.item ?? (first && getVariants(model, first).find((v) => v.theme === get().theme)) ?? first;
+  if (link.item) keepChoice(link.item);
+  const start = link.item ?? getShown()[0];
   if (start?.status === 'changed' && link.mode) set({ compareMode: link.mode });
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });
@@ -85,6 +85,7 @@ export const followLink = (hash: string): void => {
   if (!item) return;
   if (item.key !== get().key) {
     if (!getShown().some((shown) => shown.key === item.key)) resetFilters();
+    keepChoice(item);
     openCapture(item.key);
   }
   if (item.status === 'changed') setMode(mode ?? '2up');

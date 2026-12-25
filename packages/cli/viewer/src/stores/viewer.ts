@@ -6,13 +6,13 @@
 // nothing, and remembered by how a story looks, so a mark carries over to the next report until the
 // story changes again. When the CLI opened the report (`storydiff --review`), "viewed" is
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
-// is decided as a whole in all its themes, and `review` holds the state of that conversation. In a
+// is decided as a whole in all its themes and on all its devices, and `review` holds the state of that conversation. In a
 // report of a pull request the page itself keeps the decisions (features/review/api/commentReview.ts),
 // until the reviewer posts them as a comment.
 
 import { createStore } from 'zustand';
 
-import { createModel, type DiffStatus, type Model } from '../lib/model.ts';
+import { createModel, type Axis, type DiffStatus, type Model } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import type { ReviewDraft } from '../lib/reviewDraft.ts';
 
@@ -49,6 +49,8 @@ export type ViewerState = {
   query: string;
   key: string | null;
   theme: string;
+  /** The device the reader looks at the stories on; '' for the web. */
+  device: string;
   /** The mode on screen: a story with nothing to compare shows alone. */
   mode: Mode;
   /** The compare mode chosen: the next changed story opens in it. */
@@ -89,7 +91,8 @@ export type ViewerState = {
   /** The comments the reviewer has copied. */
   copied: ReadonlySet<string>;
   isShortcutsOpen: boolean;
-  isThemeMenuOpen: boolean;
+  /** The switch of the toolbar whose menu is open. */
+  openSwitch: Axis | null;
   /** A live story has the focus: the page's shortcuts do not reach the page. */
   isKeyboardInStory: boolean;
   /** Why the last key or button did nothing; empty most of the time. */
@@ -103,7 +106,7 @@ export type ViewerState = {
 };
 
 /** What decides the story list and its rows. */
-export type ListState = Pick<ViewerState, 'filter' | 'query' | 'key' | 'theme' | 'collapsed' | 'viewed' | 'review'>;
+export type ListState = Pick<ViewerState, 'filter' | 'query' | 'key' | 'theme' | 'device' | 'collapsed' | 'viewed' | 'review'>;
 
 export const createInitialState = (): ViewerState => ({
   filter: 'all',
@@ -111,6 +114,7 @@ export const createInitialState = (): ViewerState => ({
   query: '',
   key: null,
   theme: '',
+  device: '',
   mode: '2up',
   compareMode: '2up',
   opacity: 50,
@@ -136,7 +140,7 @@ export const createInitialState = (): ViewerState => ({
   isCommentOpen: false,
   copied: new Set(),
   isShortcutsOpen: false,
-  isThemeMenuOpen: false,
+  openSwitch: null,
   isKeyboardInStory: false,
   hint: '',
   openCount: 0,
@@ -149,7 +153,7 @@ const store = createStore<ViewerState>(createInitialState);
 export const viewerStore = { ...store, get: store.getState };
 
 let model: Model = createModel({
-  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },
   totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
   items: [],
   styles: {},

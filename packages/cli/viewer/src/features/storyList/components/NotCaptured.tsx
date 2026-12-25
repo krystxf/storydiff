@@ -1,5 +1,6 @@
 import { formatNumber, formatStoryName } from '../../../lib/format.ts';
 import type { CaptureError } from '../../../lib/model.ts';
+import { formatCapture } from '../../../stores/selectors.ts';
 import { getModel } from '../../../stores/viewer.ts';
 
 const SIDE = { base: 'on the base', head: 'with your changes', both: 'on both sides' } as const satisfies Record<
@@ -17,7 +18,7 @@ export const NotCaptured = () => {
       <ul>
         {errors.map((error) => (
           <li key={error.key}>
-            <strong>{`${formatStoryName(error)} (${error.theme})`}</strong>
+            <strong>{`${formatStoryName(error)} (${formatCapture(error)})`}</strong>
             <span>{`Failed ${SIDE[error.side]}: ${error.error}`}</span>
           </li>
         ))}

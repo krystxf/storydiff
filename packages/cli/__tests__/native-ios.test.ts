@@ -126,7 +126,7 @@ setInterval(() => {}, 1000);`,
 
   it('keeps a screenshot of each unchanged story, unless --no-unchanged-screenshots', async () => {
     for (const [args, images] of [
-      [[], stories.map((s) => ({ after: `${s.id}__light.after.webp` }))],
+      [[], stories.map((s) => ({ after: `${s.id}__iPhone-18-Pro-Max__light.after.webp` }))],
       [['--no-unchanged-screenshots'], stories.map(() => undefined)],
     ] as const) {
       const dev = await project();
@@ -171,11 +171,14 @@ setInterval(() => {}, 1000);`,
       r.stderr,
       /Some stories could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/,
     );
-    assert.match(r.stderr, /· 1 not captured\n\n! Not compared: 1 screenshot could not be taken\n {2}✗ Button › Primary \[light\]/);
+    assert.match(
+      r.stderr,
+      /· 1 not captured\n\n! Not compared: 1 screenshot could not be taken\n {2}✗ Button › Primary \[iPhone 18 Pro Max light\]/,
+    );
     const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
     assert.deepEqual(
       errors.map((e) => e.key),
-      [`${gone}__light`],
+      [`${gone}__iPhone-18-Pro-Max__light`],
     );
   });
 });
@@ -189,7 +192,7 @@ describe('storydiff on an iOS app', { concurrency: true, skip: process.platform 
     const r = await storydiff(dev, ['--json', '--test', 'AppTests/Stories']);
     assert.equal(r.status, 0, log(r));
     const json = JSON.parse(r.stdout) as AppResult;
-    assert.deepEqual([json.platform, json.device.name], ['ios', 'iPhone 18 Pro Max']);
+    assert.deepEqual([json.platform, json.devices.map((d) => d.name)], ['ios', ['iPhone 18 Pro Max']]);
     assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
     assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility is checked only for web and React Native stories.' });
     const [head, base] = buildsOf(dev);

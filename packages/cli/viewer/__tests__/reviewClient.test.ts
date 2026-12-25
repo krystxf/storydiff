@@ -36,7 +36,6 @@ const openReview = (): void =>
         prUrl: '',
         sha: '',
         generated: '',
-        scale: 2,
         review: { api: '/api', token: 'token' },
       },
       totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },

@@ -30,7 +30,15 @@ const report = reportOf([item({})]);
 const snapshot = { html: '<p>', css: ['p {}'], htmlAttrs: { lang: 'en' }, bodyAttrs: {}, w: 1280, h: 20.5 };
 
 const shot = { src: 'data:image/png;base64,AA==', w: 2, h: 2 };
-const meta = { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2, live: { head: 'http://127.0.0.1:1', base: null } };
+const meta = {
+  label: '',
+  prLabel: '',
+  prUrl: '',
+  sha: '',
+  generated: '',
+  devices: [{ name: 'iPhone 18 Pro Max', scale: 3 }],
+  live: { head: 'http://127.0.0.1:1', base: null },
+};
 const captured = {
   ...story,
   key: 'k',
@@ -49,7 +57,7 @@ describe('the files of a run', () => {
       schema: manifestSchema,
       good: [
         { ...story, file: 'a.png', storyFile: 'src/a.tsx', a11y: { violations: [rule], incomplete: [] } },
-        { ...story, file: null, error: 'x' },
+        { ...story, device: 'iPhone 17', file: null, error: 'x' },
       ],
       bad: [{ ...story, file: 3 }],
       at: '[0]["file"]',
@@ -58,14 +66,14 @@ describe('the files of a run', () => {
     {
       name: 'report.json',
       schema: reportSchema,
-      good: { ...report, platform: 'ios', device, errors: [{ ...story, key: 'k', side: 'both', error: 'x' }] },
+      good: { ...report, platform: 'ios', devices: [device], errors: [{ ...story, key: 'k', side: 'both', error: 'x' }] },
       bad: { ...report, items: [{ ...item({}), status: 'new' }] },
       at: '["items"][0]["status"]',
     },
     {
       name: 'STORYDIFF_CAPTURE',
       schema: captureInfoSchema,
-      good: { platform: 'ios', device },
+      good: { platform: 'ios', devices: [device] },
       bad: { platform: 'tv' },
       at: '["platform"]',
     },

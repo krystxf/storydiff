@@ -14,8 +14,8 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     const dev = await androidProject({ running: true, phone: true });
     const r = await storydiff(dev, ['--device', PHONE, '--json']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as { device: unknown; totals: unknown };
-    assert.deepEqual(json.device, { name: MODEL, os: 'Android 16', udid: PHONE, scale: 2.625 });
+    const json = JSON.parse(r.stdout) as { devices: unknown; totals: unknown };
+    assert.deepEqual(json.devices, [{ name: MODEL, os: 'Android 16', udid: PHONE, scale: 2.625 }]);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: stories.length });
     assert.match(r.stderr, /Changing the screen settings of SM-S931B until the end of the run\. Keep it connected, and do not use it\./);
     assert.match(

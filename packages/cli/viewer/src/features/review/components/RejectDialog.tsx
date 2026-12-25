@@ -1,25 +1,24 @@
-// The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
-// opens. A rejected story opens it again, to edit the reason or withdraw the rejection. In a report of a
+// The reject dialog: a reason (optional), then the story is rejected in all its themes, on all its devices, and the
+// next one opens. A rejected story opens it again, to edit the reason or withdraw the rejection. In a report of a
 // pull request it also takes a comment, which goes with an approval or stands alone.
 
 import { Button, Dialog, Kbd, Textarea } from '@storydiff/ui/react';
 import { useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
+import { capitalize, formatTitle } from '../../../lib/format.ts';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { getRejectDraft, keepRejectDraft } from '../../../stores/review.ts';
 import { closeReject, getRejecting, submitComment, submitReject, withdrawReject } from '../../../stores/reviewDialogs.ts';
-import { getMessage, getStoryState } from '../../../stores/selectors.ts';
+import { formatScope, getMessage, getStoryState } from '../../../stores/selectors.ts';
 import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 
 const formatStoryLine = (item: Item): string => {
   const model = getModel();
-  const themes = getToReview(model, item).map((v) => v.theme);
-  const themeNote = model.themes.length > 1 ? ` · ${capitalize(formatThemeList(themes))} theme${themes.length > 1 ? 's' : ''}` : '';
-  return `${formatTitle(item.title)} › ${item.name}${themeNote}`;
+  const scope = model.themes.length > 1 || model.devices.length > 1 ? ` · ${capitalize(formatScope(getToReview(model, item)))}` : '';
+  return `${formatTitle(item.title)} › ${item.name}${scope}`;
 };
 
 const selectRejecting = (state: ViewerState) => {

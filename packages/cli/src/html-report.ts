@@ -129,11 +129,10 @@ const metaOf = Effect.fnUntraced(function* (report: Report, pr: string, reviewTo
     generated: `${DateTime.formatIso(yield* DateTime.now)
       .slice(0, 16)
       .replace('T', ' ')} UTC`,
-    scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
-    // A run on a device: which one, and why its stories have no accessibility results.
+    // A run on devices: which ones, and why their stories have no accessibility results.
     ...(report.platform && { platform: report.platform }),
-    ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
-    ...(report.device && !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these stories.' }),
+    ...(report.devices && { devices: report.devices.map(({ name, scale }) => ({ name, scale })) }),
+    ...(report.devices && !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these stories.' }),
     ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
     // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
     ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
@@ -201,6 +200,7 @@ const writeReport = Effect.gen(function* () {
           title: i.title,
           name: i.name,
           theme: i.theme,
+          device: i.device,
           status: i.status,
           diffPixels: i.diffPixels,
           ratio: i.ratio,

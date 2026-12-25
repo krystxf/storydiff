@@ -47,7 +47,7 @@ const hasProbe = ['tsx', 'ts', 'jsx', 'js'].some((ext) => {
 
 type Run = {
   platform: string;
-  device: { name: string; os: string; scale: number };
+  devices: { name: string; os: string; scale: number }[];
   totals: Record<'changed' | 'added' | 'removed' | 'unchanged', number>;
   report: string;
   reportJson: string;
@@ -74,8 +74,10 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
     assert.equal(r.status, 0, r.stderr);
     const json = JSON.parse(r.stdout) as Run;
     assert.equal(json.platform, 'react-native');
-    assert.match(json.device.os, /^iOS \d+/);
-    assert.ok(json.device.scale >= 2);
+    for (const device of json.devices) {
+      assert.match(device.os, /^iOS \d+/);
+      assert.ok(device.scale >= 2);
+    }
     const stories = Object.values(json.totals).reduce((a, b) => a + b, 0);
     assert.ok(stories > 0, 'no stories');
     assert.equal(json.totals.added + json.totals.removed, 0, r.stderr); // base and head list the same stories
