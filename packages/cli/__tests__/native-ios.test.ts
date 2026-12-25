@@ -155,7 +155,7 @@ setInterval(() => {}, 1000);`,
       assert.equal(r.status, 1, log(r));
       assert.match(r.stderr, /Writing the HTML report failed/);
       assert.equal(r.stderr.includes('pass --no-unchanged-screenshots'), isHinted, r.stderr);
-      const json = JSON.parse(r.stdout) as { report?: string; reportJson: string; totals: Report['totals']; warnings: string[] };
+      const json = JSON.parse(r.stdout) as JsonResult;
       assert.equal(json.report, undefined);
       assert.equal(json.totals.unchanged, stories.length);
       assert.ok(fs.existsSync(json.reportJson));
@@ -176,7 +176,7 @@ setInterval(() => {}, 1000);`,
       r.stderr,
       /· 1 not captured\n\n! Not compared: 1 screenshot could not be taken\n {2}✗ Button › Primary \[iPhone 18 Pro Max light\]/,
     );
-    const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
+    const { errors } = JSON.parse(r.stdout) as JsonResult;
     assert.deepEqual(
       errors.map((e) => e.key),
       [`${gone}__iPhone-18-Pro-Max__light`],

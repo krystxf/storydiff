@@ -438,14 +438,13 @@ describe('capture → diff → reports', () => {
 
     it('knows the pull request', () => {
       assert.deepEqual(
-        { ...data.meta, generated: undefined, scale: undefined },
+        { ...data.meta, generated: undefined },
         {
           label: '',
           prLabel: 'acme/app #7',
           prUrl: 'https://github.com/acme/app/pull/7',
           sha: 'abcdef1',
           generated: undefined,
-          scale: undefined,
         },
       );
     });

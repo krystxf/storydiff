@@ -140,9 +140,7 @@ describe('storydiff --review', () => {
     assert.match(err, /storydiff: review submitted: 1 of 5 stories decided \(1 approved, 0 rejected, 4 not reviewed\)\n/);
     assert.ok(!err.includes('Fix the rejected'), err);
     assert.match(err, /\n\n4 stories were not reviewed\. Run again to finish: approved stories stay approved\.\n$/);
-    const r = JSON.parse(cli.out()) as {
-      review: { result: string; notReviewed: string[]; stories: { approved: string[]; notReviewed: string[] }; storyCounts: object };
-    };
+    const r = JSON.parse(cli.out()) as JsonResult;
     assert.equal(r.review.result, 'incomplete');
     assert.equal(r.review.notReviewed.length, 7, 'per capture');
     assert.deepEqual(r.review.stories.approved, ['button--primary']);
