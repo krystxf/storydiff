@@ -13,7 +13,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { fakeCommands, type Answer } from '../../native-core/__tests__/fake-commands.ts';
+import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
 import { takeLock, type LockHeld } from '../src/lock.ts';
 import { deviceScale, listDevices, prepareDevice, type Device } from '../src/native/simulator.ts';
 import type { Failure } from '../src/runtime.ts';
@@ -34,7 +34,7 @@ const device = (state: 'Booted' | 'Shutdown'): Device => ({
 /** A fake simctl: records each call; the subcommands that `fail` names fail, and print what it has for them. `hangs` never ends. */
 function fakeSimctl(fail: Record<string, string> = {}, hangs = '') {
   const calls: string[] = [];
-  const commands = fakeCommands((command, simctl, ...args): Answer | Effect.Effect<Answer> => {
+  const commands = fakeCommands((command, simctl, ...args) => {
     assert.deepEqual([command, simctl], ['xcrun', 'simctl']);
     calls.push(args.join(' '));
     if (args[0] === hangs) return Effect.never;
