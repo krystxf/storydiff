@@ -240,7 +240,13 @@ describe('a review in the report of a pull request', () => {
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.move(x, y);
       await page.clock.runFor(55_000);
-      for (const use of [() => page.mouse.move(x + 5, y), () => page.mouse.wheel(0, 1), () => page.mouse.down()]) {
+      // The call for the wheel returns before the page has the event.
+      await page.evaluate(() => window.addEventListener('story-wheel', () => document.body.setAttribute('data-wheel', ''), true));
+      const wheel = async () => {
+        await page.mouse.wheel(0, 1);
+        await page.locator('body[data-wheel]').waitFor();
+      };
+      for (const use of [() => page.mouse.move(x + 5, y), wheel, () => page.mouse.down()]) {
         await use();
         await page.clock.runFor(9000);
         assert.deepEqual(later, []);
