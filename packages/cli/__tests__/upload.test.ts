@@ -122,8 +122,12 @@ it('publish-attachments.ts is the same file in native-core, which has its own co
 });
 
 describe('the attachment token', () => {
-  it('is not needed when there is no image to upload: Dependabot does not get it', () => {
-    const input = { ...REPORT, totals: { ...REPORT.totals, added: 0 }, items: [] };
+  it('is not needed when no story has changed: Dependabot does not get it', () => {
+    const input = {
+      ...REPORT,
+      totals: { ...REPORT.totals, added: 0, unchanged: 1 },
+      items: REPORT.items.map((i) => ({ ...i, status: 'unchanged' })),
+    };
     const r = upload(0, { token: '', input });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(r.report, { ...input, imageUrls: {} });
