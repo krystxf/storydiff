@@ -187,7 +187,7 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
 
     # Without this, a failed or cancelled run would leave the status pending forever.
-    # Skipped once the report step has set the final status, so nothing that fails after it can overwrite it.
+    # Skipped once the report step has set a status itself: when it fails after that, its own reason stays.
     - name: Mark check as failed
       if: (failure() || cancelled()) && github.event_name == 'pull_request' && steps.evaluate.outputs.status-set != 'true'
       shell: bash
