@@ -17,8 +17,8 @@ export const isStatus = (value: string): value is DiffStatus => STATUSES.some((s
 const getStatusRank = (status: DiffStatus): number => STATUSES.indexOf(status);
 
 /** The folders of a title: "UI/Forms/Input" is the Input component in the Forms folder inside UI. */
-export const getFolders = (title: string | undefined): string[] => {
-  const parts = String(title || '')
+export const getFolders = (title: string): string[] => {
+  const parts = title
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean);
@@ -131,7 +131,7 @@ export const createModel = (data: ReportData, reviewed: readonly DiffStatus[] = 
     devices.indexOf(a.device ?? '') - devices.indexOf(b.device ?? '') || themes.indexOf(a.theme) - themes.indexOf(b.theme);
   return {
     meta: data.meta,
-    styles: data.styles || {},
+    styles: data.styles,
     items,
     visual,
     unchanged,

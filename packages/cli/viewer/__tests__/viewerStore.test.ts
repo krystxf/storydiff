@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The page's state and its actions (src/stores), with no page: Node has no DOM and no
 // localStorage, which the store does without.
 import assert from 'node:assert/strict';
@@ -20,7 +19,7 @@ const capture = (name: string, theme: string, status: Item['status']): Item => (
   theme,
   status,
   ...(status !== 'unchanged' && { look: `${name}-${theme}` }),
-  snapshots: { after: { html: '', css: [], w: 10, h: 10 } } as unknown as Item['snapshots'],
+  snapshots: { after: { html: '', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 10, h: 10 } },
 });
 const createData = (items: Item[]): ReportData => ({
   meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },
