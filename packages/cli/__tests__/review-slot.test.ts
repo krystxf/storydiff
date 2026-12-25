@@ -23,7 +23,15 @@ describe('review-slot.ts', () => {
   let built = '';
 
   before(() => {
-    const snapshot = { html: HOSTILE, css: [HOSTILE], htmlAttrs: {}, bodyAttrs: { title: HOSTILE }, w: 1, h: 1 };
+    const snapshot = {
+      html: HOSTILE,
+      css: [HOSTILE],
+      htmlAttrs: {},
+      bodyAttrs: { title: HOSTILE },
+      w: 1,
+      h: 1,
+      page: { x: 0, y: 0, w: 1280, h: 720 },
+    };
     fs.writeFileSync(path.join(tmp, 'snapshot.json'), JSON.stringify(snapshot));
     const item = {
       key: 'a__light',

@@ -35,12 +35,9 @@ export const getSrcdoc = (snapshot: SnapshotRef, styles: Model['styles']): strin
   if (known != null) return keepSrcdoc(snapshot, known);
   const css = snapshot.css.map((id) => (styles[id] ?? '').replace(/<\/style/gi, '<\\/style')).join('\n');
   // NOTE: the page is moved so that the frame starts where the screenshot does. Fixed elements are placed in an
-  // element that is moved, so it is as large as the window was. An older snapshot does not say where it starts:
-  // at the story's root, so the body's own margin and padding (Storybook's "padded" layout) stay out.
+  // element that is moved, so it is as large as the window was.
   const { page: at } = snapshot;
-  const place = at
-    ? `html{max-width:${at.w}px!important;min-height:${at.h}px!important;max-height:${at.h}px!important;transform:translate(${-at.x}px,${-at.y}px)!important}`
-    : 'html,body{margin:0!important;padding:0!important}';
+  const place = `html{max-width:${at.w}px!important;min-height:${at.h}px!important;max-height:${at.h}px!important;transform:translate(${-at.x}px,${-at.y}px)!important}`;
   // No scrollbars: the frame is sized to the whole story. Only the root element
   // is hidden; a hidden body would clip what sticks out of it, such as an absolutely positioned child.
   const page =
@@ -61,14 +58,13 @@ export const getFrameStyle = (
   { isLive = false, size: { w, h } = getSnapshotSize(snapshot) }: { isLive?: boolean; size?: Size } = {},
 ) => {
   const { page } = snapshot;
-  const { x, y } = (isLive && page) || { x: 0, y: 0 };
-  const height = page?.h ?? 0;
-  const isLower = isLive && 2 * y + h < height;
+  const { x, y } = isLive ? page : { x: 0, y: 0 };
+  const isLower = isLive && 2 * y + h < page.h;
   return {
     left: `${-x}px`,
     top: `${-y}px`,
-    width: `${Math.max(page?.w ?? 0, x + w)}px`,
-    height: `${Math.max(isLower ? 2 * y + h : height, y + h)}px`,
+    width: `${Math.max(page.w, x + w)}px`,
+    height: `${Math.max(isLower ? 2 * y + h : page.h, y + h)}px`,
     // NOTE: not the clip-path, which is the swipe's. In a lower window, what vh moves down is further up: not cut there.
     clip: `rect(${isLower ? 0 : y}px, ${x + w}px, ${y + h}px, ${x}px)`,
   };
@@ -106,16 +102,14 @@ export const getBackground = (frame: HTMLIFrameElement): string | null => {
  *  when the size changed. */
 export const growToStory = (frame: HTMLIFrameElement, snapshot: SnapshotRef): boolean => {
   const doc = getFrameDocument(frame);
-  if (!doc?.documentElement || !doc.body) return false;
+  if (!doc) return false;
   const known = getSnapshotSize(snapshot);
   const { width, height, clip } = frame.style;
   // NOTE: no paint in between: the frame is measured and put back in one go.
   Object.assign(frame.style, getFrameStyle(snapshot, { size: snapshot }));
   const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
-  // NOTE: a snapshot that is placed has the rest of its page around the story.
-  const pages = snapshot.page ? [] : [doc.documentElement, doc.body];
-  const w = Math.ceil(Math.max(snapshot.w, box?.right ?? 0, ...pages.map((el) => el.scrollWidth)));
-  const h = Math.ceil(Math.max(snapshot.h, box?.bottom ?? 0, ...pages.map((el) => el.scrollHeight)));
+  const w = Math.ceil(Math.max(snapshot.w, box?.right ?? 0));
+  const h = Math.ceil(Math.max(snapshot.h, box?.bottom ?? 0));
   Object.assign(frame.style, { width, height, clip });
   if (w === known.w && h === known.h) return false;
   measuredSizes.set(snapshot, { w, h });
