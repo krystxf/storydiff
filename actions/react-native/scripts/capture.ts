@@ -12,7 +12,7 @@
 //      STORYDIFF_SCREEN_SCALE   screenshot pixels per point (default: the screenshot's width over the
 //                         app's root view, as the app reports it)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
-//      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
+//      STORYDIFF_APP_URL        open the app on this URL once Metro has built the bundle ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
 //                         would pick the simulator itself)
 //      STORYDIFF_KEEP_APP       true: leave the data of Expo Go on the Android device alone (with

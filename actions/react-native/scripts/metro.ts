@@ -31,15 +31,17 @@ const manifestSchema = Schema.Struct({ launchAsset: Schema.Struct({ url: Schema.
 
 /**
  * Let Metro build the bundle that the app will ask for, as soon as Metro answers; it ends when the bundle
- * is there. HEAD builds without a download. It fails for a start command that is not Expo CLI's, and
- * after 5 minutes, where Node's fetch gives up.
+ * is there. HEAD builds without a download, and is sent again after 5 minutes, where Node's fetch gives up:
+ * it joins the build. It fails for a start command that is not Expo CLI's.
  */
 export const buildBundle = (metroPort: number, platform: Platform) =>
   HttpClient.get(`http://127.0.0.1:${metroPort}/`, { headers: { accept: 'application/expo+json', 'expo-platform': platform } }).pipe(
-    Effect.retry({ while: (e) => e.reason._tag === 'TransportError', schedule: Schedule.spaced('1 second') }),
     Effect.flatMap(HttpClientResponse.schemaBodyJson(manifestSchema)),
     Effect.flatMap(({ launchAsset }) => HttpClient.head(launchAsset.url)),
-    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.retry({
+      while: (e) => e._tag === 'HttpClientError' && e.reason._tag === 'TransportError',
+      schedule: Schedule.spaced('1 second'),
+    }),
     Effect.provide(FetchHttpClient.layer),
   );
 

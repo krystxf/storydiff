@@ -27,10 +27,13 @@ describe('opening the app again', () => {
     Effect.gen(function* () {
       let second = 0;
       const reopened: number[] = [];
+      let heads = 0;
       let finishBundle = (): void => {};
       const bundle = new Promise<Response>((resolve) => (finishBundle = () => resolve(new Response())));
       const fetch: typeof globalThis.fetch = async (_url, init) => {
-        if (init?.method === 'POST') return new Response('', { status: reopened.length ? 200 : 408 });
+        if (init?.method === 'POST') return new Response('', { status: second > (reopened[0] ?? 200) + 10 ? 200 : 408 });
+        // Metro does not listen yet; later Node's fetch gives up on the first request for the bundle.
+        if (second < 3 || (init?.method === 'HEAD' && !heads++)) throw new TypeError('fetch failed');
         if (init?.method === 'HEAD') return bundle;
         return when.bundled === null
           ? new Response('no manifest')
@@ -68,11 +71,12 @@ describe('opening the app again', () => {
         Effect.provide(layerNoop({ readFileString: log })),
         Effect.forkChild,
       );
-      for (; second < 200 && !reopened.length; second++) {
+      for (; second < 200; second++) {
         if (second === when.bundled) finishBundle();
         yield* TestClock.adjust('1 second');
       }
       yield* Fiber.interrupt(launch);
+      assert.equal(reopened.length, 1);
       return reopened;
     }).pipe(Effect.provide([TestClock.layer(), fakeCommands(() => ({}))]), Effect.runPromise);
 
