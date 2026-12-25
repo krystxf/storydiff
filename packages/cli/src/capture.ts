@@ -68,6 +68,7 @@ async function checkA11y(page: Page): Promise<A11yResults> {
         html: n.html.slice(0, 300),
         failureSummary: (n.failureSummary ?? '').slice(0, 600),
       })),
+      ...(r.nodes.length > MAX_NODES_PER_RULE && { allTargets: r.nodes.map((n) => n.target) }),
     }));
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
 }

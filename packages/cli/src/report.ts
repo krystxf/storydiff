@@ -36,8 +36,8 @@ const a11yRuleSchema = Schema.Struct({
   help: Schema.String,
   helpUrl: Schema.String,
   nodes: Schema.Array(a11yNodeSchema),
-  /** A React Native rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
-  allTargets: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** A rule with more elements than `nodes` lists (20): the target of every one (a React Native rule's: its `target[0]`). */
+  allTargets: Schema.optionalKey(Schema.Array(Schema.Union([Schema.String, a11yNodeSchema.fields.target]))),
 });
 export type A11yRule = typeof a11yRuleSchema.Type;
 
