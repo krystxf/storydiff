@@ -17,6 +17,8 @@ import type { AppSettings } from './app.ts';
 import { simctlDevicesSchema, type SimctlDevices, type Simulator, type SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
+/** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
+export const BOOT_MINUTES = 10;
 
 export type Device = {
   name: string;
@@ -268,7 +270,10 @@ export const prepareDevice = Effect.fnUntraced(function* (
       () => Effect.sync(() => (isTheirs = true)),
     );
   }
-  yield* simctl('bootstatus', device.udid, '-b');
+  yield* Effect.timeoutOrElse(simctl('bootstatus', device.udid, '-b'), {
+    duration: `${BOOT_MINUTES} minutes`,
+    orElse: () => new Failure({ message: `The simulator ${device.name} (${device.os}) did not boot within ${BOOT_MINUTES} minutes.` }),
+  });
   yield* Effect.addFinalizer(() => putBack('status_bar', device.udid, 'clear'));
   yield* simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
 });
