@@ -61,3 +61,22 @@ test('status.ts: runs before the packages are installed', () => {
   });
   assert.equal(res.status, 0, res.stderr);
 });
+
+test('status.ts: names the request and the reason when there is no connection', () => {
+  const res = spawnSync(
+    process.execPath,
+    ['--disable-warning=ExperimentalWarning', path.join(import.meta.dirname, '../scripts/status.ts'), 'pending', 'x'],
+    {
+      env: {
+        PATH: process.env.PATH ?? '',
+        STORYDIFF_FLAVOR: 'ios',
+        STATUS_TOKEN: 't',
+        GITHUB_REPOSITORY: 'o/r',
+        HEAD_SHA: 'abc123',
+        GITHUB_API_URL: 'http://127.0.0.1:2', // nothing listens there
+      },
+      encoding: 'utf8',
+    },
+  );
+  assert.match(res.stderr, /: POST http:\/\/127\.0\.0\.1:2\/repos\/o\/r\/statuses\/abc123: Error: connect ECONNREFUSED/);
+});

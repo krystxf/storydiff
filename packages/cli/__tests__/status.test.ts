@@ -27,6 +27,12 @@ describe('status.ts', () => {
       target_url: 'https://ghe.example/o/r/actions/runs/9',
     });
   });
+
+  it('names the request and the reason when there is no connection', async () => {
+    const env = { STATUS_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', HEAD_SHA: 'abc123', GITHUB_API_URL: 'http://127.0.0.1:2' }; // nothing listens there
+    const { stderr } = await run('status.ts', env, { cwd: tmp, args: ['pending', 'Working…'] });
+    assert.match(stderr, /: POST http:\/\/127\.0\.0\.1:2\/repos\/o\/r\/statuses\/abc123: Error: connect ECONNREFUSED/);
+  });
 });
 
 describe('a token with a line break in it', () => {
