@@ -112,8 +112,8 @@ approved.
 > `@main` in a workflow you rely on). The [CLI](#local-preview) makes the same report on your
 > machine today.
 
-Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
-comment and the run summary. It is one self-contained file (it loads only the font of its
+When something changed, the run also uploads `storydiff-report.html` as a workflow artifact, linked
+from the report comment and the run summary. It is one self-contained file (it loads only the font of its
 title, from Google Fonts, and works without it): a story list next to a compare
 view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
 or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
@@ -924,7 +924,7 @@ it asks GitHub's API, without a key, whether there is a newer report.
 - While the job runs, the `storydiff` status is pending. If the job fails or is cancelled, the status
   becomes `error`.
 - **On main, coming in v3:** a run where nothing changed makes no HTML report: the comment only says so.
-  New accessibility issues and stories that could not be captured count as changes here.
+  New accessibility issues count as changes here.
 - **On main, coming in v3:** a review that says something new makes a new HTML report, with the review in
   it, and the comment then links to that one. Each is a full copy of the report in the repository's
   artifact storage, and the older ones stay until the retention policy removes them. Set a shorter
