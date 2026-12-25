@@ -27,9 +27,6 @@ inputs:
   a11y:
     description: 'Run accessibility checks (axe-core) on every story and show them in the HTML report. Informational: never fails the check. Set to false to turn off.'
     default: 'true'
-  attachment-token:
-    description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
-    required: true
   github-token:
     description: 'Token with pull-requests:write, statuses:write, actions:read, contents:read. It also reads who edited a review, whether a reviewer has write access, and CODEOWNERS.'
     default: ${{ github.token }}
@@ -47,7 +44,6 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Building Storybook and taking screenshots…"
 
     - name: Install screenshot deps
-      id: install
       if: github.event_name == 'pull_request'
       shell: bash
       env:
@@ -167,16 +163,6 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/html-report.ts" --record-url "$ARTIFACT_URL"
 
-    - name: Upload screenshot attachments
-      if: github.event_name == 'pull_request'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.attachment-token }}
-        STATUS_TOKEN: ${{ inputs.github-token }}
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.ts"
-
     - name: Save report for approval checks
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -200,17 +186,8 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
 
-    - name: Remove temporary upload comments
-      # Also after a failed or cancelled upload, but not without the packages that the script needs.
-      if: always() && github.event_name == 'pull_request' && steps.install.outcome == 'success'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.attachment-token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.ts" --cleanup
-
     # Without this, a failed or cancelled run would leave the status pending forever.
-    # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
+    # Skipped once the report step has set a status itself: when it fails after that, its own reason stays.
     - name: Mark check as failed
       if: (failure() || cancelled()) && github.event_name == 'pull_request' && steps.evaluate.outputs.status-set != 'true'
       shell: bash

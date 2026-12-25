@@ -388,7 +388,7 @@ describe('capture → diff → reports', () => {
         const [type, base64 = ''] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
         const embedded = Buffer.from(base64, 'base64');
         assert.equal(type, 'webp', which);
-        assert.match(source.images![which]!, /\.png$/); // what is uploaded to the pull request
+        assert.match(source.images![which]!, /\.png$/);
         assert.ok(embedded.length < png.length, `${which}: ${embedded.length} < ${png.length}`);
         const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
         assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
