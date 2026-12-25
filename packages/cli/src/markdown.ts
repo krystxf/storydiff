@@ -10,10 +10,13 @@ export const plain = (text: unknown): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // Characters that turn the words after them around.
+    .replace(/\p{Bidi_Control}/gu, '')
     // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
     .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
-    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
-    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
+    // The characters that make a link or an emphasis, only shown: [x](y), https://x, www.x, *x*. And \, which would
+    // break the escape after it.
+    .replace(/[[\]\\*_~]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
     .trim();
 /** A code span that shows `text` exactly as written (on one line), backticks included. */

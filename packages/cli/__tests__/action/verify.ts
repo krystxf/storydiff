@@ -100,8 +100,8 @@ await check('the report for approval checks was saved', async () => {
 await check('one sticky comment asks for a review and links the HTML report', () => {
   assert.equal(reportComments.length, 1);
   const body = reportComments[0]?.body ?? '';
-  assert.match(body, /\*\*1 story to review\.\*\*/);
-  assert.ok(body.includes(`Decide in <a href="${report.htmlReportUrl}">the report</a>`));
+  assert.match(body, /\*\*1 story needs approval: it looks different\.\*\*/);
+  assert.ok(body.includes(`Approve or reject in <a href="${report.htmlReportUrl}">the report</a>`));
   const [server, repository] = ['https://github.com', repo];
   assert.equal(readLatestBuild(body, { server, repository })?.url, report.htmlReportUrl);
 });
@@ -121,7 +121,7 @@ await check('the storydiff status keeps the commit waiting for a review', async 
   const latest = statuses.find((s) => s.context === 'storydiff'); // newest first
   assert.ok(latest, 'no storydiff status');
   assert.equal(latest.state, 'pending');
-  assert.equal(latest.description, '1 story to review');
+  assert.equal(latest.description, '1 story needs approval');
   assert.match(latest.target_url, /#issuecomment-\d+$/);
 });
 

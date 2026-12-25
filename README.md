@@ -706,8 +706,8 @@ rejected, and `success` after that. The pull request comment is short: how many 
 the reasons), wait for a review and are approved, and who reviewed. The screenshots and every message
 are in the report. A comment that says nothing about a review changes nothing.
 
-Each changed story needs **at least one approval and no rejection from a code owner**. Where nobody owns
-the file, that goes for everyone with write access.
+Each changed story needs **at least one approval and no rejection from a code owner**. Where
+`CODEOWNERS` names no user for the file, everyone with write access counts as one.
 
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who

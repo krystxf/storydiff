@@ -49,7 +49,7 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report);
     assert.match(gh.bodiesBy()[0] ?? '', /This commit has no report to review in: push again to get one\./, 'of an older version');
     await evaluate(started);
-    assert.ok(gh.bodiesBy()[0]?.includes(`Decide in <a href="${report.htmlReportUrl}">the report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`Approve or reject in <a href="${report.htmlReportUrl}">the report</a>`));
     assert.equal(gh.comments.length, 1);
     const { at, ...latest } = readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB) ?? assert.fail('no line');
     assert.match(latest.review, /^[0-9a-f]{16}$/);

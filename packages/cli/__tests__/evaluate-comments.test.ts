@@ -18,7 +18,7 @@ describe('evaluate.ts against the API', () => {
     assert.match(gh.bodiesBy()[0] ?? '', /^<!-- storydiff-bot -->\n## <picture>.*alt="Storydiff"><\/picture>\n/);
     assert.deepEqual(
       gh.statuses.map((s) => [s.sha, s.state, s.context, s.description]),
-      [['abcdef1234', 'pending', 'storydiff', '1 story to review']],
+      [['abcdef1234', 'pending', 'storydiff', '1 story needs approval']],
     );
     review('maintainer', entry(item({})));
     await evaluate(report);

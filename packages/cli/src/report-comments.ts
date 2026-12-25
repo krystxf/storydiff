@@ -6,14 +6,10 @@ import * as Effect from 'effect/Effect';
 import type { GhComment, GitHub } from './github.ts';
 
 export const MARKER = '<!-- storydiff-bot -->';
-// Up to v2 a long report continued in more comments, each tagged with its part number. They are deleted.
-const PART_RE = /^<!-- storydiff-bot part=(\d+) -->/;
-// Reports posted before the rename (v2.3.0 and older) are taken over and rewritten in place.
-const LEGACY_MARKER = '<!-- visual-regression-bot -->';
-const LEGACY_PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
-/** Which part of the report a comment is (1 = the main comment), or 0 if it is not one. */
-const reportPart = (body = ''): number =>
-  body.startsWith(MARKER) || body.startsWith(LEGACY_MARKER) ? 1 : Number((body.match(PART_RE) ?? body.match(LEGACY_PART_RE))?.[1] ?? 0);
+// Those of older versions are taken over too: up to v2.3.0 the name was another one, and up to v2 a long report went
+// on in more comments, each tagged with its part number.
+const MARKED = /^<!-- (?:storydiff|visual-regression)-bot( part=\d+)? -->/;
+const isPart = ({ body }: GhComment): boolean => Boolean(MARKED.exec(body ?? '')?.[1]);
 
 /** Images that the comment links: apps/github-pages/public/assets. NOTE: old comments go on using these addresses. */
 export const ASSETS = 'https://krystxf.github.io/storydiff/assets';
@@ -26,18 +22,18 @@ const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase
 
 /**
  * The report's own comments: tagged with a marker AND written by `login`, the account of the token
- * (anyone can post a comment that starts with the marker). Part 1 first.
+ * (anyone can post a comment that starts with the marker). The parts of an older version come last.
  */
 export function reportComments(comments: GhComment[], login: string): GhComment[] {
   return comments
-    .filter((c) => reportPart(c.body) > 0 && sameLogin(c.user?.login, login))
-    .sort((a, b) => reportPart(a.body) - reportPart(b.body));
+    .filter((c) => MARKED.test(c.body ?? '') && sameLogin(c.user?.login, login))
+    .sort((a, b) => Number(isPart(a)) - Number(isPart(b)));
 }
 
 // Update the report's comment in place, or create it, and delete the rest: the parts of an older version, and
 // the copy that two overlapping first runs leave.
 export const upsert = Effect.fnUntraced(function* (gh: GitHub, body: string, own: GhComment[], login: string) {
-  const existing = own.find((c) => reportPart(c.body) === 1); // the same one for every run
+  const existing = own.find((c) => !isPart(c)); // the same one for every run
   let written = existing;
   // Unchanged: leave it, so that no edit event starts another run.
   if (existing?.body === body) console.log(`comment ${existing.id} is up to date`);
