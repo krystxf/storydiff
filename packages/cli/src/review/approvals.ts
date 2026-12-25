@@ -131,32 +131,9 @@ function privateFolder(dir: string, { keepMode = false } = {}): void {
   if (stat.mode & 0o077 && !keepMode) fs.chmodSync(dir, 0o700);
 }
 
-/** Where approvals were kept before: the temp folder, which other users may write to. */
-const oldApprovalsPath = (id: string): string => path.join(os.tmpdir(), 'storydiff', id, 'approvals.json');
-
-/**
- * Move the approvals from the old place to `file` when it has none yet, then remove the old file. A file
- * there that is not this user's (or not a file) is left alone: it may have been put there to approve.
- */
-function moveOldApprovals(old: string, file: string): void {
-  const stat = fs.lstatSync(old, { throwIfNoEntry: false });
-  if (!stat?.isFile() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) return;
-  if (!fs.existsSync(file)) {
-    const stored = readStored(old);
-    if (Object.keys(stored.approved).length || stored.lastRejected.length) writeApprovals(file, stored.approved, stored.lastRejected);
-  }
-  fs.rmSync(old, { force: true });
-  try {
-    fs.rmdirSync(path.dirname(old)); // the repository's old folder, when nothing else is in it
-  } catch {
-    // not empty: left as it is
-  }
-}
-
 /**
  * One file per checkout, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
- * Getting it makes the folders private (0700; not a STORYDIFF_STATE_DIR that was there before) and moves the
- * approvals of the old temp folder in, so removing the file forgets the approvals in both places. Fails when a
+ * Getting it makes the folders private (0700; not a STORYDIFF_STATE_DIR that was there before). Fails when a
  * folder belongs to another user.
  */
 export const approvalsPath = (repoRoot: string) =>
@@ -166,9 +143,7 @@ export const approvalsPath = (repoRoot: string) =>
     // One named with STORYDIFF_STATE_DIR may hold other things, for other people. The repository's folder in it is private.
     privateFolder(root, { keepMode: Boolean(process.env.STORYDIFF_STATE_DIR) });
     privateFolder(path.join(root, id));
-    const file = path.join(root, id, 'approvals.json');
-    moveOldApprovals(oldApprovalsPath(id), file);
-    return file;
+    return path.join(root, id, 'approvals.json');
   });
 
 /**
