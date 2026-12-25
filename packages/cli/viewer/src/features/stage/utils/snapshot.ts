@@ -3,6 +3,7 @@
 // live frame is sized by.
 
 import { getSingleWhich, type Item, type Model, type SnapshotRef, type Which } from '../../../lib/model.ts';
+import { getFrameDocument } from '../../../lib/stageDom.ts';
 import type { Size } from '../../../lib/zoom.ts';
 
 const escapeAttribute = (value: unknown): string => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -55,14 +56,6 @@ export const getCanvasSize = (item: Item, { scale, isRendered }: { scale: number
   const snapshots = isRendered ? [item.snapshots?.before, item.snapshots?.after].filter((snapshot) => !!snapshot).map(getSnapshotSize) : [];
   const sizes = [...shots, ...snapshots];
   return { w: Math.max(1, ...sizes.map((size) => size.w)), h: Math.max(1, ...sizes.map((size) => size.h)) };
-};
-
-const getFrameDocument = (frame: HTMLIFrameElement): Document | null => {
-  try {
-    return frame.contentDocument;
-  } catch {
-    return null;
-  }
 };
 
 const isClear = (color: string): boolean => !color || color === 'transparent' || color === 'rgba(0, 0, 0, 0)';

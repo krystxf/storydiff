@@ -12,6 +12,7 @@
 
 import { createStore } from 'zustand';
 
+import type { ReviewEnding } from '../lib/format.ts';
 import { createModel, type Axis, type DiffStatus, type Model } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import type { ReviewDraft } from '../lib/reviewDraft.ts';
@@ -19,7 +20,6 @@ import type { ReviewDraft } from '../lib/reviewDraft.ts';
 export type Filter = 'all' | 'a11y' | DiffStatus;
 export type CompareMode = '2up' | '1up' | 'swipe' | 'overlay';
 export type Mode = CompareMode | 'single';
-type ReviewEnd = 'approved' | 'submitted' | 'stopped';
 
 /** A decision that could not be saved: what did not happen, why, and how to try it again. */
 type SaveFailure = { what: string; error: string; retry: () => void };
@@ -33,7 +33,7 @@ export type ReviewView = {
   messages: Readonly<Record<string, string>>;
   /** Captures approved before at other pixels: their story changed since it was approved. */
   changedSince: ReadonlySet<string>;
-  ended: ReviewEnd | null;
+  ended: ReviewEnding | null;
   /** The state could not be loaded. */
   error: string;
   failure: SaveFailure | null;

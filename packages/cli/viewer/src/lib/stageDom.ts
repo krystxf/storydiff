@@ -5,6 +5,15 @@ import { getPad, getScrollGeometry, getThumb, type Axis, type Fit, type Point, t
 
 const AXES = ['x', 'y'] as const satisfies readonly Axis[];
 
+/** The page in a frame; null when it cannot be read. */
+export const getFrameDocument = (frame: HTMLIFrameElement): Document | null => {
+  try {
+    return frame.contentDocument;
+  } catch {
+    return null;
+  }
+};
+
 const getPanes = (stage: HTMLElement): HTMLElement[] => [...stage.querySelectorAll<HTMLElement>(':scope > .pane')];
 
 /** The first pane with the canvas in it (every pane has the same size), or null when no story is open. */
