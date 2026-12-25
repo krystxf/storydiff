@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { canApprove } from '../src/pull-review.ts';
+import type { Report } from '../src/report.ts';
 import { entry, item, LOOK_A, LOOK_B, pullRequest, reportOf } from './evaluate.ts';
 
 describe('evaluate.ts: the pure half', () => {
@@ -73,6 +74,26 @@ describe('evaluate.ts against the API', () => {
     gh.canReadFiles = false;
     await evaluate(report, {}, { ok: false });
     assert.deepEqual(last(), ['error', 'Cannot look for CODEOWNERS: github-token needs `contents: read` in the permissions of the job.']);
+  });
+
+  it('lets everyone with write access approve a story of an app, whose file is never known', async () => {
+    gh.permissions = { maintainer: 'write', owner: 'write', reader: 'read' };
+    gh.codeowners = '* @owner\n';
+    const statusOf = async (platform: Report['platform'], file: string | null) => {
+      await evaluate({ ...reportOf([item({ file })]), ...(platform && { platform }) });
+      return last()[0];
+    };
+    review('reader', entry(item({})));
+    assert.equal(await statusOf('ios', null), 'pending', 'a reader does not count');
+    review('maintainer', entry(item({})));
+    for (const platform of ['ios', 'android'] as const) {
+      assert.equal(await statusOf(platform, null), 'success', platform);
+      assert.equal(await statusOf(platform, 'App/Stories.swift'), 'pending', `${platform}: a file that is known has its owner`);
+    }
+    for (const platform of [undefined, 'web', 'react-native'] as const)
+      assert.equal(await statusOf(platform, null), 'pending', `${platform}: a file that is merely missing`);
+    review('maintainer', entry(item({}), 'rejected'));
+    assert.equal(await statusOf('ios', null), 'failure');
   });
 
   it('does not believe a review that someone else edited', async () => {
