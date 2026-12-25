@@ -259,7 +259,7 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     const choose = (...names: string[]) => inside(dev, () => runEffect(chooseDevices(names, { platform: 'android' })));
     const names = (await choose('Tablet', AVD, SERIAL)).map((device) => device.name);
     assert.deepEqual(names, ['Tablet', AVD]);
-    fs.writeFileSync(path.join(dev.state, 'avds'), `${MODEL}\n`);
-    await assert.rejects(choose(PHONE, MODEL), /Two of these devices are named "SM-S931B" \(R58M123 and SM-S931B\)/);
+    fs.writeFileSync(path.join(dev.state, 'avds'), `${MODEL.toLowerCase()}\n`);
+    await assert.rejects(choose(PHONE, MODEL.toLowerCase()), /"SM-S931B" \(R58M123\) and "sm-s931b" \(sm-s931b\) are too alike/);
   });
 });

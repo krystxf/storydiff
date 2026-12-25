@@ -100,12 +100,14 @@ export const chooseDevices = Effect.fnUntraced(function* (names: readonly string
   for (const wanted of names.length ? names : [undefined]) {
     const { device, warning } = yield* chooseDevice({ ...options, device: wanted });
     if (warning) console.warn(`\n! ${warning}`);
-    const same = byName.get(safe(device.name));
+    // A folder of each name holds the screenshots, and most disks of a Mac take "A" and "a" for one folder.
+    const key = safe(device.name).toLowerCase();
+    const same = byName.get(key);
     if (same && idOf(same) !== idOf(device))
       return yield* new Failure({
-        message: `Two of these devices are named "${device.name}" (${idOf(same)} and ${idOf(device)}), and the report tells them apart by name. Rename one, or use one of them.`,
+        message: `"${same.name}" (${idOf(same)}) and "${device.name}" (${idOf(device)}) are too alike: the report tells devices apart by name. Rename one, or use one of them.`,
       });
-    byName.set(safe(device.name), device);
+    byName.set(key, device);
   }
   return [...byName.values()];
 });
