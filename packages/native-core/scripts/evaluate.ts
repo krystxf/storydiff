@@ -14,7 +14,7 @@
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
-//      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
+//      HEAD_SHA (commit the status attaches to)
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT, MAX_OPEN,
 //      DRY_RUN=1, APPROVALS (dry runs only)
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
@@ -44,7 +44,7 @@ const flavor = currentFlavor();
 const m = markers(flavor);
 const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr } = process.env;
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
+const headSha = process.env.HEAD_SHA || '';
 
 /** A request that GitHub refused (then with the status of its answer) or did not answer. */
 class GitHubError extends Data.TaggedError('GitHubError')<{
