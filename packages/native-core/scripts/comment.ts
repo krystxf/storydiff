@@ -44,7 +44,6 @@ export type RenderOptions = {
   isFork?: boolean;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
-  limit?: number;
 };
 
 export type Rendered = {
@@ -226,6 +225,6 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
     ...(opts.looks ?? []), // last, so a new look's time is that of the last part written
   ];
   const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(namesOf(platforms))} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
-  const bodies = paginate({ head, blocks, footer }, { m, heading: flavor.heading, limit: opts.limit });
+  const bodies = paginate({ head, blocks, footer }, { m, heading: flavor.heading });
   return { bodies, blocking: stories.needs.length > 0 || errors.length > 0, description: descriptionOf(stories) };
 }
