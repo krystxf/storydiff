@@ -12,11 +12,24 @@ import { before, describe, it } from 'node:test';
 
 import * as Schema from 'effect/Schema';
 
+import * as realAndroid from '../../native-core/scripts/android.ts';
+import * as realSimulators from '../../native-core/scripts/simulators.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
-import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
+import {
+  isAndroid,
+  load,
+  loadSimulators,
+  simctlDevicesSchema,
+  type AndroidModule,
+  type SimctlDevices,
+  type SimulatorsModule,
+} from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
+
+// The types that src writes again by hand are those of the modules: checked by tsc.
+({ realAndroid, realSimulators }) satisfies { realAndroid: AndroidModule; realSimulators: SimulatorsModule };
 
 const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
   fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
