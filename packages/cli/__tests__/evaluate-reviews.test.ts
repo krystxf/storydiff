@@ -38,15 +38,15 @@ describe('evaluate.ts against the API', () => {
     gh.comment('bystander', 'hello');
     gh.sent = [];
     await evaluate(report);
-    assert.deepEqual(last(), ['pending', '2 visual change(s) need approval']);
+    assert.deepEqual(last(), ['pending', '2 stories to review']);
     const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
     assert.deepEqual(asked.sort(), ['admin', 'reader', 'stranger']);
-    assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count<br>/);
+    assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count · /);
 
     // Access given (maintain shows as write) or taken away counts from the next evaluation.
     gh.permissions = { reader: 'write', admin: 'read' };
     await evaluate(report);
-    assert.deepEqual(last(), ['success', 'All 3 visual change(s) approved']);
+    assert.deepEqual(last(), ['success', 'All 3 stories approved']);
   });
 
   it('asks CODEOWNERS of the base branch whose word counts', async () => {
@@ -58,7 +58,7 @@ describe('evaluate.ts against the API', () => {
     assert.equal(last()[0], 'pending');
     review('owner', entry(item({}), 'rejected'));
     await evaluate(report);
-    assert.deepEqual(last(), ['failure', '1 visual change(s) rejected']);
+    assert.deepEqual(last(), ['failure', '1 story rejected']);
     review('owner', entry(item({})));
     await evaluate(report);
     assert.equal(last()[0], 'success');
@@ -167,7 +167,7 @@ describe('evaluate.ts against the API', () => {
         await approve();
         gh.permissions = { maintainer: { status: 403, body: { message } } };
         const res = await evaluate(report);
-        assert.equal(gh.statuses.at(-1)!.description, '1 visual change(s) need approval');
+        assert.equal(gh.statuses.at(-1)!.description, '1 story to review');
         assert.match(res.stdout, /::warning::Cannot check the access of maintainer, so their review does not count \(GET .* -> 403/);
       });
     }
@@ -179,9 +179,9 @@ describe('evaluate.ts against the API', () => {
     it('a new look needs a new review; back at the approved look, the review counts again', async () => {
       review('maintainer', entry(button), entry(card));
       await evaluate(reportOf([button, card]));
-      assert.deepEqual(last(), ['success', 'All 2 visual change(s) approved']);
+      assert.deepEqual(last(), ['success', 'All 2 stories approved']);
       await evaluate(reportOf([{ ...button, look: LOOK_B }, card]));
-      assert.deepEqual(last(), ['pending', '1 visual change(s) need approval'], 'the card keeps its approval');
+      assert.deepEqual(last(), ['pending', '1 story to review'], 'the card keeps its approval');
       await evaluate(reportOf([button, card]));
       assert.equal(last()[0], 'success');
     });

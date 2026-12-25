@@ -522,20 +522,19 @@ describe('capture → diff → reports', () => {
 
     it('waits until the changes are approved', () => {
       const body = evaluate();
-      assert.match(body, /🔴 \*\*5\*\* changed · 🟢 \*\*2\*\* added · ⚪ \*\*2\*\* removed · 5 unchanged · `abcdef1`/);
-      assert.match(body, /\*\*5 visual changes need approval\*\*/);
-      assert.match(body, /status=pending · 5 visual change\(s\) need approval/);
+      assert.match(body, /> \[!WARNING\]\n> \*\*3 stories to review\.\*\*/);
+      assert.match(body, /1 new · 1 removed · .* · `abcdef1`\n/);
+      assert.match(body, /status=pending · 3 stories to review/);
     });
 
-    it('adds one line about accessibility, and does not let it change the status', () => {
+    it('counts the accessibility issues, and does not let it change the status', () => {
       const body = evaluate();
-      assert.ok(body.includes('♿ **6** accessibility issues in **6** stories (4 new) — see the HTML report'), body);
-      assert.ok(body.indexOf('♿') < body.indexOf('### 🔴'), 'the line sits under the summary');
+      assert.match(body, /alt="Accessibility:"> 6 issues, 4 new · /);
       const quiet = path.join(work, 'no-a11y.json');
       fs.writeFileSync(quiet, JSON.stringify({ ...report, a11yTotals: undefined }));
       const plain = evaluate(quiet);
-      assert.ok(!plain.includes('♿'));
-      assert.match(plain, /status=pending · 5 visual change\(s\) need approval/);
+      assert.ok(!plain.includes('Accessibility'));
+      assert.match(plain, /status=pending · 3 stories to review/);
     });
 
     it('never blocks on added or removed stories alone', () => {
@@ -543,7 +542,7 @@ describe('capture → diff → reports', () => {
       const items = report.items.filter((i) => i.status !== 'changed');
       fs.writeFileSync(only, JSON.stringify({ ...report, items, totals: { ...report.totals, changed: 0 } }));
       const body = evaluate(only);
-      assert.match(body, /status=success · No changes needing approval/);
+      assert.match(body, /status=success · Nothing to review/);
     });
   });
 });

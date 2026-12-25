@@ -1,7 +1,7 @@
 # storydiff
 
 A reusable GitHub Action for **Chromatic-style visual regression on Storybook** — posted as a
-**single, auto-updating PR comment** with before/after/diff images, gated by review.
+**single, auto-updating PR comment** that links an HTML report, gated by review.
 No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
@@ -702,8 +702,9 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 3. Press **Submit review**. The report makes a comment of your review: post it on the pull request.
 
 The status `storydiff` is `pending` until every changed story is approved, `failure` while one is
-rejected, and `success` after that. The pull request comment lists who reviewed what, and so does the
-report. A comment that says nothing about a review changes nothing.
+rejected, and `success` after that. The pull request comment is short: how many stories are rejected (with
+the reasons), wait for a review and are approved, and who reviewed. The screenshots and every message
+are in the report. A comment that says nothing about a review changes nothing.
 
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who

@@ -24,9 +24,9 @@ describe('evaluate.ts against the API', () => {
     const ghe = { GITHUB_SERVER_URL: 'https://ghe.example' };
     const htmlReportUrl = 'https://ghe.example/o/r/actions/runs/12/artifacts/34';
     await evaluate({ ...reportOf([item({})]), htmlReportUrl }, ghe);
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}"><b>Open the report</b></a>`));
     await evaluate({ ...reportOf([item({})]), htmlReportUrl });
-    assert.equal(gh.bodiesBy()[0]?.includes('Open the HTML report'), false, 'the run is on github.com');
+    assert.equal(gh.bodiesBy()[0]?.includes('Open the report'), false, 'the run is on github.com');
   });
 
   it('--start makes the comment that the run then fills, with the newest build for the reports that are open', async () => {
@@ -47,13 +47,9 @@ describe('evaluate.ts against the API', () => {
     assert.deepEqual(gh.statuses, []);
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
     await evaluate(report);
-    assert.match(
-      gh.bodiesBy()[0] ?? '',
-      /This commit has no report to review in\. Push to the pull request to get one\./,
-      'of an older version',
-    );
+    assert.match(gh.bodiesBy()[0] ?? '', /This commit has no report to review in: push again to get one\./, 'of an older version');
     await evaluate(started);
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${report.htmlReportUrl}">Open the report</a>, decide there`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`Decide in <a href="${report.htmlReportUrl}">the report</a>`));
     assert.equal(gh.comments.length, 1);
     const { at, ...latest } = readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB) ?? assert.fail('no line');
     assert.match(latest.review, /^[0-9a-f]{16}$/);
@@ -96,7 +92,7 @@ describe('evaluate.ts against the API', () => {
     assert.equal(second.isAsking, true);
     await evaluate(second.json, { HTML_REPORT_URL: urlOf(3) });
     assert.equal(linked(), urlOf(3));
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}"><b>Open the report</b></a>`));
 
     // The next job has the report.json of the pull request's run again.
     assert.equal((await start(saved, 4)).isAsking, false, 'the newest report has the review');
