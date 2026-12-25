@@ -4,7 +4,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, text?, child?, around?, after?, grows?, adopts? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, extendsDate?, timers?, setsCookie?, text?, child?, around?, after?, grows?, adopts? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -27,6 +27,10 @@
 // `image` (an address) shows that image, 20×20px, in the corner of the box.
 // `freezes` (ms) runs an endless loop that long after the box is there; with 0 before the page has loaded.
 // `saves` keeps something in each storage of the browser, and turns the box green when there was something before.
+// `drifts` gives the box a random width, and turns it green when the year is not the one that captures are taken in.
+// `extendsDate` turns the box green when a class that extends Date, or the constructor of a date, is not as in any page.
+// `timers` turns it green when the browser's timers and performance entries are not its own, or the clock stands still.
+// `setsCookie` turns it green when a cookie that expires in a week is not kept.
 // `events` (an address) listens to a stream of events, which never ends.
 // `grows` adds a custom element that writes its own content when it is made, and gets one more child after that:
 // a copy of it is made anew, without that child.
@@ -166,11 +170,31 @@ if (story.saves) {
     await caches.open('saved');
   })();
 }
+if (story.drifts) {
+  box.style.width = 100 + Math.random() * 200 + 'px';
+  if (new Date().getFullYear() !== 2030) box.style.background = '#00ff00';
+}
+if (story.extendsDate) {
+  class Day extends Date { label() { return 'day ' + this.getDate(); } }
+  const isDay = new Day(2020, 0, 5).label() === 'day 5';
+  if (!isDay || new Date().constructor !== Date) box.style.background = '#00ff00';
+}
+if (story.timers) {
+  box.style.background = '#00ff00';
+  clearTimeout(requestAnimationFrame(() => {}));
+  const start = Date.now();
+  if (performance.getEntriesByType('navigation')[0].type === 'navigate')
+    setTimeout(() => { if (Date.now() - start >= 90) box.style.background = story.color; }, 100);
+}
+if (story.setsCookie) {
+  document.cookie = 'consent=yes; expires=' + new Date(Date.now() + 7 * 24 * 3600 * 1000).toUTCString();
+  if (!document.cookie.includes('consent=yes')) box.style.background = '#00ff00';
+}
 if (story.noPreview) document.body.classList.add('sb-show-nopreview');
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');
   const [first, ...others] = story.throws.replace('{origin}', location.origin).split('\\n');
-  const stack = 'Error: ' + first + '\\n    at render (' + location.origin + '/assets/iframe-' + Math.random() + '.js:1:2)';
+  const stack = 'Error: ' + first + '\\n    at render (' + location.origin + '/assets/iframe-' + crypto.randomUUID() + '.js:1:2)';
   document.getElementById('error-message').textContent = first;
   document.getElementById('error-stack').textContent = others.join('\\n') || stack;
   document.querySelector('.sb-errordisplay').hidden = false;
