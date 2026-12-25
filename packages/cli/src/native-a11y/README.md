@@ -251,9 +251,9 @@ How the contrast check works:
    - Otherwise, the measured color is used and the mismatch is noted.
 5. **Thresholds:** 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold; RN sizes are pt/dp,
    like CSS px). A `Text` that no style gives a size is React Native's default, 14 (a `Text` does
-   not inherit from a `View`); a nested span that sets a smaller size than its parent's is checked
-   at that size. If the font size is unknown (a probe from before this default), 3–4.5:1 is "needs
-   review". Font scaling (`allowFontScaling`, Dynamic Type) is not applied: capture runs at the
+   not inherit from a `View`). A `Text` with nested spans is checked at the size and weight of the
+   string that is the least large. If the font size is unknown (a probe from before this default),
+   3–4.5:1 is "needs review". Font scaling (`allowFontScaling`, Dynamic Type) is not applied: capture runs at the
    simulator's default text size, a font scale of 1.
 6. **Invisible text:** a frame with no text pixels is a violation only when the declared color
    _is_ the background (contrast 1:1, a dark-mode bug). Otherwise it is "needs review".
