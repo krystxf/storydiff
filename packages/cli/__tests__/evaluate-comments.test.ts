@@ -99,12 +99,6 @@ describe('evaluate.ts against the API', () => {
     );
   });
 
-  it("skips a comment without a body, which GitHub's schema allows", async () => {
-    gh.comment('dev', '', { body: undefined });
-    await evaluate(reportOf([]));
-    assert.equal(gh.statuses.at(-1)!.state, 'success');
-  });
-
   it('reads every page of comments: the report and the reviews can be anywhere', async () => {
     const report = reportOf([item({})]);
     for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);

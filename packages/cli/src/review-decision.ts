@@ -143,7 +143,15 @@ function ownershipOf(
   return { rule: owners.teams.length || owners.emails.length ? 'unresolved-owners' : 'no-owners', owners };
 }
 
-const BLOCKING: Rule[] = ['owners-cannot-write', 'unreadable-owners', 'unusable-path'];
+/** Why nobody can approve a story under this rule; null for a rule under which somebody can. */
+export const BLOCKED_BY: Record<Rule, string | null> = {
+  owners: null,
+  'no-owners': null,
+  'unresolved-owners': null,
+  'owners-cannot-write': 'Nobody can approve it: none of its owners in CODEOWNERS has write access.',
+  'unreadable-owners': 'Nobody can approve it: a line of CODEOWNERS that may name its owner cannot be read.',
+  'unusable-path': 'Nobody can approve it: the file of the story was not found in the repository.',
+};
 
 /** Whose write access decide() has to know: the owners of the stories, and the authors of
  *  the reviews, readable or not, and of comments that someone else edited (bots never count). */
@@ -219,7 +227,7 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
       .map(({ login }) => login);
     return {
       key,
-      state: BLOCKING.includes(rule) ? 'blocked' : stateOf(verdicts, awaited.length > 0),
+      state: BLOCKED_BY[rule] !== null ? 'blocked' : stateOf(verdicts, awaited.length > 0),
       rule,
       owners: rule === 'owners' ? { ...owners, users: owners.users.filter(canWrite) } : owners,
       awaited,

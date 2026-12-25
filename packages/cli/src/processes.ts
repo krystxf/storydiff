@@ -55,7 +55,7 @@ export const runGit = Effect.fnUntraced(
 );
 
 /** What the commands of one run of the CLI have in common: their environment, and where they print. Their errors go to stderr. */
-type ForCommands = { env: NodeJS.ProcessEnv; stdout: 'inherit' | number };
+export type ForCommands = { env: NodeJS.ProcessEnv; stdout: 'inherit' | number };
 
 /**
  * Run a command; false if it failed, and then nothing that it started is left. It runs in a session of

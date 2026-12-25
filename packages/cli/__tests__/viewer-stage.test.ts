@@ -80,6 +80,8 @@ describe('HTML report viewer', () => {
       await page.locator('#stage .divider').focus();
       await page.keyboard.press('ArrowLeft');
       assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
+      await page.keyboard.press('Alt+ArrowLeft'); // the browser's Back
+      assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
       await page.keyboard.press('ArrowUp');
       assert.equal(await clip(), 'inset(0px 0px 0px 640px)');
     });
@@ -229,8 +231,8 @@ describe('HTML report viewer', () => {
     });
 
     it('keeps a rendered story in place when a link or a form in it is used', async () => {
+      await page.goto('about:blank'); // a reload can open the story of the J above: its address is written late
       await page.goto(`file://${file}#card--default__light`);
-      await page.reload();
       const inner = page.frameLocator('#stage iframe.layer-after');
       await inner.locator('#storybook-root').waitFor();
       const requests: string[] = [];

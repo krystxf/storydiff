@@ -182,6 +182,15 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('Escape');
       await hold('j', 3);
       assert.equal(await text('#position'), '4 of 7');
+      // ⌘K on a Mac: the K let go before the ⌘ has no keyup.
+      await page.evaluate(() => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, ctrlKey: true, bubbles: true }));
+      });
+      await page.getByRole('dialog').waitFor();
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      await hold('k', 3);
+      assert.equal(await text('#position'), '1 of 7');
       await hold('+', 3);
       assert.equal(await text('#zoom-value'), '400%'); // Fit, 100%, 200%, 400%
       await page.keyboard.press('0');
@@ -251,6 +260,15 @@ describe('HTML report viewer', () => {
       await page.locator('#clear-viewed').click();
       assert.equal(await text('#progress-text'), '0 of 9 viewed');
       assert.equal(await page.locator('#clear-viewed').isHidden(), true);
+      const isInTree = (): Promise<boolean> => page.evaluate(() => !!document.activeElement?.closest('[role="tree"]'));
+      assert.equal(await isInTree(), true, 'the focus is not lost with the button');
+      await page.locator('#search').fill('no such story');
+      await page.getByRole('button', { name: 'Show all stories' }).press('Enter');
+      await page.waitForFunction(() => document.activeElement?.closest('[role="tree"]'));
+      await page.keyboard.press('v');
+      await page.locator('#search').fill('no such story');
+      await page.locator('#clear-viewed').click();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'search', 'the list has no line to go on in');
     });
 
     it("shows each control's shortcut in a tooltip", async () => {
