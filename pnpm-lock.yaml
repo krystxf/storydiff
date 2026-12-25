@@ -235,7 +235,7 @@ importers:
   apps/github-pages:
     dependencies:
       '@storydiff/ui':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/ui
     devDependencies:
       '@astrojs/check':
@@ -296,7 +296,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@storydiff/ui':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/ui
       '@tailwindcss/vite':
         specifier: ^4.3.5
@@ -363,7 +363,7 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@storydiff/ui':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../ui
       '@tailwindcss/vite':
         specifier: ^4.3.5
