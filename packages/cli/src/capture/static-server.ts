@@ -6,10 +6,31 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 
 import * as Effect from 'effect/Effect';
-import { getMimeType } from 'hono/utils/mime';
 
 import { portOf } from '../free-port.ts';
 import { attempt, Failure } from '../runtime.ts';
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.map': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.txt': 'text/plain',
+  '.wasm': 'application/wasm', // or WebAssembly.instantiateStreaming() refuses it
+};
 
 /**
  * Serve a built Storybook on 127.0.0.1, at the root (its files use absolute URLs too), until the scope
@@ -39,7 +60,7 @@ export const serveStatic = Effect.fnUntraced(function* (root: string) {
         return;
       }
       fs.accessSync(file, fs.constants.R_OK);
-      res.writeHead(200, { 'content-type': getMimeType(file) ?? 'application/octet-stream' });
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
       // Not pipe(), which leaves the file open when the page stops the request, and throws what goes wrong with it.
       pipeline(fs.createReadStream(file), res, () => {});
     } catch (e) {
