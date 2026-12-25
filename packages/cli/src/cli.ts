@@ -18,7 +18,7 @@ import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { git, mainCheckout } from './git.ts';
 import { readVersion } from './lib.ts';
 import { makeReport } from './make-report.ts';
-import { because, fail, warn } from './messages.ts';
+import { because, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
 import { openInBrowser } from './processes.ts';
@@ -151,8 +151,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const approvalsFile = args.review ? yield* prepareReview(args.port, repoRoot) : '';
 
   const missing = yield* missingAtBase(base, place.prefix, platform);
-  if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
-  else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
+  if (missing) warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
   yield* removeLeftTrees;
@@ -163,10 +162,10 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     if (outdated) warn(warnings, outdated);
   }
 
-  const sides = { place, base, folders };
+  const sides = { place, base, folders, isBaseMissing: missing !== null };
   /** The devices the stories were captured on, and why they have no accessibility results (on a device). */
   let captured: Pick<Report, 'devices' | 'a11yNote'> = {};
-  if (platform === 'web') yield* captureWebSides(settings, { ...sides, isBaseMissing: missing !== null }, warnings);
+  if (platform === 'web') yield* captureWebSides(settings, sides, warnings);
   else captured = yield* captureNativeSides(settings, sides, warnings);
 
   const made = yield* makeReport(settings, sides, captured);

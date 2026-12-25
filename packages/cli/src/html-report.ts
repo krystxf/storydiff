@@ -72,8 +72,8 @@ const imageReader = Effect.fnUntraced(function* (dir: string, pr: string) {
       const webp = yield* Effect.orElseSucceed(toWebp, () => png); // keep the PNG
       if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
     }
-    // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
-    // not list WebP among the files that a comment takes.
+    // Only for a local run: on a pull request nobody keeps these files, and writing the report again
+    // below would drop its `build`.
     if (type === 'webp' && !pr) {
       const webpFile = file.replace(/png$/, 'webp');
       yield* fs.writeFile(path.join(dir, webpFile), bytes);
@@ -154,7 +154,7 @@ const pageOf = (title: string, data: ReportData) =>
 /** What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to. */
 const writeReviewList = Effect.fnUntraced(function* (file: string, items: readonly ReportDataItem[]) {
   const toReview = items
-    .filter((i) => i.status !== 'unchanged' && i.look)
+    .filter((i) => i.status !== 'unchanged')
     .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
   yield* (yield* FileSystem).writeFileString(file, JSON.stringify({ items: toReview }));
 });

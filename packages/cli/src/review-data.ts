@@ -5,7 +5,7 @@
 // The viewer reads it with a schema (packages/cli/viewer/src/lib/reviewData.ts) that does not compile
 // when it differs from these types.
 
-import type { Decision, ReviewComment } from './review-decision.ts';
+import { BLOCKED_BY, type Decision, type ReviewComment } from './review-decision.ts';
 
 /** A comment without its text and its editor: the decision has its entries, and says when an edit made it count for nothing. */
 type ReportComment = Pick<ReviewComment, 'login' | 'editedAt'> & {
@@ -110,8 +110,7 @@ export function formatVerdicts({ approved, rejected, isCounting }: Reviewer): st
 /** Why a capture cannot be approved now; null when it can. */
 export function whyBlocked({ state, rule, awaited }: Pick<DecidedCapture, 'state' | 'rule' | 'awaited'>): string | null {
   if (state !== 'blocked') return null;
-  if (rule === 'owners-cannot-write') return 'Nobody can approve it: none of its owners in CODEOWNERS has write access.';
-  if (rule === 'unreadable-owners') return 'Nobody can approve it: a line of CODEOWNERS that may name its owner cannot be read.';
-  if (rule === 'unusable-path') return 'Nobody can approve it: the file of the story was not found in the repository.';
-  return `It waits for a new review by ${awaited.join(', ')}: an earlier one cannot be read, or someone else edited it.`;
+  return (
+    BLOCKED_BY[rule] ?? `It waits for a new review by ${awaited.join(', ')}: an earlier one cannot be read, or someone else edited it.`
+  );
 }

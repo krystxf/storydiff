@@ -9,9 +9,11 @@ import type { MiddlewareHandler } from 'hono';
 
 import { isRecord } from '../report-check.ts';
 
-/** Whether a Host header, or an origin without its scheme, is this computer's at `port`. */
-export const hostOk = (host: string | undefined, port: number | undefined): boolean =>
-  host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+/** Whether a Host header, or an origin without its scheme, is this computer's at `port`. A browser leaves port 80 out. */
+export const hostOk = (host: string | undefined, port: number | undefined): boolean => {
+  const at = port === 80 ? '' : `:${port}`;
+  return host === `127.0.0.1${at}` || host === `localhost${at}`;
+};
 
 /**
  * Answers only requests that name this computer. A website can point a domain of its own at 127.0.0.1

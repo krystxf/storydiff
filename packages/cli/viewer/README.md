@@ -64,7 +64,8 @@ src/
     a11y/         the accessibility panel and the outlines in the frames
     review/       who keeps the decisions (api/: the CLI's server, or the page of a pull request's
                   report), the reject, submit and comment dialogs, the end screen
-    discussion/   what was said on the pull request: under the story, and the reviewers in the sidebar
+    discussion/   what was said on the pull request, and the reviewers: in the sidebar (the first above the
+                  story where the sidebar is hidden or has no room)
     commandMenu/  the ⌘K menu and its commands
     shortcuts/    the sheet ? opens
   hooks/          useViewer (the store, by selector), useMediaQuery
