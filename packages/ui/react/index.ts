@@ -24,7 +24,6 @@ export {
   FolderIcon,
   ComponentIcon,
   CommentIcon,
-  ClockIcon,
 } from './Icons.tsx';
 export { Textarea } from './Textarea.tsx';
 export { Toggle } from './Toggle.tsx';
