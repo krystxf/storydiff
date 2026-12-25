@@ -146,6 +146,8 @@ describe('a review in the report of a pull request', () => {
     it('takes along what is decided while it loads', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();
+      let loads = 0;
+      page.on('request', (request) => (loads += Number(request.url() === ARTIFACT)));
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       // NOTE: nothing here reads the page: Playwright would wait for the load.
       await page.keyboard.press('v');
@@ -154,6 +156,7 @@ describe('a review in the report of a pull request', () => {
       answer();
       await page.waitForURL(`${ARTIFACT}*`);
       assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
+      assert.equal(loads, 3, 'once for each decision');
       await page.goBack();
       await page.waitForURL(/older\.html/);
       assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected', 'Back has them too');

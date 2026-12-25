@@ -89,11 +89,11 @@ export const startLatestReport = (): (() => void) => {
     viewerStore.setState({ goingTo: null });
     askAgain();
   };
-  // NOTE: this page takes decisions until the newer one answers: they go along.
+  // NOTE: this page takes approvals until the newer one answers: they go along. All else needs a dialog.
   const unsubscribe = viewerStore.subscribe((now, was) => {
     stayInUse();
     const { goingTo } = viewerStore.get();
-    if (goingTo && (now.viewed !== was.viewed || now.review !== was.review)) goTo(goingTo);
+    if (goingTo && now.viewed !== was.viewed) goTo(goingTo);
   });
   handleFocus();
   window.addEventListener('focus', handleFocus, { signal });
