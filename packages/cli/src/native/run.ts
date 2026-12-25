@@ -10,6 +10,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schema from 'effect/Schema';
 
 import { freePort } from '../free-port.ts';
+import type { Options, Valued } from '../options.ts';
 import { attempt } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
@@ -71,13 +72,8 @@ export type NativeOptions = {
 };
 
 /** The options for stories on a device, from the parsed command line. Throws for a value that cannot be used. */
-export function nativeOptions(args: Record<string, string | boolean>): NativeOptions {
-  const text = (name: string): string | undefined => {
-    const value = args[name];
-    if (value === undefined) return undefined;
-    if (typeof value !== 'string' || !value.trim()) throw new Error(`--${name} needs a value.`);
-    return value.trim();
-  };
+export function nativeOptions(args: Options['args']): NativeOptions {
+  const text = (name: Valued): string | undefined => args[name]?.trim();
   const port = text('ws-port');
   if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535))
     throw new Error('--ws-port needs a port number.');
