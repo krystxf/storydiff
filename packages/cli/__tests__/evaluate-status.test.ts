@@ -128,9 +128,10 @@ describe('evaluate.ts against the API', () => {
     it('an image has no address', async () => {
       await approve();
       // A fork names its images: in the log, :: at the start of a line and ##[ anywhere are commands to GitHub.
-      const images = { before: 'b.png\n::error::x ##[error]y', after: 'a.png', diff: 'd.png' };
+      const images = { before: 'b.png\n::error::x ##[error]y', after: `a.png\n::error::x${'a'.repeat(300)}`, diff: 'd.png' };
+      // Without a look, the screenshot is looked for: the error for a name this long would print it.
       await endsAsError(
-        { ...reportOf([item({ images })]), imageUrls: {} },
+        { ...reportOf([item({ images, look: undefined })]), imageUrls: {} },
         /Missing attachment URL: "b\.png\\n::error::x ##\\u005berror\]y"/,
       );
     });
