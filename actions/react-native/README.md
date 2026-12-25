@@ -187,6 +187,7 @@ skip it by adding its name to `ignore-story-names`.
    - the status bar shows 9:41 with full battery
    - animations are off
    - on Android, Expo Go is pre-installed with its runtime permissions granted
+   - on iOS, links open Expo Go without asking
 2. `capture.ts` starts `npx expo start --<platform> --localhost --no-dev --minify` in `working-directory` with:
    - `STORYBOOK_ENABLED=true`: Metro swaps the app entry for `.rnstorybook/index.ts`
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
