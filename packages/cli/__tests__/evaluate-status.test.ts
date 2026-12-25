@@ -125,6 +125,14 @@ describe('evaluate.ts against the API', () => {
       await endsAsError(reportOf([item({})]), /GitHub's answer has a comment whose author has no login, type, picture or profile/);
     });
 
+    for (const pageInfo of [{ hasNextPage: true, endCursor: null }, { hasNextPage: true, endCursor: '' }, { endCursor: 'x' }]) {
+      it(`GitHub does not say where the next comments are: ${JSON.stringify(pageInfo)}`, async () => {
+        await approve();
+        gh.pageInfo = pageInfo;
+        await endsAsError(reportOf([item({})]), /GitHub's answer does not say whether there are more comments/);
+      });
+    }
+
     it('an image has no address', async () => {
       await approve();
       await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
