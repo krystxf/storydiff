@@ -9,7 +9,7 @@ updates:
     commit-message:
       prefix: build(deps)
     ignore:
-      # The project runs Node 24 (.nvmrc): newer types would allow what it does not have.
+      # The types follow the oldest Node we support (engines): newer ones would allow what it does not have.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
     groups:
