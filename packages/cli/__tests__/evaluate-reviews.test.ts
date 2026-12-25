@@ -38,15 +38,15 @@ describe('evaluate.ts against the API', () => {
     gh.comment('bystander', 'hello');
     gh.sent = [];
     await evaluate(report);
-    assert.deepEqual(last(), ['pending', '2 visual change(s) need approval']);
+    assert.deepEqual(last(), ['pending', '2 stories need approval']);
     const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
     assert.deepEqual(asked.sort(), ['admin', 'reader', 'stranger']);
-    assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count<br>/);
+    assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count · /);
 
     // Access given (maintain shows as write) or taken away counts from the next evaluation.
     gh.permissions = { reader: 'write', admin: 'read' };
     await evaluate(report);
-    assert.deepEqual(last(), ['success', 'All 3 visual change(s) approved']);
+    assert.deepEqual(last(), ['success', 'All 3 stories approved']);
   });
 
   it('asks CODEOWNERS of the base branch whose word counts', async () => {
@@ -58,7 +58,7 @@ describe('evaluate.ts against the API', () => {
     assert.equal(last()[0], 'pending');
     review('owner', entry(item({}), 'rejected'));
     await evaluate(report);
-    assert.deepEqual(last(), ['failure', '1 visual change(s) rejected']);
+    assert.deepEqual(last(), ['failure', '1 story rejected']);
     review('owner', entry(item({})));
     await evaluate(report);
     assert.equal(last()[0], 'success');
@@ -106,10 +106,25 @@ describe('evaluate.ts against the API', () => {
       // The same for one that its author edited before the rejection.
       const edited = review('maintainer', entry(item({}), 'rejected'));
       gh.edit(edited, approval.body);
-      assert.equal(await statusNow(), 'success', 'an edit by its author is new');
+      assert.equal(await statusNow(), 'success', 'the approval is as new as its comment');
       review('maintainer', entry(item({}), 'rejected'));
       gh.hide(edited);
       assert.equal(await statusNow(), 'failure');
+    });
+
+    it('an old approval that its author edits stays behind the rejection after it', async () => {
+      const approval = review('maintainer', entry(item({})));
+      const rejection = review('maintainer', entry(item({}), 'rejected'));
+      gh.edit(approval, `${approval.body}\n\nSee my rejection below.`);
+      assert.equal(await statusNow(), 'failure');
+      gh.edit(rejection, approval.body);
+      assert.equal(await statusNow(), 'success', 'the rejection became an approval');
+      gh.edit(approval, rejection.body.replace('"approved"', 'rejected'));
+      assert.equal(await statusNow(), 'pending', 'what cannot be read is as new as the edit');
+      gh.edit(rejection, `${rejection.body}\n`);
+      assert.equal(await statusNow(), 'pending', 'and an approval from before it does not settle it');
+      review('maintainer', entry(item({})));
+      assert.equal(await statusNow(), 'success');
     });
 
     it('a hidden rejection counts as before', async () => {
@@ -123,11 +138,12 @@ describe('evaluate.ts against the API', () => {
       assert.equal(await statusNow(), 'success', 'the later approval of the same person stays the later one');
     });
 
-    it('an edit made after the comments were read does not make their old text new', async () => {
-      const approval = review('maintainer', entry(item({})));
-      review('maintainer', entry(item({}), 'rejected'));
-      gh.hide(approval);
-      gh.afterComments = () => gh.edit(approval, 'Never mind.');
+    it('a rejection counts when a comment before it is deleted while the comments are read', async () => {
+      const filler = Array.from({ length: 99 }, () => gh.comment('chatter', 'x'));
+      review('maintainer', entry(item({})));
+      gh.permissions = { maintainer: 'write', other: 'write' };
+      review('other', entry(item({}), 'rejected')); // the first of page 2
+      gh.afterComments = () => (gh.comments = gh.comments.filter((c) => c !== filler[0]));
       assert.equal(await statusNow(), 'failure');
     });
   });
@@ -167,7 +183,7 @@ describe('evaluate.ts against the API', () => {
         await approve();
         gh.permissions = { maintainer: { status: 403, body: { message } } };
         const res = await evaluate(report);
-        assert.equal(gh.statuses.at(-1)!.description, '1 visual change(s) need approval');
+        assert.equal(gh.statuses.at(-1)!.description, '1 story needs approval');
         assert.match(res.stdout, /::warning::Cannot check the access of maintainer, so their review does not count \(GET .* -> 403/);
       });
     }
@@ -179,9 +195,9 @@ describe('evaluate.ts against the API', () => {
     it('a new look needs a new review; back at the approved look, the review counts again', async () => {
       review('maintainer', entry(button), entry(card));
       await evaluate(reportOf([button, card]));
-      assert.deepEqual(last(), ['success', 'All 2 visual change(s) approved']);
+      assert.deepEqual(last(), ['success', 'All 2 stories approved']);
       await evaluate(reportOf([{ ...button, look: LOOK_B }, card]));
-      assert.deepEqual(last(), ['pending', '1 visual change(s) need approval'], 'the card keeps its approval');
+      assert.deepEqual(last(), ['pending', '1 story needs approval'], 'the card keeps its approval');
       await evaluate(reportOf([button, card]));
       assert.equal(last()[0], 'success');
     });

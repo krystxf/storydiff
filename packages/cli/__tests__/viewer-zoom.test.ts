@@ -312,6 +312,17 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('0');
     });
 
+    it('keeps the focus on the next button at the last story', async () => {
+      const [, total] = (await text('#position')).split(' of ');
+      await page.locator('#next').focus();
+      for (let n = 1; n < Number(total); n++) await page.keyboard.press('Enter');
+      assert.equal(await text('#position'), `${total} of ${total}`);
+      assert.equal(await page.locator('#next').getAttribute('aria-disabled'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'next');
+      await page.keyboard.press('Enter');
+      assert.equal(await text('#position'), `${total} of ${total}`);
+    });
+
     it('leaves the wheel and an up or down drag to the page, unless they zoom or move the story', async () => {
       await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();
