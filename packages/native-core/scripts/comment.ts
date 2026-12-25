@@ -40,8 +40,6 @@ export type RenderOptions = {
   looks?: string[];
   /** The head commit, shown shortened in the summary line. */
   headSha?: string;
-  /** How many "needs approval" stories start expanded. */
-  maxOpen?: number;
   /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
   isFork?: boolean;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
@@ -133,10 +131,12 @@ function summary(report: CheckedReport, stories: Stories, platforms: Platform[],
 /** Attach the section heading to its first block so a heading never ends a comment on its own. */
 const section = (heading: string, list: string[]): string[] => (list.length ? [`${heading}\n\n${list[0]}`, ...list.slice(1)] : []);
 
+/** How many "needs approval" stories start expanded. */
+const STORIES_OPEN = 8;
+
 /** A block for each story that failed, changed, was added or was removed, under their headings. */
 function storyBlocks(stories: Stories, flavor: Flavor, opts: RenderOptions): string[] {
   const { errors, needs, okChanged, added, removed } = stories;
-  const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
   const imgOf = (i: CheckedItem, which: 'before' | 'after' | 'diff', w?: number): string => {
     const file = i.images?.[which];
@@ -160,7 +160,7 @@ function storyBlocks(stories: Stories, flavor: Flavor, opts: RenderOptions): str
       needs.map((i, idx) => {
         const suffix =
           (i.sizeChanged ? ' — size changed' : '') + (opts.wasApproved?.(i) ? ' — its approval is older than these screenshots' : '');
-        const open = idx < maxOpen ? ' open' : '';
+        const open = idx < STORIES_OPEN ? ' open' : '';
         return (
           `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
           tableRow(i) +

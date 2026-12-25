@@ -15,7 +15,7 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT, MAX_OPEN,
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT,
 //      DRY_RUN=1, APPROVALS (dry runs only)
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
@@ -267,7 +267,6 @@ const decide = Effect.gen(function* () {
       ...check,
       looks: looksBlocks(looks),
       headSha,
-      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
       isFork: Boolean(process.env.STORYDIFF_FORK),
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;

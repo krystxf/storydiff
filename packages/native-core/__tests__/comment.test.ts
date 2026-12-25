@@ -128,7 +128,7 @@ test('renderComment: a long report continues in more comments', () => {
   assert.ok(r.bodies.length > 1);
   assert.ok(r.bodies.every((b) => b.length <= 65536));
   assert.ok(r.bodies[1]?.startsWith(m.partMarker(2)));
-  assert.equal((r.bodies[0].match(/<details open>/g) ?? []).length, 8); // MAX_OPEN
+  assert.equal((r.bodies[0].match(/<details open>/g) ?? []).length, 8);
 });
 
 test('renderComment: what the report says cannot add lines, HTML or mentions to the comment', () => {
