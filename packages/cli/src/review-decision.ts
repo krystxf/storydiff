@@ -1,10 +1,9 @@
 // What the review blocks on a pull request decide: who said what about each changed story, whose word
 // counts, and the status. Pure, and without imports from npm or Node: the caller fetches everything.
 //
-// A story's path comes from the pull request's own build, so its author can claim another one. That
-// gains them nothing: they must themselves count for the claimed path. They may approve their own
-// stories where they count, as every writer always could. One who claims an app's stories, which
-// have no path, does gain: every writer then counts, not the owners alone.
+// A story's path and its platform come from the pull request's own build, and so do the screenshots. So
+// this trusts whoever can change that build: they can claim a path that they own themselves, or an app,
+// whose stories every writer can approve.
 //
 // A comment that someone else edited may have said anything before, about any story, a rejection too.
 // So what its author said earlier no longer counts, and every story they count for is blocked until they
