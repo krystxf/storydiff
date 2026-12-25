@@ -104,7 +104,7 @@ describe('evaluate.ts against the API', () => {
       const approval = await approve();
       gh.comments = gh.comments.filter((c) => c !== approval);
       gh.commentsError = 502;
-      await endsAsError(reportOf([item({})]), /GET .*\/comments\S* -> 502/);
+      await endsAsError(reportOf([item({})]), /POST .*\/graphql -> 502/);
       gh.commentsError = 0;
       await evaluate(reportOf([item({})]));
       assert.equal(gh.statuses.at(-1)!.state, 'pending', 'the next run decides again');
@@ -158,5 +158,11 @@ describe('evaluate.ts against the API', () => {
     await evaluate(reportOf([item({})]), { STORYDIFF_KEEP_STATUS: '1' });
     assert.deepEqual(gh.statuses, []);
     assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count/);
+  });
+  it('stops when nobody says which commit the status is for', async () => {
+    const res = await evaluate(reportOf([item({})]), { HEAD_SHA: '' }, { ok: false });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /^Missing .* \/ HEAD_SHA$/m);
+    assert.deepEqual(gh.bodiesBy(), [], 'no comment that looks as if all went well');
   });
 });

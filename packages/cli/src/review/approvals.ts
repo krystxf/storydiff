@@ -5,26 +5,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+
 import { isRunning } from '../processes.ts';
 import { isRecord } from '../report-check.ts';
 import { attempt } from '../runtime.ts';
 
-export type Approval = {
-  key: string;
-  at: string;
-};
-type Rejection = {
-  key: string;
-  title: string;
-  name: string;
-  theme: string;
-  reason: string;
-  at: string;
+const approvalSchema = Schema.Struct({ key: Schema.String, at: Schema.String });
+export type Approval = typeof approvalSchema.Type;
+const rejectionSchema = Schema.Struct({
+  key: Schema.String,
+  title: Schema.String,
+  name: Schema.String,
+  theme: Schema.String,
+  reason: Schema.String,
+  at: Schema.String,
   /** The review run that rejected it (its process, and an id of the run): while that run goes on, a run
    *  that starts next to it on the same repository leaves its rejections be. */
-  pid?: number;
-  run?: string;
-};
+  pid: Schema.optionalKey(Schema.Finite),
+  run: Schema.optionalKey(Schema.String),
+});
+type Rejection = typeof rejectionSchema.Type;
 type ApprovalsFile = {
   version: 1;
   approved: Record<string, Approval>;
@@ -33,9 +35,8 @@ type ApprovalsFile = {
 };
 
 type Stored = { approved: Record<string, Approval>; lastRejected: Rejection[] };
-const isApproval = (value: unknown): value is Approval => isRecord(value) && typeof value.key === 'string' && typeof value.at === 'string';
-const isRejection = (value: unknown): value is Rejection =>
-  isRecord(value) && ['key', 'title', 'name', 'theme', 'reason', 'at'].every((field) => typeof value[field] === 'string');
+const decodeApproval = Schema.decodeUnknownOption(approvalSchema);
+const decodeRejection = Schema.decodeUnknownOption(rejectionSchema);
 
 /** Each problem with a file is said once per run: the file is read on every decision. */
 const warned = new Set<string>();
@@ -71,18 +72,10 @@ export function readStored(file: string): Stored {
   const entries = Object.entries(parsed.approved);
   // (fromEntries defines each entry: a look named __proto__ cannot change the object's prototype)
   const approved: Record<string, Approval> = Object.fromEntries(
-    entries.flatMap(([look, a]) => (isApproval(a) ? [[look, { key: a.key, at: a.at }]] : [])),
+    entries.flatMap(([look, a]) => Option.toArray(decodeApproval(a)).map((approval) => [look, approval])),
   );
   const rejected = Array.isArray(parsed.lastRejected) ? parsed.lastRejected : [];
-  const lastRejected = rejected.filter(isRejection).map(({ key, title, name, theme, reason, at, pid, run }) => ({
-    key,
-    title,
-    name,
-    theme,
-    reason,
-    at,
-    ...(typeof pid === 'number' && typeof run === 'string' && { pid, run }),
-  }));
+  const lastRejected = rejected.flatMap((r) => Option.toArray(decodeRejection(r)));
   const dropped = entries.length - Object.keys(approved).length + rejected.length - lastRejected.length;
   if (dropped) warnOnce(`ignored ${dropped} malformed ${dropped === 1 ? 'entry' : 'entries'} in ${file}.`);
   return { approved, lastRejected };
@@ -149,13 +142,13 @@ export const approvalsPath = (repoRoot: string) =>
 /**
  * A review run starts with no rejections on record: the last run's are dropped. Only those of another
  * review still running on the repository stay, unless they are of a capture this run asks about
- * (`keys`): this run's decision is the newer one.
+ * (`items`): this run's decision is the newer one.
  */
-export const resetRejections = (file: string, keys: string[] = [], run = '') =>
+export const resetRejections = (file: string, items: readonly { key: string }[] = [], run = '') =>
   attempt(() => {
     if (!fs.existsSync(file)) return;
     const stored = readStored(file);
-    const asked = new Set(keys);
+    const asked = new Set(items.map((i) => i.key));
     const running = stored.lastRejected.filter((r) => r.run && r.run !== run && r.pid && isRunning(r.pid) && !asked.has(r.key));
     writeApprovals(file, stored.approved, running);
   });

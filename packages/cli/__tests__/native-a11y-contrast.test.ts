@@ -175,16 +175,25 @@ describe('native-a11y: text contrast from the screenshot', () => {
   it('fails text drawn in the background color (a dark-mode bug), 1:1', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [0, 0, 0]);
-    const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
-    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    assert.match(
-      r.violations[0]?.nodes[0]?.failureSummary ?? '',
-      /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
-    );
+    for (const backgroundColor of [undefined, '#000000']) {
+      const r = checkNativeA11y(tree([text({ frame, color: '#000000', backgroundColor })]), img, { scale: SCALE });
+      assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+      assert.match(
+        r.violations[0]?.nodes[0]?.failureSummary ?? '',
+        /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
+      );
+    }
     // Without a declared color an empty frame proves nothing.
     const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
     assert.deepEqual(unknown.violations, []);
     assert.match(unknown.incomplete[0]?.nodes[0]?.failureSummary ?? '', /no text pixels/);
+  });
+
+  it('asks to review text under something of its own color, like a white sheet over a blue button', () => {
+    const covered = text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#ffffff', backgroundColor: '#1d4ed8' });
+    const r = checkNativeA11y(tree([covered]), canvas(240, 64, [255, 255, 255]), { scale: SCALE });
+    assert.deepEqual([ids(r.violations), ids(r.incomplete)], [[], ['native-text-contrast:1']]);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /covered/);
   });
 
   it('skips invisible text: opacity 0 or a transparent color', () => {
@@ -232,7 +241,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.deepEqual(checkText('#bbbbbb', '#eeeeee', { disabled: true }), { violations: [], incomplete: [] });
     const img = canvas(100, 40, [255, 255, 255]);
     const r = checkNativeA11y(tree([text({ frame: { x: 300, y: 300, width: 50, height: 20 }, color: '#999' })]), img, { scale: SCALE });
-    assert.deepEqual(r.violations, []);
+    assert.deepEqual(r, { violations: [], incomplete: [] });
   });
 
   it('measures exact colors on a real anti-aliased capture: #3c87f7 on white', () => {

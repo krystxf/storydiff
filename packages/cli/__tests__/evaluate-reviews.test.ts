@@ -52,7 +52,7 @@ describe('evaluate.ts against the API', () => {
   it('asks CODEOWNERS of the base branch whose word counts', async () => {
     const report = { ...reportOf([item({ file: 'src/Button.stories.tsx' })]) };
     gh.permissions = { maintainer: 'write', owner: 'write' };
-    gh.codeowners = 'src/ @owner\n';
+    gh.codeowners = { '.github/CODEOWNERS': 'src/ @owner\n' };
     review('maintainer', entry(item({})));
     await evaluate(report);
     assert.equal(last()[0], 'pending');
@@ -66,7 +66,7 @@ describe('evaluate.ts against the API', () => {
     await evaluate(reportOf([item({ file: null })]));
     assert.equal(last()[0], 'pending');
     assert.match(gh.bodiesBy()[0] ?? '', /Nobody can approve it: the file of the story was not found/);
-    gh.codeowners = undefined;
+    gh.codeowners = {};
     await evaluate(reportOf([item({ file: null })]));
     assert.equal(last()[0], 'success', 'without CODEOWNERS it needs no file');
     // GitHub hides what a token may not read: that is not a repository without owners.
@@ -74,6 +74,22 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report, {}, { ok: false });
     assert.deepEqual(last(), ['error', 'Cannot look for CODEOWNERS: github-token needs `contents: read` in the permissions of the job.']);
   });
+
+  for (const [where, files, state] of [
+    ['the root', { CODEOWNERS: '* @owner' }, 'pending'],
+    ['docs/', { 'docs/CODEOWNERS': '* @owner' }, 'pending'],
+    ['.github/ before the root', { '.github/CODEOWNERS': '* @maintainer', CODEOWNERS: '* @owner' }, 'success'],
+    ['the root before docs/', { CODEOWNERS: '* @maintainer', 'docs/CODEOWNERS': '* @owner' }, 'success'],
+    ['a file that GitHub does not send (over 1 MB), which is an error', { CODEOWNERS: { encoding: 'none', content: '' } }, 'error'],
+  ] as const) {
+    it(`takes CODEOWNERS from ${where}`, async () => {
+      gh.permissions = { maintainer: 'write', owner: 'write' };
+      gh.codeowners = files;
+      review('maintainer', entry(item({})));
+      await evaluate(reportOf([item({ file: 'src/Button.stories.tsx' })]), {}, { ok: state !== 'error' });
+      assert.equal(last()[0], state);
+    });
+  }
 
   it('does not believe a review that someone else edited', async () => {
     const report = reportOf([item({})]);
@@ -138,11 +154,12 @@ describe('evaluate.ts against the API', () => {
       assert.equal(await statusNow(), 'success', 'the later approval of the same person stays the later one');
     });
 
-    it('an edit made after the comments were read does not make their old text new', async () => {
-      const approval = review('maintainer', entry(item({})));
-      review('maintainer', entry(item({}), 'rejected'));
-      gh.hide(approval);
-      gh.afterComments = () => gh.edit(approval, 'Never mind.');
+    it('a rejection counts when a comment before it is deleted while the comments are read', async () => {
+      const filler = Array.from({ length: 99 }, () => gh.comment('chatter', 'x'));
+      review('maintainer', entry(item({})));
+      gh.permissions = { maintainer: 'write', other: 'write' };
+      review('other', entry(item({}), 'rejected')); // the first of page 2
+      gh.afterComments = () => (gh.comments = gh.comments.filter((c) => c !== filler[0]));
       assert.equal(await statusNow(), 'failure');
     });
   });

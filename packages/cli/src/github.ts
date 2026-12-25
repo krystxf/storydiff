@@ -20,6 +20,9 @@ export type GhComment = {
   user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
 
+/** A comment as the pull request has it: who last edited it (undefined when nobody did), when it was posted, and when it was written or last edited. */
+export type PostedComment = GhComment & { editor: string | undefined; postedAt: string; writtenAt: string };
+
 /** A request that GitHub refused or did not answer, or an answer of another shape than its API has. */
 export class GitHubError extends Data.TaggedError('GitHubError')<{ readonly message: string; readonly cause?: unknown }> {}
 
@@ -57,9 +60,25 @@ function actorLogin(actor: unknown): string | undefined {
   return actor.__typename === 'Bot' && !actor.login.endsWith('[bot]') ? `${actor.login}[bot]` : actor.login;
 }
 
-const EDITORS = `query ($owner: String!, $name: String!, $pr: Int!, $after: String) {
+/** A comment of COMMENTS. An editor whose account is gone is `ghost`, as GitHub shows them. */
+function checkPostedComment(node: unknown): PostedComment {
+  const { url, body, author, editor, createdAt: postedAt, lastEditedAt } = isRecord(node) ? node : {};
+  const writtenAt = lastEditedAt ?? postedAt;
+  if (typeof postedAt !== 'string' || typeof writtenAt !== 'string') throw new Error("GitHub's answer has a comment without a time");
+  const id = /#issuecomment-(\d+)$/.exec(String(url))?.[1];
+  const { __typename: type, avatarUrl: avatar_url, url: html_url } = isRecord(author) ? author : {};
+  const user = author === null ? null : { login: actorLogin(author), type, avatar_url, html_url };
+  return {
+    ...checkComment({ id: id && Number(id), body, html_url: url, user }),
+    editor: actorLogin(editor) ?? (lastEditedAt ? 'ghost' : undefined),
+    postedAt,
+    writtenAt,
+  };
+}
+
+const COMMENTS = `query ($owner: String!, $name: String!, $pr: Int!, $after: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $pr) { comments(first: 100, after: $after) {
-    nodes { url body createdAt lastEditedAt editor { login __typename } }
+    nodes { url body createdAt lastEditedAt author { login __typename avatarUrl url } editor { login __typename } }
     pageInfo { hasNextPage endCursor }
   } } }
 }`;
@@ -67,7 +86,7 @@ const EDITORS = `query ($owner: String!, $name: String!, $pr: Int!, $after: Stri
 const CODEOWNERS_FILES = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
 /** What the calls are about: the pull request, and the commit its status attaches to (none: no status is set). */
-type Target = { token: string; repo: string; pr: string; headSha: string };
+type Target = { token: string; repo: string; pr: string; headSha: string | undefined };
 
 export type GitHub = ReturnType<typeof github>;
 /** GitHub's API, for one pull request. */
@@ -132,54 +151,34 @@ export function github({ token, repo, pr, headSha }: Target) {
   /**
    * Every comment of the pull request, page by page: the report's own comments and the reviews
    * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
+   * From GraphQL: its cursor stays in place when a comment is deleted in between, where REST's page
+   * numbers skip one, and only it knows who edited a comment.
    */
   const fetchComments = Effect.gen(function* () {
-    const all: GhComment[] = [];
+    const all: PostedComment[] = [];
+    const [owner, name] = repo.split('/');
+    let after: string | undefined;
     for (let page = 1; ; page++) {
-      const batch = yield* gh('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-      if (!Array.isArray(batch)) return yield* new GitHubError({ message: "GitHub's answer is not a list of comments" });
-      if (page > MAX_PAGES && batch.length) {
+      const { repository } = yield* graphql(COMMENTS, { owner, name, pr: Number(pr), after });
+      const pull = isRecord(repository) ? repository.pullRequest : undefined;
+      const comments = isRecord(pull) ? pull.comments : undefined;
+      if (!isRecord(comments) || !Array.isArray(comments.nodes) || !isRecord(comments.pageInfo)) {
+        return yield* new GitHubError({ message: "GitHub's answer is not a list of comments" });
+      }
+      const { nodes } = comments;
+      all.push(...(yield* reading(() => nodes.map(checkPostedComment))));
+      const { hasNextPage, endCursor } = comments.pageInfo;
+      if (hasNextPage === false) return all;
+      if (hasNextPage !== true || typeof endCursor !== 'string' || !endCursor) {
+        return yield* new GitHubError({ message: "GitHub's answer does not say whether there are more comments" });
+      }
+      if (page === MAX_PAGES) {
         return yield* new GitHubError({
           message: `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
         });
       }
-      all.push(...(yield* reading(() => batch.map(checkComment))));
-      if (batch.length < 100) return all;
+      after = endCursor;
     }
-  });
-
-  /**
-   * The text of each comment of the pull request, when it was posted, when it was written or last edited,
-   * and by whom, by the comment's address; the editor is undefined when nobody edited it. Only GraphQL
-   * knows. An editor whose account is gone is `ghost`, as GitHub shows them.
-   */
-  const fetchEditors = Effect.gen(function* () {
-    const editors = new Map<string, { editor: string | undefined; body: string; postedAt: string; writtenAt: string }>();
-    const [owner, name] = repo.split('/');
-    let after: string | undefined;
-    do {
-      const { repository } = yield* graphql(EDITORS, { owner, name, pr: Number(pr), after });
-      const pull = isRecord(repository) ? repository.pullRequest : undefined;
-      const comments = isRecord(pull) ? pull.comments : undefined;
-      if (!isRecord(comments) || !Array.isArray(comments.nodes) || !isRecord(comments.pageInfo)) {
-        return yield* new GitHubError({ message: "GitHub's answer does not say who edited the comments" });
-      }
-      for (const node of comments.nodes) {
-        const { url, body, createdAt: postedAt, lastEditedAt, editor: actor } = isRecord(node) ? node : {};
-        const writtenAt = lastEditedAt ?? postedAt;
-        if (typeof url !== 'string' || typeof body !== 'string' || typeof postedAt !== 'string' || typeof writtenAt !== 'string') {
-          return yield* new GitHubError({ message: "GitHub's answer has a comment without an address, a text or a time" });
-        }
-        const editor = actorLogin(actor) ?? (lastEditedAt ? 'ghost' : undefined);
-        editors.set(url, { editor, body, postedAt, writtenAt });
-      }
-      const { hasNextPage, endCursor } = comments.pageInfo;
-      after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;
-      if (typeof hasNextPage !== 'boolean' || (hasNextPage && !after)) {
-        return yield* new GitHubError({ message: "GitHub's answer does not say whether there are more comments" });
-      }
-    } while (after);
-    return editors;
   });
 
   /** The branch the pull request goes into, and whether the repository is private. */
@@ -234,7 +233,7 @@ export function github({ token, repo, pr, headSha }: Target) {
     description: string,
     target_url?: string,
   ) {
-    if (!headSha) {
+    if (headSha === undefined) {
       console.log('the commit status stays as it is');
       return;
     }
@@ -252,7 +251,6 @@ export function github({ token, repo, pr, headSha }: Target) {
   return {
     whoAmI,
     fetchComments,
-    fetchEditors,
     pullRequest,
     codeowners,
     createComment,
