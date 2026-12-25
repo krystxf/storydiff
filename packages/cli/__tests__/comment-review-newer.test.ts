@@ -108,6 +108,8 @@ describe('a review in the report of a pull request', () => {
       assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
       await page.mouse.move(700, 400); // as in a drag
       await page.clock.runFor(9_000);
+      // A click in a story and one next to it: the window loses the focus to a frame of the page.
+      await page.evaluate(() => ['blur', 'focus'].forEach((type) => window.dispatchEvent(new Event(type))));
       const hide = (isHidden: boolean): Promise<unknown> =>
         page.evaluate((isIt) => Object.defineProperty(document, 'hidden', { value: isIt, configurable: true }), isHidden);
       await hide(true);

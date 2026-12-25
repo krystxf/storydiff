@@ -46,6 +46,7 @@ export const startLatestReport = (): (() => void) => {
   const wentTo = readDraft(location.hash)?.to;
   let askedAt = -Infinity;
   let usedAt = -Infinity;
+  let isAway = true;
   /** The newer report, once this page is on its way there. */
   let next: LatestBuild | undefined;
   let isStopped = false;
@@ -81,7 +82,9 @@ export const startLatestReport = (): (() => void) => {
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
   // NOTE: the report with a review that was just posted takes about a minute, and the reader may wait for it here.
   const lookLater = Effect.repeat(Effect.delay(look(false), WORK_MS), { times: 12 });
-  const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(true), lookLater));
+  const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(isAway), lookLater));
+  // NOTE: the window loses the focus to a story too, which is a frame in it: that reader is still here.
+  const handleBlur = (): void => void (isAway = !document.hasFocus());
   const handleUse = (): void => void (usedAt = performance.now());
   // NOTE: this page takes decisions until the newer one answers: they go along.
   const unsubscribe = viewerStore.subscribe((now, was) => {
@@ -89,11 +92,13 @@ export const startLatestReport = (): (() => void) => {
   });
   handleFocus();
   window.addEventListener('focus', handleFocus);
+  window.addEventListener('blur', handleBlur);
   for (const use of USES) window.addEventListener(use, handleUse, { capture: true, passive: true });
   return () => {
     isStopped = true;
     unsubscribe();
     window.removeEventListener('focus', handleFocus);
+    window.removeEventListener('blur', handleBlur);
     for (const use of USES) window.removeEventListener(use, handleUse, { capture: true });
   };
 };
