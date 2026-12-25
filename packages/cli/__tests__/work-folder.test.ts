@@ -148,8 +148,9 @@ describe('the folder of one run', () => {
       const dir = path.join(run, 'base');
       Effect.runSync(resetFolder(dir));
       fs.writeFileSync(path.join(dir, 'manifest.json'), text);
+      fs.symlinkSync('manifest.json', path.join(dir, 'link.json'));
       Effect.runSync(replaceFolder(dir, path.join(volume, 'base')));
-      assert.equal(fs.readFileSync(path.join(volume, 'base', 'manifest.json'), 'utf8'), text);
+      assert.equal(fs.readFileSync(path.join(volume, 'base', 'link.json'), 'utf8'), text);
     }
     assert.deepEqual(fs.readdirSync(volume), ['base']);
     assert.deepEqual(fs.readdirSync(run), ['.storydiff-folder']);
