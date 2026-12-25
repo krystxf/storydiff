@@ -116,6 +116,18 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
+    it('opens once a reader who was at work has done nothing for ten seconds', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await answered(() => page.goto(reportWith('older', buildAt(1000))));
+      await page.unrouteAll();
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await page.clock.runFor(55_000);
+      await page.keyboard.press('j');
+      await page.clock.runFor(16_000);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
     it('is asked for three times, not for as long as the page is open', async () => {
       const asked = await github({ report: '', at: 1000 });
       await page.clock.install();

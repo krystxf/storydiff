@@ -79,7 +79,7 @@ export const startLatestReport = (): (() => void) => {
     (look) => Effect.ignore(look),
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
   // NOTE: the report with a review that was just posted takes about a minute, and the reader may wait for it here.
-  const lookLater = Effect.repeat(Effect.delay(look(false), PAUSE_MS), { times: 1 });
+  const lookLater = Effect.repeat(Effect.delay(look(false), WORK_MS), { times: 12 });
   const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(true), lookLater));
   const handleUse = (): void => void (usedAt = performance.now());
   handleFocus();
