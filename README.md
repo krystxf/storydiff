@@ -270,8 +270,8 @@ itself. The clock runs on from there: a story that shows seconds can still diffe
 real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
 
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
-each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a capture
-of the base on a device failed. Every run replaces them. `DerivedData/` has the build of an iOS app, which stays. `reviews/` has the reports of `--review`. A
+each worktree has a report of its own: `out/` (the report), `head/`, and `base/` after a run on a device.
+Every run replaces them. `DerivedData/` has the build of an iOS app, which stays. `reviews/` has the reports of `--review`. A
 `.gitignore` in the folder has git ignore it, unless `--out` names a folder that was there before.
 storydiff only ever empties folders it made itself. When `--out` names a folder that has a `head/` or
 `out/` of yours (`--out .` in a Next.js app, say), or one inside the cache, it stops before the build.
@@ -287,6 +287,7 @@ cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
 npx storydiff-cli                # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"
 npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
+npx storydiff-cli --device "iPhone 17,iPhone 16,Pixel_9_API_36"   # on several, in one report
 npx storydiff-cli --review --json
 ```
 
@@ -296,14 +297,14 @@ Android SDK with its Emulator and a virtual device), an app that runs in
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
 requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
-| Option                  | Default                                        | Description                                                                                                                                                                                                                                   |
-| ----------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                   |
-| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. See [Which device](#which-device). |
-| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                    |
-| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                             |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                               |
-| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                          |
+| Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                                                     |
+| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. Several with commas between them. See [Which device](#which-device). |
+| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                                                      |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                                                               |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                                                                 |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                                                            |
 
 #### Which device
 
@@ -315,6 +316,11 @@ used; the serial (`emulator-5554`) then names the Android one.
   iPhone simulators, it is the Android emulator that runs, else the first virtual device.
 - **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
   have. storydiff never creates, wipes or deletes one.
+- **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
+  its time, and one that cannot be used stops the run when its turn comes. The base is checked out once,
+  and its screenshots are cached for each device. The report has one row per story, with a device switch
+  next to the theme switch (or press <kbd>P</kbd>), and one decision covers the story on all of them.
+  `--os` is not for a list with an Android device: name the iPhone by its UDID there.
 - **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
   `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
 - **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
@@ -343,7 +349,7 @@ What differs from web:
 
 - **Only screenshots.** There is no rendered story and no live story in the report, so the compare
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
-  report's first line names the device and iOS version, and images are sized by the device's
+  report's first line names each device and its version, and images are sized by the device's
   scale (3 on current iPhones).
 - **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
   web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
@@ -365,6 +371,12 @@ What differs from web:
   `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
   2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
   the decorator shows every story as changed, once.
+- **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
+  lays the story out that high, so that its header, tab bar and sticky titles are in the picture
+  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on
+  the screen when it scrolls in a view of a fixed height, has a `Modal` open, would be higher than
+  20,000 pixels, gets more rows while it is photographed, or keeps clear of the status bar itself (with
+  the insets of its own `SafeAreaProvider`, or `contentInsetAdjustmentBehavior="automatic"`).
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
@@ -474,11 +486,12 @@ npx storydiff-cli --review
 
 It compares your working tree with the default branch, which is what the pull request will show,
 serves the report on `127.0.0.1` (a free port, or `--port`), opens it in your browser and waits.
-Decide each changed, added and removed story. A story is captured once per theme, and one decision
-covers all the themes it changed in: the theme menu is there to look at each of them.
+Decide each changed, added and removed story. A story is captured once per theme (and device), and one
+decision covers all that it changed in: the theme and device menus are there to look at each of them.
 
-- **Approve** (key `V`) accepts the story in every theme. "Approve all" approves every story that is
-  still undecided, also those a filter or a search hides: it asks first and says how many.
+- **Approve** (key `V`) accepts the story in every theme, and on every device. "Approve all" approves
+  every story that is still undecided, also those a filter or a search hides: it asks first and says how
+  many.
 - **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
   Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
   and **Withdraw** next to an approved one takes the approval back (pressing `V` again does not).
@@ -578,14 +591,15 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
 {
   "version": 1,
   "platform": "web" | "react-native" | "ios" | "android",
-  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2" | "Android 16", "udid", "scale": 3 },   // not for the web
+  "devices": [ { "name": "iPhone 18 Pro Max", "os": "iOS 27.2" | "Android 16", "udid", "scale": 3 } ],   // not for the web
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
-  "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
+  // "device" in the lists below is the name of one of "devices"; a web story has none.
+  "changes": [ { "key", "title", "name", "theme", "device", "status", "diffPixels", "ratio",
                  "images": { "before", "after", "diff" } } ],   // absolute paths, WebP or PNG; changed, added, removed only
-  "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
+  "errors": [ { "key", "title", "name", "theme", "device", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
-            "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
+            "issues": [ { "key", "title", "name", "theme", "device", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
   "warnings": [ "pnpm-lock.yaml is not the same at …" ],   // what makes the result less sure than it looks
   "review": { "result": "approved" | "rejected" | "incomplete" | "errors" | "not-run",
               "stories": { "approved": [story ids],
@@ -593,16 +607,17 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
                            "notReviewed": [story ids],
                            "notCaptured": [story ids] },   // nobody could decide these; not in "total"
               "storyCounts": { "total", "approved", "rejected", "notReviewed", "notCaptured" },
-              // the same per capture (story and theme), as before:
+              // the same per capture (story, device and theme), as before:
               "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
 }
 ```
 
 The reviewer decides stories, each in all the themes it changed in, so read `review.stories`: a
 story id is the Storybook id (`ui-card--default`), and a capture's key is that id and its theme
-(`ui-card--default__dark`), which is how `changes` are listed. Only an id with other characters than
-`A-Z`, `a-z`, `0-9`, `.`, `_` and `-` (accents, for example), or with more than 200, looks different
-in the key: look up the story's `id` in the `items` of `reportJson`, which have both.
+(`ui-card--default__dark`), with the device between them when it has one
+(`ui-card--default__iPhone-17__dark`), which is how `changes` are listed. Only an id with other
+characters than `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` (accents, for example), or with more than 200,
+looks different in the key: look up the story's `id` in the `items` of `reportJson`, which have both.
 `review.approved`, `review.rejected` and `review.notReviewed` are the same decisions per capture,
 kept for tools written for 0.3.0.
 

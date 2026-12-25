@@ -16,7 +16,7 @@ const SelectTrigger = ({ className, children, ...props }: TriggerProps) => (
   <SelectPrimitive.Trigger
     data-slot="select-trigger"
     className={cn(
-      'inline-flex h-11 items-center gap-2 rounded-[22px] border-0 pr-3.5 pl-[18px] font-semibold',
+      'inline-flex h-11 items-center gap-2 rounded-[22px] border-0 pr-3.5 pl-[18px] font-semibold whitespace-nowrap',
       'bg-surface-high text-on-surface',
       'not-aria-expanded:hover:bg-surface-highest',
       'aria-expanded:bg-secondary-container aria-expanded:text-on-secondary-container',

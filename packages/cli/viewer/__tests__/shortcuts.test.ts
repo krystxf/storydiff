@@ -12,8 +12,8 @@ const press = (key: string, mods: { metaKey?: boolean; ctrlKey?: boolean; altKey
   altKey: false,
   ...mods,
 });
-const ALL = { isReview: true, canComment: true, isLive: true };
-const NONE = { isReview: false, canComment: false, isLive: false };
+const ALL = { isReview: true, canComment: true, isLive: true, hasDevices: true };
+const NONE = { isReview: false, canComment: false, isLive: false, hasDevices: false };
 const IDS = Object.keys(SHORTCUTS).filter((id): id is ShortcutId => Object.hasOwn(SHORTCUTS, id));
 
 describe('the shortcut registry', () => {
@@ -56,6 +56,8 @@ describe('the shortcut registry', () => {
     assert.equal(matchShortcut(press('r'), ALL), 'reject');
     assert.equal(matchShortcut(press('l'), NONE), null);
     assert.equal(matchShortcut(press('l'), ALL), 'live');
+    assert.equal(matchShortcut(press('p'), NONE), null);
+    assert.equal(matchShortcut(press('p'), ALL), 'device');
     assert.equal(matchShortcut(press('j', { altKey: true }), NONE), null);
     assert.equal(matchShortcut(press('d', { metaKey: true }), NONE), null);
     assert.equal(matchShortcut(press('Escape'), NONE), null, 'handled where it applies');

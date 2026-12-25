@@ -4,7 +4,7 @@
 import type { Shot } from '@storydiff/report-data';
 import { useEffect, useRef, type CSSProperties, type SyntheticEvent } from 'react';
 
-import type { Item, SnapshotRef } from '../../../lib/model.ts';
+import { getScale, type Item, type SnapshotRef } from '../../../lib/model.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { listenInFrame } from '../utils/frameEvents.ts';
@@ -29,7 +29,7 @@ const getSizeStyle = (size: { w: number; h: number }, opacity?: number): CSSProp
 });
 
 /** The canvas grows to the largest layer of the view, a frame that turned out bigger included. */
-const resizeCanvas = (item: Item): void => viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered: true }));
+const resizeCanvas = (item: Item): void => viewport.setCanvas(getCanvasSize(item, { scale: getScale(getModel(), item), isRendered: true }));
 /** The pane takes the background of the version it shows: in 1 up, Swipe and Overlay both are in one pane, and
  *  the new one's is the pane's (whichever frame loads last). */
 const setPaneBackground = (frame: HTMLElement, { name, background }: { name: LayerName; background: string }): void => {
@@ -113,8 +113,8 @@ const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snap
 };
 
 export const StoryLayer = (props: Props & { srcDoc?: string }) => {
-  const { name, shot, snapshot, liveUrl, srcDoc, opacity } = props;
-  const scale = getModel().scale;
+  const { item, name, shot, snapshot, liveUrl, srcDoc, opacity } = props;
+  const scale = getScale(getModel(), item);
   if (snapshot && liveUrl) return <LiveFrame {...props} snapshot={snapshot} liveUrl={liveUrl} />;
   if (snapshot && srcDoc != null) return <SnapshotFrame {...props} snapshot={snapshot} srcDoc={srcDoc} />;
   if (!shot) return null;

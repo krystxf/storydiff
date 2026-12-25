@@ -1,5 +1,5 @@
 // The stories as a tree, as in Storybook's sidebar: folders, components, and one line per story (its
-// themes are a switch in the toolbar). It is a WAI-ARIA tree, with the focus and the keys of
+// themes and devices are switches in the toolbar). It is a WAI-ARIA tree, with the focus and the keys of
 // hooks/useTreeFocus.ts.
 
 import { useMemo } from 'react';
@@ -9,7 +9,15 @@ import { formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { getStoryId, type Item } from '../../../lib/model.ts';
 import { isCollapsed } from '../../../stores/folders.ts';
 import { resetFilters } from '../../../stores/navigation.ts';
-import { formatRowSub, getPostedState, getShown, getTextOnlyShown, isStoryRejected, isStoryViewed } from '../../../stores/selectors.ts';
+import {
+  formatCapture,
+  formatRowSub,
+  getPostedState,
+  getShown,
+  getTextOnlyShown,
+  isStoryRejected,
+  isStoryViewed,
+} from '../../../stores/selectors.ts';
 import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 import { useTreeFocus } from '../hooks/useTreeFocus.ts';
 import { getLineId, getSiblingPositions, getTreeLines } from '../utils/treeLines.ts';
@@ -21,6 +29,7 @@ const selectTree = (state: ViewerState) => ({
   query: state.query,
   key: state.key,
   theme: state.theme,
+  device: state.device,
   collapsed: state.collapsed,
   viewed: state.viewed,
   review: state.review,
@@ -30,7 +39,7 @@ const selectTree = (state: ViewerState) => ({
 
 export const StoryTree = () => {
   const tree = useViewer(selectTree);
-  const rows = useMemo(() => getShown(tree), [tree.filter, tree.query, tree.key, tree.theme]); // oxlint-disable-line react/exhaustive-deps
+  const rows = useMemo(() => getShown(tree), [tree.filter, tree.query, tree.key, tree.theme, tree.device]); // oxlint-disable-line react/exhaustive-deps
   const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(tree, path)), [rows, tree.collapsed, tree.query]); // oxlint-disable-line react/exhaustive-deps
   const positions = useMemo(() => getSiblingPositions(lines), [lines]);
   const open = tree.key ? getModel().byKey.get(tree.key) : undefined;
@@ -107,7 +116,7 @@ const TextOnlyList = ({ items, isOpen, hasHidden }: TextOnlyListProps) => (
     <summary className="group-title">{`${formatNumber(items.length)} unchanged${hasHidden ? ', not shown' : ''}`}</summary>
     <ul className="unchanged-list">
       {items.map((item) => (
-        <li key={item.key}>{`${formatStoryName(item)} (${item.theme})`}</li>
+        <li key={item.key}>{`${formatStoryName(item)} (${formatCapture(item)})`}</li>
       ))}
     </ul>
   </details>

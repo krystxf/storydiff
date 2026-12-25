@@ -12,7 +12,7 @@ import { attempt, Failure } from './runtime.ts';
 export * from './platforms.ts';
 export * from './story-key.ts';
 
-/** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/lib.ts). */
+/** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/report.ts). */
 const a11yNodeSchema = Schema.Struct({
   target: Schema.Array(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
   html: Schema.String,
@@ -82,7 +82,7 @@ export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
-  /** react-native: the file that defines the story, as in packages/cli/src/lib.ts. iOS and Android have none. */
+  /** react-native: the file that defines the story, as in packages/cli/src/report.ts. iOS and Android have none. */
   file?: string | null;
   diffPixels?: number;
   ratio?: number;
@@ -171,9 +171,10 @@ export const parseJson = Effect.fnUntraced(function* <S extends Schema.Constrain
   );
 });
 
+export const decodePng = (bytes: Uint8Array) => attempt(() => PNG.sync.read(Buffer.from(bytes)));
+
 export const readPng = Effect.fnUntraced(function* (file: string) {
-  const bytes = yield* (yield* FileSystem).readFile(file);
-  return yield* attempt(() => PNG.sync.read(Buffer.from(bytes)));
+  return yield* decodePng(yield* (yield* FileSystem).readFile(file));
 });
 
 export function encodePng({ width, height, data }: Pick<PNG, 'width' | 'height'> & { data: Uint8Array }): Buffer {

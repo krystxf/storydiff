@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-import type { Item } from '../../../lib/model.ts';
+import { getScale, type Item } from '../../../lib/model.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { getMask, paintFocus, paintHighlight } from '../utils/mask.ts';
@@ -14,7 +14,7 @@ type HighlightProps = { item: Item; color: 'highlight' | 'flash' };
 const Highlight = ({ item, color }: HighlightProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shot = item.images?.diff;
-  const scale = getModel().scale;
+  const scale = getScale(getModel(), item);
 
   useEffect(() => {
     let isCurrent = true;
@@ -55,7 +55,7 @@ const FocusDim = ({ item }: FocusProps) => {
       const mask = await getMask(item);
       const canvas = canvasRef.current;
       if (!mask || !canvas || !isCurrent) return;
-      const hasChanges = paintFocus(canvas, { mask, canvasSize: viewport.getCanvas(), scale: getModel().scale });
+      const hasChanges = paintFocus(canvas, { mask, canvasSize: viewport.getCanvas(), scale: getScale(getModel(), item) });
       if (hasChanges) canvas.setAttribute('data-ready', '');
     };
     void paint();

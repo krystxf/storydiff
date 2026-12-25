@@ -33,7 +33,7 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     const r = await storydiff(dev, ['--json']);
     assert.equal(r.status, 0, log(r));
     const json = JSON.parse(r.stdout) as AppResult;
-    assert.deepEqual([json.platform, json.device.name], ['android', AVD]);
+    assert.deepEqual([json.platform, json.devices.map((d) => d.name)], ['android', [AVD]]);
     assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
     assert.match(r.stderr, /Using the Android emulator Pixel_9_API_36/);
     assert.deepEqual(

@@ -1,6 +1,6 @@
 // Outlining the elements of React Native results: they come with `rect`, the element's rectangle on
 // the screenshot in its pixels, and no DOM to find them in. The boxes sit on the canvas over the
-// screenshot, in the canvas's CSS pixels (screenshot pixels over the report's scale), so they move
+// screenshot, in the canvas's CSS pixels (screenshot pixels over the capture's scale), so they move
 // and zoom with it.
 
 import type { A11yNode } from '@storydiff/report-data';

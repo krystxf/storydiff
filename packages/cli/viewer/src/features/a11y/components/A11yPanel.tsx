@@ -26,7 +26,7 @@ const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) 
 
 /** Who checked: axe on the web, storydiff's own checks for stories on a device. */
 const getChecker = () =>
-  getModel().meta.device
+  getModel().meta.devices
     ? { found: 'No issues found', none: 'No accessibility issues found', undecided: 'The checks could not decide these automatically.' }
     : {
         found: 'axe found no issues',

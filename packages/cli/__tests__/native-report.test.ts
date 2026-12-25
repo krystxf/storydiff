@@ -43,7 +43,7 @@ describe('a React Native report', () => {
     const out = path.join(dir, 'out');
     ok(
       script('diff.ts', ['--base', captures('base', 0), '--head', captures('head', 200), '--out', out], dir, {
-        STORYDIFF_CAPTURE: JSON.stringify({ platform: 'react-native', device }),
+        STORYDIFF_CAPTURE: JSON.stringify({ platform: 'react-native', devices: [device] }),
       }),
     );
     report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
@@ -59,7 +59,7 @@ describe('a React Native report', () => {
 
   it('says what it was captured on', () => {
     assert.equal(report.platform, 'react-native');
-    assert.deepEqual(report.device, device);
+    assert.deepEqual(report.devices, [device]);
     assert.deepEqual(report.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
   });
 
@@ -75,7 +75,7 @@ describe('a React Native report', () => {
     assert.match(html, /"label":"working tree \(feature\) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26\.5"/);
     assert.match(
       html,
-      /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility was not checked for these stories\."/,
+      /"platform":"react-native","devices":\[\{"name":"iPhone 17 Pro Max","scale":3\}\],"a11yNote":"Accessibility was not checked for these stories\."/,
     );
     assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
     assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared
@@ -113,6 +113,6 @@ describe('a React Native report', () => {
         PR_NUMBER: '',
       }),
     );
-    assert.match(fs.readFileSync(path.join(out, 'report.html'), 'utf8'), /"scale":2[,}]/);
+    assert.doesNotMatch(fs.readFileSync(path.join(out, 'report.html'), 'utf8'), /"devices":/);
   });
 });

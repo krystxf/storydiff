@@ -21,7 +21,9 @@ research is kept below the first sections, because it is why the checks are buil
 2. **In capture** (`actions/react-native/scripts/capture.ts`, used by the CLI and by the React
    Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
    WebSocket client), `check.ts` checks the tree against the screenshot, and that is then cut to the
-   rows the story draws in. The results go on the
+   rows the story draws in. When the story scrolls, `story.ts` first asks the app to lay it out as high
+   as its content, photographs it in parts as the app moves it up, joins them, and has the app put it
+   back. The results go on the
    story's manifest entry as `a11y`, in the shape axe's results have for web stories
    (`A11yResults` in `../report.ts`), with each node's `rect` in screenshot pixels. `a11y.json` next to
    the manifest says whether anything was checked, and if not, why.
@@ -165,6 +167,10 @@ How it works:
 - The decorator is a class component. Its instance's `_reactInternals` is its fiber. From there
   the probe takes the committed tree (`HostRoot.stateNode.current`) and walks the host fibers:
   `tag` 5 and 6, `type` (`RCTText`, `RCTVirtualText`, `RCTImageView`, …) and `memoizedProps`.
+- For a long screenshot it gives the view that Storybook draws the story in a `minHeight` and a
+  `translateY`, with `nativeFabricUIManager.setNativeProps(stateNode.node, …)` on Fabric or the host
+  instance's `setNativeProps` on Paper. React does not render again for it, and the next story gets a
+  new view.
 - It measures each element with `nativeFabricUIManager.measureInWindow(stateNode.node)` on Fabric,
   or the host instance's `measureInWindow` on Paper. `UIManager.measureInWindow(tag)` is a stub
   under bridgeless (RN 0.88 `BridgelessUIManager.js`).

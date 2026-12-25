@@ -12,7 +12,7 @@ import { before, describe, it } from 'node:test';
 
 import * as Schema from 'effect/Schema';
 
-import { chooseDevice } from '../src/native/device.ts';
+import { chooseDevice, chooseDevices } from '../src/native/device.ts';
 import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
@@ -252,5 +252,14 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     fs.rmSync(path.join(dev.sdk, 'emulator'), { recursive: true });
     const { device } = await inside(dev, () => runEffect(chooseDevice({ device: PHONE }, 'linux')));
     assert.deepEqual(device, { platform: 'android', name: MODEL, phone: PHONE });
+  });
+
+  it('takes several devices, each once, and refuses two of the same name', async () => {
+    const dev = await androidProject({ running: true, phone: true });
+    const choose = (...names: string[]) => inside(dev, () => runEffect(chooseDevices(names, { platform: 'android' })));
+    const names = (await choose('Tablet', AVD, SERIAL)).map((device) => device.name);
+    assert.deepEqual(names, ['Tablet', AVD]);
+    fs.writeFileSync(path.join(dev.state, 'avds'), `${MODEL.toLowerCase()}\n`);
+    await assert.rejects(choose(PHONE, MODEL.toLowerCase()), /"SM-S931B" \(R58M123\) and "sm-s931b" \(sm-s931b\) are too alike/);
   });
 });

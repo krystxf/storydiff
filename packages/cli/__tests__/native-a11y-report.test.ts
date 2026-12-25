@@ -65,7 +65,7 @@ function captures(dir: string, shots: Shot[]): string {
     const file = `${s.id}__light.png`;
     fs.writeFileSync(path.join(dir, file), PNG.sync.write(png));
     const [title = '', name = ''] = s.id.split('--');
-    return { id: s.id, title, name, theme: 'light', file, ...(s.a11y && { a11y: s.a11y }) };
+    return { id: s.id, title, name, theme: 'light', device: device.name, file, ...(s.a11y && { a11y: s.a11y }) };
   });
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
   return dir;
@@ -75,7 +75,7 @@ function captures(dir: string, shots: Shot[]): string {
 function report(name: string, base: Shot[], head: Shot[], a11yNote?: string): { report: Report; html: string } {
   const dir = path.join(tmp, name);
   const out = path.join(dir, 'out');
-  const capture = JSON.stringify({ platform: 'react-native', device, ...(a11yNote && { a11yNote }) });
+  const capture = JSON.stringify({ platform: 'react-native', devices: [device], ...(a11yNote && { a11yNote }) });
   ok(
     script(
       'diff.ts',
@@ -115,11 +115,11 @@ describe('React Native accessibility results in the report', () => {
   const item = (key: string) => checked.report.items.find((i) => i.key === key)!;
 
   it('tells the new issues from the ones the base had, by rule and element', () => {
-    assert.deepEqual(item('button--primary__light').a11y!.newViolations, ['native-text-contrast']);
-    assert.equal(item('button--primary__light').a11y!.newNodes, 1);
-    assert.deepEqual(item('icon--close__light').a11y!.newViolations, ['native-target-size']);
-    assert.deepEqual(item('card--default__light').a11y, { violations: [], incomplete: [], newViolations: [], newNodes: 0 });
-    assert.deepEqual(item('link--primary__light').a11y!.newViolations, [], 'the same issue as in the base');
+    assert.deepEqual(item('button--primary__iPhone-17e__light').a11y!.newViolations, ['native-text-contrast']);
+    assert.equal(item('button--primary__iPhone-17e__light').a11y!.newNodes, 1);
+    assert.deepEqual(item('icon--close__iPhone-17e__light').a11y!.newViolations, ['native-target-size']);
+    assert.deepEqual(item('card--default__iPhone-17e__light').a11y, { violations: [], incomplete: [], newViolations: [], newNodes: 0 });
+    assert.deepEqual(item('link--primary__iPhone-17e__light').a11y!.newViolations, [], 'the same issue as in the base');
     assert.deepEqual(checked.report.a11yTotals, { stories: 3, violations: 4, new: 2 });
     assert.equal(checked.report.a11yNote, undefined, 'checked: no note');
   });
@@ -157,9 +157,9 @@ describe('React Native accessibility results in the report', () => {
   });
 
   it('keeps the screenshot of an unchanged story with issues, to outline them on, and of no other', () => {
-    assert.equal(item('link--primary__light').status, 'unchanged');
-    assert.deepEqual(item('link--primary__light').images, { after: 'link--primary__light.after.webp' });
-    assert.equal(item('card--default__light').images, undefined);
+    assert.equal(item('link--primary__iPhone-17e__light').status, 'unchanged');
+    assert.deepEqual(item('link--primary__iPhone-17e__light').images, { after: 'link--primary__iPhone-17e__light.after.webp' });
+    assert.equal(item('card--default__iPhone-17e__light').images, undefined);
   });
 
   it("keeps each element's rectangle for the page, and no note", () => {
@@ -213,7 +213,7 @@ describe('React Native accessibility results in the report', () => {
     after(() => browser.close());
 
     it('outlines the violating elements over the new screenshot when the panel is open', async () => {
-      await open(checked.html, '#button--primary__light');
+      await open(checked.html, '#button--primary__iPhone-17e__light');
       assert.equal(await page.locator('#stage .a11y-box').count(), 0, 'no boxes while the panel is closed');
       await page.keyboard.press('a');
       await page.locator('#a11y-panel').waitFor();
@@ -323,13 +323,13 @@ describe('React Native accessibility results in the report', () => {
     });
 
     it('outlines a new story, and none for a story without issues', async () => {
-      await open(checked.html, '#icon--close__light');
+      await open(checked.html, '#icon--close__iPhone-17e__light');
       assert.deepEqual(
         (await boxesOnShot('#stage .layer-only')).map((b) => [b.x, b.y, b.width, b.height]),
         [[30, 60, 60, 60]],
       );
       // Unchanged, with the issue the base had too: on its screenshot.
-      await open(checked.html, '#link--primary__light');
+      await open(checked.html, '#link--primary__iPhone-17e__light');
       assert.deepEqual(
         (await boxesOnShot('#stage .layer-only')).map((b) => [b.x, b.y, b.width, b.height]),
         [[120, 150, 150, 45]],
@@ -341,13 +341,13 @@ describe('React Native accessibility results in the report', () => {
 
     it('says how many elements of a rule it does not list', async () => {
       // 25 found, 20 listed: the report of the --json test.
-      await open(path.join(tmp, 'json', 'out', 'storydiff-report.html'), '#list--long__light');
+      await open(path.join(tmp, 'json', 'out', 'storydiff-report.html'), '#list--long__iPhone-17e__light');
       const crowded = page.locator('#a11y-panel .a11y-rule');
       assert.equal(await crowded.locator('.a11y-count').innerText(), '25 elements');
       assert.equal(await crowded.locator('.a11y-node').count(), 20);
       assert.equal(await crowded.locator('.a11y-more').innerText({ timeout: 5000 }), 'and 5 more');
       // A rule that lists all of its elements says nothing.
-      await open(checked.html, '#link--primary__light');
+      await open(checked.html, '#link--primary__iPhone-17e__light');
       assert.equal(await crowded.locator('.a11y-node').count(), 1);
       assert.equal(await crowded.locator('.a11y-more').count(), 0);
     });
@@ -365,7 +365,7 @@ describe('React Native accessibility results in the report', () => {
       // NOTE: there the panel is a sheet over the stage, so opening it does not resize the stage.
       const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
       const narrow = await context.newPage();
-      await narrow.goto(`file://${checked.html}#button--primary__light:swipe`);
+      await narrow.goto(`file://${checked.html}#button--primary__iPhone-17e__light:swipe`);
       await narrow.locator('#stage .divider').waitFor();
       await narrow.keyboard.press('a');
       await narrow.locator('#stage .a11y-boxes').waitFor();
@@ -379,7 +379,7 @@ describe('React Native accessibility results in the report', () => {
 
     it('shows why a story was not checked', async () => {
       const unchecked = path.join(tmp, 'unchecked', 'out', 'storydiff-report.html');
-      await open(unchecked, '#button--primary__light');
+      await open(unchecked, '#button--primary__iPhone-17e__light');
       const panel = await page.locator('#a11y-panel').innerText();
       assert.match(panel, /Accessibility was not checked for this story/);
       assert.match(panel, /The app did not answer storydiff's accessibility probe\./);

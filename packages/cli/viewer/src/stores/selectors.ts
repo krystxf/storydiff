@@ -1,8 +1,9 @@
 // What the page shows, worked out from the state and the report. Nothing here changes them.
 
-import { formatFact, formatStoryName } from '../lib/format.ts';
+import { formatFact, formatList, formatStoryName } from '../lib/format.ts';
 import {
   getIssueCount,
+  getNearest,
   getStoryId,
   getStoryLooks,
   getStoryStatus,
@@ -10,6 +11,7 @@ import {
   getVisualVariants,
   getWorst,
   hasSnapshots,
+  type Axis,
   type Item,
 } from '../lib/model.ts';
 import { getModel, getPosted, viewerStore, type ListState, type ViewerState } from './viewer.ts';
@@ -17,9 +19,31 @@ import { getModel, getPosted, viewerStore, type ListState, type ViewerState } fr
 const { get } = viewerStore;
 
 export const getCurrent = (state: ViewerState = get()): Item | null => (state.key ? (getModel().byKey.get(state.key) ?? null) : null);
+
+const getDistinct = (items: readonly Item[], axis: Axis): string[] => [...new Set(items.flatMap((item) => item[axis] ?? []))];
+/** A capture next to the name of its story: "dark", or "iPhone 17 dark" when there are several devices. */
+export const formatCapture = ({ theme, device }: Pick<Item, Axis>): string =>
+  device && getModel().devices.length > 1 ? `${device} ${theme}` : theme;
+/** The captures that a decision about a story covers: "dark and light themes", and on which devices when there are several. */
+export const formatScope = (items: readonly Item[]): string => {
+  const themes = getDistinct(items, 'theme');
+  const text = `${formatList(themes)} theme${themes.length > 1 ? 's' : ''}`;
+  return getModel().devices.length > 1 ? `${text} on ${formatList(getDistinct(items, 'device'))}` : text;
+};
+/** What a decision covers in a story that changed everywhere. */
+export const formatEverywhere = (): string => `in every theme${getModel().devices.length > 1 ? ' and on every device' : ''}`;
+/** Some captures of a story in its row, as short as it goes: "iPhone 17 · dark + light". No devices when it is all of them. */
+const formatWhich = (items: readonly Item[]): string => {
+  const devices = getDistinct(items, 'device');
+  return [
+    ...(devices.length < getModel().devices.length ? [devices.join(' + ')] : []),
+    ...(getModel().themes.length > 1 ? [getDistinct(items, 'theme').join(' + ')] : []),
+  ].join(' · ');
+};
+
 const isMatch = (state: ListState, item: Item): boolean =>
-  !state.query || `${formatStoryName(item)} ${item.theme}`.toLowerCase().includes(state.query);
-/** A result's filter shows the stories of that result (their worst theme's), each in a theme with that result. */
+  !state.query || `${formatStoryName(item)} ${formatCapture(item)}`.toLowerCase().includes(state.query);
+/** A result's filter shows the stories of that result (their worst capture's), each on a capture with that result. */
 const isInFilter = (state: ListState, item: Item): boolean =>
   state.filter === 'all'
     ? true
@@ -28,15 +52,16 @@ const isInFilter = (state: ListState, item: Item): boolean =>
       : item.status === state.filter && getStoryStatus(getModel(), item) === state.filter;
 export const isPassing = (state: ListState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
 
-/** One capture per story that passes the filter and the search: the open one, else the one in the current theme, else the first. */
+/** One capture per story that passes the filter and the search: the open one, else, of those that changed when any did,
+ *  the nearest to the current theme and device. */
 export const getShown = (state: ListState = get()): Item[] => {
   const stories = [...new Set(getModel().browsable.map(getStoryId))];
   return stories.flatMap((story) => {
     const all = getModel().variants.get(story) ?? [];
     const passing = all.filter((v) => isPassing(state, v));
-    const [first] = passing;
-    if (!first) return [];
-    return [all.find((v) => v.key === state.key) ?? passing.find((v) => v.theme === state.theme) ?? first];
+    const visual = passing.filter((v) => v.status !== 'unchanged');
+    const nearest = getNearest(state, visual.length ? visual : passing);
+    return nearest ? [all.find((v) => v.key === state.key) ?? nearest] : [];
   });
 };
 /** The text-only unchanged stories the list shows under the tree. */
@@ -84,23 +109,22 @@ export const getPostedState = (item: Item): 'approved' | 'rejected' | null => {
 export const isUndecided = (state: ViewerState, item: Item): boolean =>
   getStoryState(state, item) === 'open' && getPostedState(item) !== 'approved';
 
-/** Review mode, an undecided story that was (partly) approved before: which themes are asked about again, and why. */
+/** Review mode, an undecided story that was (partly) approved before: which captures are asked about again, and why. */
 const formatReopened = (state: ListState, item: Item): string => {
   const all = getToReview(getModel(), item);
   const open = all.filter((v) => !isDecided(state, v));
   const hasChanged = open.some((v) => !!v.look && !!state.review?.changedSince.has(v.look));
   if (!open.length || (open.length === all.length && !hasChanged)) return '';
-  const themes = getModel().themes.length > 1 ? `${open.map((v) => v.theme).join(' + ')} ` : '';
-  return hasChanged ? `${themes}changed since you approved` : `${themes}not approved yet`;
+  return `${formatWhich(open)} ${hasChanged ? 'changed since you approved' : 'not approved yet'}`.trim();
 };
 
-/** A row's second line: the themes that need a look (when there are several), then what changed in the shown one. */
+/** A row's second line: the captures that need a look (when there are several), then what changed in the shown one. */
 export const formatRowSub = (state: ListState, item: Item): string => {
   const worst = getWorst(getModel(), item);
   const reopened = state.review && getStoryState(state, item) === 'open' ? formatReopened(state, item) : '';
   if (reopened) return `${reopened} · ${formatFact(worst)}`;
   const visual = getVisualVariants(getModel(), item);
-  const themes = getModel().themes.length > 1 && visual.length ? `${visual.map((v) => v.theme).join(' + ')} · ` : '';
+  const which = visual.length ? formatWhich(visual) : '';
   const mark = isStoryViewed(state, item)
     ? state.review
       ? 'Approved · '
@@ -110,7 +134,7 @@ export const formatRowSub = (state: ListState, item: Item): string => {
       : getMessage(state, item)
         ? 'Commented · '
         : '';
-  return `${mark}${themes}${formatFact(item.status === 'unchanged' ? worst : item)}`;
+  return `${mark}${which && `${which} · `}${formatFact(item.status === 'unchanged' ? worst : item)}`;
 };
 
 export type Progress = {

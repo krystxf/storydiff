@@ -3,7 +3,7 @@
 
 import { NARROW_QUERY } from '../hooks/useMediaQuery.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
-import { goToNextUnviewed, showNextTheme, stepStory } from '../stores/navigation.ts';
+import { goToNextUnviewed, stepStory, switchToNext } from '../stores/navigation.ts';
 import { setShortcutsOpen, togglePalette } from '../stores/overlays.ts';
 import { askComment, askReject } from '../stores/reviewDialogs.ts';
 import { markViewed } from '../stores/viewed.ts';
@@ -37,7 +37,8 @@ export const SHORTCUT_ACTIONS = {
   next: () => stepStory(1),
   prev: () => stepStory(-1),
   nextOpen: goToNextUnviewed,
-  theme: showNextTheme,
+  theme: () => switchToNext('theme'),
+  device: () => switchToNext('device'),
   mode2up: () => setMode(MODES[0].id),
   mode1up: () => setMode(MODES[1].id),
   modeSwipe: () => setMode(MODES[2].id),

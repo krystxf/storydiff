@@ -1,5 +1,5 @@
 // What the viewer keeps in this browser, under the keys every version of the report has used
-// (storydiff-viewed, storydiff-theme, storydiff-a11y, storydiff-diff, storydiff-live,
+// (storydiff-viewed, storydiff-theme, storydiff-device, storydiff-a11y, storydiff-diff, storydiff-live,
 // storydiff-hue), so that marks and settings survive an update. The collapsed folders are kept
 // per Storybook (storydiff-collapsed:<repository or a hash of its folders>); a report reads its own
 // from the older storydiff-collapsed, shared by all, until it has a list of its own.

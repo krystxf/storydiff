@@ -4,6 +4,7 @@
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
+import { safe } from '../lib.ts';
 import type { Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
@@ -12,6 +13,8 @@ import { loadSimulators } from './shared.ts';
 import { deviceScale, listDevices, prepareDevice as prepareSimulator, resolveDevice, simulatorProblem, type Device } from './simulator.ts';
 
 export type ChosenDevice = ({ platform: 'ios' } & Device) | { platform: 'android'; name: string; /** Its adb serial. */ phone?: string };
+
+const idOf = (device: ChosenDevice): string => (device.platform === 'ios' ? device.udid : (device.phone ?? device.name));
 
 /** A device that is ready for the capture. */
 export type ReadyDevice = { platform: 'ios' | 'android'; name: string; isPhone: boolean } & ReadyEmulator;
@@ -89,6 +92,24 @@ export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platfo
     warning: isDefault ? `Using the Android emulator ${name}. Choose one with --device "<name>".` : undefined,
   };
   return choice;
+});
+
+/** The devices of these names, each once, or the default one. All are chosen before the first of them boots. */
+export const chooseDevices = Effect.fnUntraced(function* (names: readonly string[], options: Pick<Wanted, 'os' | 'platform'>) {
+  const byName = new Map<string, ChosenDevice>();
+  for (const wanted of names.length ? names : [undefined]) {
+    const { device, warning } = yield* chooseDevice({ ...options, device: wanted });
+    if (warning) console.warn(`\n! ${warning}`);
+    // A folder of each name holds the screenshots, and most disks of a Mac take "A" and "a" for one folder.
+    const key = safe(device.name).toLowerCase();
+    const same = byName.get(key);
+    if (same && idOf(same) !== idOf(device))
+      return yield* new Failure({
+        message: `"${same.name}" (${idOf(same)}) and "${device.name}" (${idOf(device)}) are too alike: the report tells devices apart by name. Rename one, or use one of them.`,
+      });
+    byName.set(key, device);
+  }
+  return [...byName.values()];
 });
 
 /**

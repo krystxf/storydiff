@@ -25,9 +25,12 @@ export const getFolders = (title: string | undefined): string[] => {
   return parts.length ? parts : ['Stories'];
 };
 
-/** A story is captured once per theme: the story a capture belongs to. */
+/** What a story is captured in several of: the toolbar has a switch for each. */
+export type Axis = 'theme' | 'device';
+
+/** A story is captured once per theme and device: the story a capture belongs to. */
 export const getStoryId = (item: Item): string =>
-  item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key;
+  item.id ?? (item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key);
 const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
 /** An unchanged story there is something to show of: rendered (web), or its screenshot (React Native). */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
@@ -70,8 +73,6 @@ export const countStories = (node: TreeNode): number =>
 export type Model = {
   meta: ReportMeta;
   styles: Readonly<Record<string, string>>;
-  /** Screenshots are taken at this scale. */
-  scale: number;
   items: readonly Item[];
   /** What a reviewer looks at: changed, added and removed captures, in that order. */
   visual: readonly Item[];
@@ -82,6 +83,8 @@ export type Model = {
   textOnly: readonly Item[];
   /** The themes, in the order they first appear. */
   themes: readonly string[];
+  /** The names of the devices, in the order they were asked for; none for the web. */
+  devices: readonly string[];
   withIssues: readonly Item[];
   /** The captures that failed: not compared, and in none of the lists and counts here. */
   errors: readonly CaptureError[];
@@ -90,14 +93,15 @@ export type Model = {
   /** One capture per story that needs a decision, in the order of the list. */
   reviewStories: readonly Item[];
   byKey: ReadonlyMap<string, Item>;
+  /** Each story's captures, by device and then theme. */
   variants: ReadonlyMap<string, readonly Item[]>;
-  /** Each story's result: the worst of its themes' (changed before added, removed, unchanged). */
+  /** Each story's result: the worst of its captures' (changed before added, removed, unchanged). */
   storyStatus: ReadonlyMap<string, DiffStatus>;
-  /** The stories (not the captures: a story is captured once per theme) by result. */
+  /** The stories (not the captures: a story is captured once per theme and device) by result. */
   count: Readonly<Record<DiffStatus, number>>;
   /** All the stories, the text-only ones too. */
   storyCount: number;
-  /** How many stories could not be captured in some theme. */
+  /** How many stories could not be captured in some theme or on some device. */
   failedCount: number;
 };
 
@@ -122,22 +126,26 @@ export const createModel = (data: ReportData, reviewed: readonly DiffStatus[] = 
   const visual = items.filter((item) => item.status !== 'unchanged').sort((a, b) => getStatusRank(a.status) - getStatusRank(b.status));
   const unchanged = items.filter((item) => item.status === 'unchanged');
   const browsable = flattenTree(createTree([...visual, ...unchanged.filter(isBrowsable)]));
+  const themes = [...new Set(browsable.map((item) => item.theme))];
+  const devices = (data.meta.devices ?? []).map(({ name }) => name);
+  const byDeviceAndTheme = (a: Item, b: Item): number =>
+    devices.indexOf(a.device ?? '') - devices.indexOf(b.device ?? '') || themes.indexOf(a.theme) - themes.indexOf(b.theme);
   return {
     meta: data.meta,
     styles: data.styles || {},
-    scale: data.meta.scale || 2,
     items,
     visual,
     unchanged,
     browsable,
     textOnly: unchanged.filter((item) => !isBrowsable(item)),
-    themes: [...new Set(browsable.map((item) => item.theme))],
+    themes,
+    devices,
     withIssues: browsable.filter((item) => getIssueCount(item) > 0),
     errors: data.errors ?? [],
     reviewed,
     reviewStories: [...new Map(visual.filter((item) => reviewed.includes(item.status)).map((item) => [getStoryId(item), item])).values()],
     byKey: new Map(browsable.map((item) => [item.key, item])),
-    variants: groupVariants(browsable),
+    variants: groupVariants([...browsable].sort(byDeviceAndTheme)),
     storyStatus,
     count: { changed: countOf('changed'), added: countOf('added'), removed: countOf('removed'), unchanged: countOf('unchanged') },
     storyCount: storyStatus.size,
@@ -145,18 +153,39 @@ export const createModel = (data: ReportData, reviewed: readonly DiffStatus[] = 
   };
 };
 
-/** A story's result, the worst of its themes'. */
+/** Screenshot pixels per CSS pixel: a web story is captured at 2x, one on a device at its screen's scale. */
+export const getScale = (model: Model, item: Item): number => model.meta.devices?.find(({ name }) => name === item.device)?.scale ?? 2;
+
+/** A story's result, the worst of its captures'. */
 export const getStoryStatus = (model: Model, item: Item): DiffStatus => model.storyStatus.get(getStoryId(item)) ?? item.status;
-/** A story's captures, one per theme. */
+/** A story's captures, one per theme and device. */
 export const getVariants = (model: Model, item: Item): readonly Item[] => model.variants.get(getStoryId(item)) ?? [item];
+/** Of some captures of a story, the one most like what the reader looks at: on that device in that theme, else on the
+ *  device, else in the theme. */
+export const getNearest = (at: Partial<Pick<Item, Axis>>, items: readonly Item[]): Item | undefined =>
+  items.find((v) => v.device === at.device && v.theme === at.theme) ??
+  items.find((v) => v.device === at.device) ??
+  items.find((v) => v.theme === at.theme) ??
+  items[0];
+/** What the switch of an axis offers for a story: the capture that each of its themes (or devices) opens. */
+export const getChoices = (model: Model, item: Item, axis: Axis): Item[] => {
+  const all = getVariants(model, item);
+  return [...new Set(all.map((v) => v[axis]))].flatMap(
+    (value) =>
+      getNearest(
+        { ...item, [axis]: value },
+        all.filter((v) => v[axis] === value),
+      ) ?? [],
+  );
+};
 /** The capture with the most to look at: changed before added, removed, unchanged. */
 export const getWorst = (model: Model, item: Item): Item =>
   getVariants(model, item).reduce((worst, v) => (getStatusRank(v.status) < getStatusRank(worst.status) ? v : worst));
-/** The themes of a story that something happened in. */
+/** The captures of a story that something happened in. */
 export const getVisualVariants = (model: Model, item: Item): Item[] => getVariants(model, item).filter((v) => v.status !== 'unchanged');
-/** A story's captures that need a look: the themes it changed in. */
+/** A story's captures that need a look: the themes and devices it changed in. */
 export const getToReview = (model: Model, item: Item): Item[] => getVariants(model, item).filter((v) => model.reviewed.includes(v.status));
-/** The captures a decision about this story covers: every theme it changed in. */
+/** The captures a decision about this story covers: every one that changed. */
 export const getStoryLooks = (model: Model, item: Item): string[] =>
   getToReview(model, item)
     .map((v) => v.look)

@@ -212,7 +212,7 @@ export const buildsOf = (dev: FakeDevice): [folder: string, args: string][] =>
     .map((line) => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)]);
 export type AppResult = {
   platform: string;
-  device: { name: string };
+  devices: { name: string }[];
   totals: unknown;
   accessibility: { checked: boolean; reason: string };
 };

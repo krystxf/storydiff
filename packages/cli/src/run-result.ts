@@ -6,7 +6,7 @@ import type { BaseCommit } from './base-commit.ts';
 import { a11yIssues } from './lib.ts';
 import type { MadeReport } from './make-report.ts';
 import type { Report } from './report.ts';
-import { printable, type ReviewResult } from './review/result.ts';
+import { captureName, printable, type ReviewResult } from './review/result.ts';
 
 export type ReviewOutcome = {
   // `errors`: nothing is rejected or left open, but a story could not be captured, so the review did not pass.
@@ -71,6 +71,7 @@ export function jsonResult(
       title: i.title,
       name: i.name,
       theme: i.theme,
+      device: i.device,
       status: i.status,
       diffPixels: i.diffPixels,
       ratio: i.ratio,
@@ -80,13 +81,21 @@ export function jsonResult(
   return {
     version: 1,
     platform: report.platform,
-    ...(report.device && { device: report.device }),
+    ...(report.devices && { devices: report.devices }),
     base: `${baseLabel}@${baseSha}`,
     report: isWritten ? reportHtml : undefined,
     reportJson,
     totals: report.totals,
     changes,
-    errors: (report.errors ?? []).map(({ key, title, name, theme, side, error }) => ({ key, title, name, theme, side, error })),
+    errors: (report.errors ?? []).map(({ key, title, name, theme, device, side, error }) => ({
+      key,
+      title,
+      name,
+      theme,
+      device,
+      side,
+      error,
+    })),
     ...(a11y ? { a11y } : {}),
     // Never "0 issues" for a run that checked nothing.
     ...(report.platform !== 'web' && !a11y
@@ -107,7 +116,7 @@ export function printTotals({ totals, errors = [] }: Report, shortBase: string):
     const where = { base: `on ${shortBase}`, head: 'in your working tree', both: 'on either side' };
     console.warn(`\n! Not compared: ${errors.length} screenshot${errors.length === 1 ? '' : 's'} could not be taken`);
     for (const e of errors) {
-      console.warn(printable(`  ✗ ${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`));
+      console.warn(printable(`  ✗ ${e.title} › ${e.name} [${captureName(e)}], ${where[e.side]}: ${e.error.split('\n')[0]}`));
     }
   }
 }
