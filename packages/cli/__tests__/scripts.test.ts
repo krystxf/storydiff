@@ -21,10 +21,13 @@ import {
   PAGE_WIDTH,
   PR_ENV,
   SCALE,
+  buildStorybook,
   captureAndDiff,
+  manifestOf,
   ok,
   readJson,
   readPng,
+  reportOf,
   root,
   run,
   script,
@@ -312,6 +315,33 @@ describe('capture → diff → reports', () => {
     it('totals the head stories only', () => {
       // card, ghost and tooltip, in 2 themes each; the card's and the tooltip's are new; the removed story is not counted.
       assert.deepEqual(report.a11yTotals, { stories: 6, violations: 6, new: 4 });
+    });
+
+    it('compares every element of a rule, also those after the 20 that it stores', () => {
+      const dir = path.join(work, 'many');
+      const image = (id: string) => `<img id="${id}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">`;
+      const images = Array.from({ length: 24 }, (_, i) => image(`image-${i}`));
+      const inShadow = `<div id="host"><template shadowrootmode="open">${image('inner')}</template></div>`;
+      const story = { id: 'gallery--default', title: 'Gallery', name: 'Default', width: 1, height: 1, color: '#fff' };
+      // The head fixes the first of 25, so the 21st is among its first 20.
+      for (const [side, shown] of [
+        ['base', images],
+        ['head', images.slice(1)],
+      ] as const) {
+        buildStorybook(path.join(dir, side), [story]);
+        const built = path.join(dir, side, 'storybook-static');
+        fs.writeFileSync(
+          path.join(built, 'iframe.html'),
+          `<!doctype html><body><div id="storybook-root">${shown.join('')}${inShadow}</div></body>`,
+        );
+        ok(script('capture.ts', ['--static', built, '--out', path.join(dir, `shots-${side}`), '--themes', 'light'], dir));
+      }
+      const [rule] = manifestOf(path.join(dir, 'shots-base'))[0]?.a11y?.violations ?? [];
+      assert.equal(rule?.nodes.length, 20);
+      assert.equal(rule.allTargets?.length, 25);
+      assert.deepEqual(rule.allTargets.at(-1), [['#host', '#inner']]); // a shadow root
+      ok(script('diff.ts', ['--base', 'shots-base', '--head', 'shots-head', '--out', 'out'], dir));
+      assert.deepEqual(reportOf(path.join(dir, 'out')).a11yTotals, { stories: 1, violations: 24, new: 0 });
     });
 
     it('leaves it out with --no-a11y or STORYDIFF_A11Y=false', () => {
