@@ -31,7 +31,7 @@ function endSvgAnimations(): void {
   const roots: ParentNode[] = [document];
   for (const root of roots) {
     for (const { shadowRoot } of root.querySelectorAll('*')) if (shadowRoot) roots.push(shadowRoot);
-    const ending = ':is(animate, animateTransform, set)[fill="freeze"]:not([repeatCount="indefinite"])';
+    const ending = ':is(animate, animateTransform, set)[fill="freeze"]:not([repeatCount="indefinite"], [additive="sum"])';
     for (const animation of root.querySelectorAll<SVGAnimationElement>(ending)) {
       const [name, type, values, to] = ['attributeName', 'type', 'values', 'to'].map((attr) => animation.getAttribute(attr));
       const last = (values ?? to ?? '').split(';').findLast((value) => value.trim());
