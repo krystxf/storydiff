@@ -5,6 +5,8 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    margin: 0 -6px; /* room for the focus rings and the list's margin, which the scroller would cut */
+    padding: 0 6px;
     overflow-y: auto; /* a window too short for the least height of the tree and the comments */
   }
   .brand {
