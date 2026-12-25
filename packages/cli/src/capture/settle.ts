@@ -32,8 +32,7 @@ function endSvgAnimations(): void {
   for (const root of roots) {
     for (const { shadowRoot } of root.querySelectorAll('*')) if (shadowRoot) roots.push(shadowRoot);
     // A <set> without a duration or an end stays too.
-    const ending =
-      ':is(animate, animateTransform, set)[fill="freeze"]:not([repeatCount="indefinite"], [additive="sum"]), set:not([dur], [end])';
+    const ending = ':is(animate, animateTransform, set)[fill="freeze"]:not([additive="sum"]), set:not([dur], [end])';
     for (const animation of root.querySelectorAll<SVGAnimationElement>(ending)) {
       const [name, type, values, to] = ['attributeName', 'type', 'values', 'to'].map((attr) => animation.getAttribute(attr));
       const last = (values ?? to ?? '').split(';').findLast((value) => value.trim());

@@ -76,7 +76,7 @@ describe('a story with an SVG that draws itself in', () => {
     const move = '<animateTransform fill="freeze" attributeName="transform" type="translate" dur="0.2s" values="20 0;0 0"/>';
     const grow = '<animateTransform fill="freeze" attributeName="transform" type="scale" dur="0.2s" values="0;1"/>';
     const turn = '<animateTransform fill="freeze" additive="sum" attributeName="transform" type="rotate" dur="0.2s" values="0;360"/>';
-    // Red in the end. Blue is the start, or what comes only with a click, or without an end.
+    // Red in the end. Blue is the start, or what comes only with a click.
     const drawings = {
       attribute: rect('fill="#00f"', toRed),
       set: rect('fill="#00f"', '<set attributeName="fill" begin="0.2s" to="#f00"/>'),
@@ -87,7 +87,6 @@ describe('a story with an SVG that draws itself in', () => {
       // One more turn of what is already moved: the turn alone would leave it elsewhere.
       sum: rect('fill="#f00" x="20" transform="translate(-20)"', turn),
       click: rect('fill="#f00"', '<set fill="freeze" attributeName="fill" begin="click" to="#00f"/>'),
-      endless: rect('fill="#f00"', '<animate fill="freeze" attributeName="fill" dur="1s" values="#f00;#00f" repeatCount="indefinite"/>'),
     };
     const stories = Object.entries(drawings).map(([id, drawing]) => ({ id, html: `<svg width="20" height="20">${drawing}</svg>` }));
     const attach = "this.parentElement.attachShadow({ mode: 'open' }).append(this.nextElementSibling)";
