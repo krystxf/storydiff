@@ -72,8 +72,8 @@ const imageReader = Effect.fnUntraced(function* (dir: string, pr: string) {
       const webp = yield* Effect.orElseSucceed(toWebp, () => png); // keep the PNG
       if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
     }
-    // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
-    // not list WebP among the files that a comment takes.
+    // Only for a local run: on a pull request nobody keeps these files, and writing the report again
+    // below would drop its `build`.
     if (type === 'webp' && !pr) {
       const webpFile = file.replace(/png$/, 'webp');
       yield* fs.writeFile(path.join(dir, webpFile), bytes);

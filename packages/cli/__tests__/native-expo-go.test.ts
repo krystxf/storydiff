@@ -10,9 +10,12 @@ import path from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as TestClock from 'effect/testing/TestClock';
 
 import { fakeCommands, type Answer } from '../../native-core/__tests__/fake-commands.ts';
+import { lockOut } from '../src/folder-lock.ts';
 import { cachedExpoGo, ensureExpoGo, ensureExpoGoOnAndroid, expoSdk } from '../src/native/expo-go.ts';
 import { androidProject, inside, installExpo, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
@@ -82,6 +85,39 @@ describe('Expo Go on a simulator that has none', () => {
     const installed = await install(t, unpack, () => new Response('archive'));
     assert.equal(installed, 'Library/Caches/storydiff/expo-go/Expo-Go-58.0.9.tar.app');
     assert.ok(fs.existsSync(path.join(os.homedir(), installed, 'Info.plist')));
+  });
+
+  it('is waited for while another run downloads it, and not downloaded again', async (t) => {
+    const home = tempDir('storydiff-expo-home-');
+    t.mock.method(os, 'homedir', () => home);
+    t.mock.method(os, 'tmpdir', () => home);
+    const cache = path.join(home, 'Library/Caches/storydiff/expo-go');
+    const installed: string[] = [];
+    const commands = fakeCommands((_command, ...args) => {
+      if (args[1] !== 'install') return { code: 1 };
+      installed.push(args[3] ?? '');
+      return {};
+    });
+    await Effect.gen(function* () {
+      // The lock file of a run in another process: this process does not keep itself out.
+      const names = lockOut(cache, '').pipe(Effect.andThen(Effect.sync(() => fs.readdirSync(home))), Effect.scoped);
+      const lock = path.join(home, String(yield* names).replace(`.${process.pid}.`, `.${process.ppid}.`));
+      fs.writeFileSync(lock, '');
+      const ensuring = yield* Effect.forkChild(ensureExpoGo('UDID', app, () => {}));
+      yield* TestClock.adjust('1 minute');
+      assert.deepEqual(installed, []);
+      const whole = path.join(cache, 'Expo-Go-58.0.9.tar.app');
+      fs.mkdirSync(whole, { recursive: true });
+      fs.writeFileSync(path.join(whole, 'Info.plist'), '');
+      fs.rmSync(lock);
+      yield* TestClock.adjust('1 second');
+      yield* Fiber.join(ensuring);
+      assert.deepEqual(installed, [whole]);
+    }).pipe(
+      Effect.provide([commands, TestClock.layer()]),
+      Effect.provideService(FetchHttpClient.Fetch, () => assert.fail('downloaded')),
+      runEffect,
+    );
   });
 
   it('blames the connection only for what the connection did', async (t) => {
