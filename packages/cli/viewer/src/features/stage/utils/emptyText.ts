@@ -22,13 +22,13 @@ export const getEmptyText = (
     const others = count.unchanged ? 'What was compared looks the same as on the base branch. ' : '';
     return {
       title: 'Not everything was compared',
-      text: `${others}${formatStoryCount(failedCount)} could not be captured, and may have changed: the list names them.`,
+      text: `${others}${formatStoryCount(failedCount)} could not be captured, and may have changed: the list says which.`,
     };
   }
   return {
     title: 'No visual changes',
     text: count.unchanged
-      ? `All ${formatStoryCount(count.unchanged)} look the same as on the base branch.`
+      ? `Compared ${formatStoryCount(count.unchanged)} with the base branch: nothing changed.`
       : 'There are no stories in this report.',
   };
 };

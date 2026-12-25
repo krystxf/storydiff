@@ -30,15 +30,16 @@ describe('the empty stage', () => {
   it('says that nothing changed only when everything was compared, and counts stories, not captures', () => {
     assert.deepEqual(getEmptyText(modelOf(same), 'all'), {
       title: 'No visual changes',
-      text: 'All 2 stories look the same as on the base branch.',
+      text: 'Compared 2 stories with the base branch: nothing changed.',
     });
+    assert.equal(getEmptyText(modelOf(same.slice(0, 2)), 'all').text, 'Compared 1 story with the base branch: nothing changed.');
     assert.deepEqual(getEmptyText(modelOf(same, [fail('c', 'light'), fail('c', 'dark')]), 'all'), {
       title: 'Not everything was compared',
-      text: 'What was compared looks the same as on the base branch. 1 story could not be captured, and may have changed: the list names them.',
+      text: 'What was compared looks the same as on the base branch. 1 story could not be captured, and may have changed: the list says which.',
     });
     assert.deepEqual(getEmptyText(modelOf([], [fail('c', 'light'), fail('d', 'light')]), 'all'), {
       title: 'Not everything was compared',
-      text: '2 stories could not be captured, and may have changed: the list names them.',
+      text: '2 stories could not be captured, and may have changed: the list says which.',
     });
     assert.equal(getEmptyText(modelOf([]), 'all').text, 'There are no stories in this report.');
   });
