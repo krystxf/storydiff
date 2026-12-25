@@ -438,6 +438,7 @@ describe('npm package', () => {
         'actions/ios/scripts/capture.js',
         'actions/android/scripts/capture.js',
         'actions/react-native/scripts/capture.js',
+        'packages/native-core/scripts/android.js',
         'packages/native-core/scripts/simulators.js',
         'packages/native-core/scripts/lib.js',
         'packages/native-core/scripts/same-screen.js',
