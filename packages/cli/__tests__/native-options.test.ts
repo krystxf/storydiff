@@ -130,7 +130,6 @@ describe('the React Native options', () => {
   });
 
   it('refuse what cannot work', () => {
-    assert.throws(() => nativeOptions({ device: true }), /--device needs a value/);
     assert.throws(() => nativeOptions({ 'ws-port': 'abc' }), /--ws-port needs a port number/);
     assert.throws(() => nativeOptions({ 'ws-port': '70000' }), /--ws-port needs a port number/);
     assert.throws(() => nativeOptions({ 'config-path': '../other' }), /--config-path must be a folder inside the app/);

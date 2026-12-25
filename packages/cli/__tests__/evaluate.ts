@@ -28,10 +28,7 @@ export const item = (over: Partial<Item>): Item => ({
 export const reportOf = (items: ReportItem[]) => {
   const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
   for (const i of items) totals[i.status]++;
-  const imageUrls = Object.fromEntries(
-    items.flatMap((i) => Object.values(i.images ?? {})).map((f) => [f, `https://github.example/user-attachments/${f}`]),
-  );
-  return { totals, items, minPixels: 20, threshold: 0.1, imageUrls } satisfies Report;
+  return { totals, items, minPixels: 20, threshold: 0.1 } satisfies Report;
 };
 export const COMMIT = 'c'.repeat(40);
 export const entry = (i: Item, verdict: ReviewEntry['verdict'] = 'approved', message?: string): ReviewEntry => ({
@@ -77,7 +74,7 @@ export function pullRequest() {
   const review = (who: FakeUser | string, ...entries: ReviewEntry[]) => gh.comment(who, write({ commit: COMMIT, stories: entries }));
   const last = () => [gh.statuses.at(-1)?.state, gh.statuses.at(-1)?.description];
   beforeEach(() => {
-    gh.codeowners = undefined;
+    gh.codeowners = {};
     gh.canReadFiles = true;
     gh.comments = [];
     gh.statuses = [];
@@ -87,6 +84,7 @@ export function pullRequest() {
     gh.deleteError = 0;
     gh.createsLeft = Infinity;
     gh.commentsError = 0;
+    gh.afterComments = () => {};
     gh.pageInfo = undefined;
     gh.statusError = 0;
   });
