@@ -175,6 +175,9 @@ export function github({ token, repo, pr, headSha }: Target) {
       }
       const { hasNextPage, endCursor } = comments.pageInfo;
       after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;
+      if (typeof hasNextPage !== 'boolean' || (hasNextPage && !after)) {
+        return yield* new GitHubError({ message: "GitHub's answer does not say whether there are more comments" });
+      }
     } while (after);
     return editors;
   });
