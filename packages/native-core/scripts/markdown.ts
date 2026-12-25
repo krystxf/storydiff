@@ -16,17 +16,13 @@ export const plain = (text: unknown): string =>
     .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
     .trim();
-/** Text for a code span, where GitHub shows entities as they are written. */
-export const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
-/** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
+/** A code span that shows `text` exactly as written (on one line), backticks included. */
 export const literal = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();
   const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
   return `${ticks}${pad}${line}${pad}${ticks}`;
 };
-/** One line of a ``` fence: shown as written; it cannot close the fence, which needs a line of its own. */
-export const oneLine = (text: unknown): string => String(text).replace(/\s+/g, ' ').trim();
 /** A URL in an HTML attribute, a Markdown link or a table cell: nothing in it ends any of them early. */
 export const url = (href: unknown): string =>
   String(href)

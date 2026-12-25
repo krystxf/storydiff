@@ -2,20 +2,20 @@
 // remove temporary upload comments after the sticky report references the assets. Attachments live independently of Git.
 //
 // CLI:  node publish-attachments.ts [--cleanup]
-// Env:  STORYDIFF_FLAVOR, GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN (the attachment token)  (required)
-//       REPORT (default .<flavor id>/out/report.json), STATUS_TOKEN, HEAD_SHA
+// Env:  GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN (the attachment token)  (required)
+//       STORYDIFF_FLAVOR (required in the native actions)
+//       REPORT (default .<status context>/out/report.json), STATUS_TOKEN, HEAD_SHA
 
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
 import { attempt, Failure, output, runMain } from './runtime.ts';
-import { setProgress } from './status.ts';
+import { setProgress, statusContext } from './status.ts';
 
-const flavor = currentFlavor();
+const context = statusContext();
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
 const parseJson = (json: string) => attempt((): unknown => JSON.parse(json));
 
@@ -54,7 +54,7 @@ const main = Effect.gen(function* () {
     return yield* new Failure({ message: 'GitHub CLI with gh pr comment --attach support is required; upgrade gh.' });
   }
   const fs = yield* FileSystem;
-  const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
+  const reportPath = process.env.REPORT || `.${context}/out/report.json`;
   const commentsPath = path.join(path.dirname(reportPath), 'upload-comments.json');
 
   if (process.argv.includes('--cleanup')) {
@@ -106,7 +106,7 @@ const main = Effect.gen(function* () {
     // Collapse the images so the temporary upload comment stays compact in the PR timeline.
     yield* fs.writeFileString(
       bodyFile,
-      `<details><summary>Uploading ${flavor.id} images · ${progress}…</summary>\n\n` +
+      `<details><summary>Uploading ${context} images · ${progress}…</summary>\n\n` +
         localFiles.map((file, i) => `![storydiff-${i}](${file})`).join('\n') +
         '\n\n</details>',
     );

@@ -116,6 +116,11 @@ describe('reading an upload comment back', () => {
   });
 });
 
+it('publish-attachments.ts is the same file in native-core, which has its own copy', () => {
+  const read = (file: string): string => fs.readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
+  assert.equal(read('native-core/scripts/publish-attachments.ts'), read('cli/src/publish-attachments.ts'));
+});
+
 describe('the attachment token', () => {
   it('is not needed when there is no image to upload: Dependabot does not get it', () => {
     const input = { ...REPORT, totals: { ...REPORT.totals, added: 0 }, items: [] };

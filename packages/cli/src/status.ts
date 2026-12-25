@@ -13,7 +13,8 @@ import { messageOf } from './errors.ts';
 
 /** GitHub Enterprise Server has its own. */
 export const API = process.env.GITHUB_API_URL || 'https://api.github.com';
-export const STATUS_CONTEXT = 'storydiff';
+/** The name of the commit status, and of the work folder. A function because native-core's differs per action. */
+export const statusContext = (): string => 'storydiff';
 
 /**
  * The authorization header. fetch() repeats a header that it refuses in its error, token and all, so
@@ -52,7 +53,7 @@ export async function setProgress(state: 'pending' | 'error', description: strin
   try {
     const res = await send(token, 'POST', `${API}/repos/${repo}/statuses/${sha}`, {
       state,
-      context: STATUS_CONTEXT,
+      context: statusContext(),
       description: description.slice(0, 140),
       target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
     });
