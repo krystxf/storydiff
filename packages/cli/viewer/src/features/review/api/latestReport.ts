@@ -34,7 +34,7 @@ const goTo = (goingTo: LatestBuild): void => {
   location.assign(`${url}${hash}`);
 };
 
-/** Look for a newer report now, whenever the reader comes back to the page, and for two minutes after each. Returns a function that stops. */
+/** Look for a newer report now, and whenever the reader comes back to the page. Returns a function that stops. */
 export const startLatestReport = (): (() => void) => {
   const { reviewData } = viewerStore.get();
   if (reviewData.kind !== 'data' || reviewData.data.isPrivate) return () => {};
@@ -42,20 +42,27 @@ export const startLatestReport = (): (() => void) => {
   // NOTE: from the link, which anyone can write: it names one build, and says nothing about later ones.
   const wentTo = readDraft(location.hash)?.to;
   let askedAt = -Infinity;
+  /** Questions left to ask since the reader came: the report with a review that was just posted takes about a minute,
+   *  and they may wait for it here. */
+  let left = 0;
   let usedAt = -Infinity;
   let isAway = true;
   const listening = new AbortController();
   const { signal } = listening;
 
-  const askAgain = (): void => void (askedAt = -Infinity);
+  const askAgain = (): void => {
+    askedAt = -Infinity;
+    left += 1;
+  };
   const isInUse = (): boolean => isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft();
   const look = Effect.fnUntraced(
     function* (isReturn: boolean) {
       // NOTE: never under the reader's hands. The next look asks again.
       const isBusy = (): boolean => isInUse() || (!isReturn && performance.now() - usedAt < WORK_MS);
       // NOTE: a hidden page leaves the question to the moment the reader returns: it can be asked once a minute.
-      if (document.hidden || isBusy() || performance.now() - askedAt < PAUSE_MS) return;
+      if (!left || document.hidden || isBusy() || performance.now() - askedAt < PAUSE_MS) return;
       askedAt = performance.now();
+      left -= 1;
       const answer = yield* Effect.tryPromise(async (): Promise<unknown> => {
         // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Effect's HTTP client would add 45 kB to every report
         const response = await fetch(`${api}/repos/${repository}/issues/comments/${commentId}`, { signal });
@@ -69,9 +76,10 @@ export const startLatestReport = (): (() => void) => {
     },
     (look) => Effect.ignore(look),
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
-  // NOTE: the report with a review that was just posted takes about a minute, and the reader may wait for it here.
-  const lookLater = Effect.repeat(Effect.delay(look(false), WORK_MS), { times: 12 });
-  const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(isAway), lookLater), { signal });
+  const handleFocus = (): void => {
+    left = 3;
+    Effect.runFork(look(isAway), { signal });
+  };
   // NOTE: the window loses the focus to a story too, which is a frame in it: that reader is still here.
   const handleBlur = (): void => void (isAway = !document.hasFocus());
   // NOTE: Back can bring this page as it was left. It gives no focus.
@@ -96,6 +104,7 @@ export const startLatestReport = (): (() => void) => {
     if (goingTo && now.viewed !== was.viewed) goTo(goingTo);
   });
   handleFocus();
+  Effect.runFork(Effect.forever(Effect.delay(look(false), WORK_MS)), { signal });
   window.addEventListener('focus', handleFocus, { signal });
   window.addEventListener('blur', handleBlur, { signal });
   window.addEventListener('focusin', stayInUse, { signal });

@@ -143,6 +143,21 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
+    it('opens for a reader who worked for longer than it looks for it', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await answered(() => page.goto(reportWith('older', buildAt(1000))));
+      await page.unrouteAll();
+      const later = await github({ report: reportWith('current', buildAt(2000)) });
+      for (let key = 0; key < 30; key++) {
+        await page.keyboard.press('j');
+        await page.clock.runFor(8000);
+      }
+      assert.deepEqual(later, []);
+      await page.clock.runFor(21_000);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
     it('takes along what is decided while it loads', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();
