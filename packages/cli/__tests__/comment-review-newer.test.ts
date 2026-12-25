@@ -128,6 +128,15 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
+    it('is looked for again when it did not load', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await page.route(ARTIFACT, (route) => route.fulfill({ status: 204 }), { times: 1 }); // the page stays
+      await page.clock.install();
+      await Promise.all([page.waitForResponse(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
+      await page.clock.runFor(75_000);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
     it('is asked for three times, not for as long as the page is open', async () => {
       const asked = await github({ report: '', at: 1000 });
       await page.clock.install();
@@ -196,7 +205,7 @@ describe('a review in the report of a pull request', () => {
       assert.match(await text('#progress-text'), /^3 of 3 decided/);
       await page.unrouteAll();
       await github({ report: reportWith('current', buildAt(2000)) });
-      await comeBack(2);
+      await page.clock.runFor(75_000);
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
@@ -211,7 +220,7 @@ describe('a review in the report of a pull request', () => {
       await page.keyboard.press('Escape');
       await page.unrouteAll();
       await github({ report: reportWith('current', buildAt(2000)) });
-      await comeBack(2);
+      await page.clock.runFor(75_000);
       await page.waitForURL(`${ARTIFACT}*`);
       assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
       await page.goBack(); // it can return before that: the newer page writes its own address once more

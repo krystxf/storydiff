@@ -72,8 +72,6 @@ export const startLatestReport = (): (() => void) => {
         askedAt = -Infinity;
         return;
       }
-      // NOTE: a second jump would cancel the first, which can take a while: the report is one large file.
-      isStopped = true;
       goTo(latest);
     },
     (look) => Effect.ignore(look),
