@@ -706,6 +706,9 @@ rejected, and `success` after that. The pull request comment is short: how many 
 the reasons), wait for a review and are approved, and who reviewed. The screenshots and every message
 are in the report. A comment that says nothing about a review changes nothing.
 
+Each changed story needs **at least one approval and no rejection from a code owner**. Where nobody owns
+the file, that goes for everyone with write access.
+
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
   is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
@@ -715,7 +718,8 @@ are in the report. A comment that says nothing about a review changes nothing.
 - **What a review covers:** the stories as they look in the report it was made in. It keeps counting
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
-- **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
+- **When people disagree:** the latest review of each person counts, and one rejection is enough to block,
+  however many approved.
 - **Revoking:** delete the comment, or post a new review. Hiding a comment changes nothing.
 - **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
   reviewer said before it does not count any more: their stories wait for a new review.
