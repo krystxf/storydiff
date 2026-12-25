@@ -8,7 +8,7 @@ import { consumeKey } from '../../../lib/keyEvents.ts';
 import { getFolders } from '../../../lib/model.ts';
 import { collapseGroup, expandGroup, toggleGroup } from '../../../stores/folders.ts';
 import { selectFromList } from '../../../stores/navigation.ts';
-import type { ViewerState } from '../../../stores/viewer.ts';
+import { viewerStore, type ViewerState } from '../../../stores/viewer.ts';
 import { getLineId, getTreeMove, isTreeKey, type TreeLine } from '../utils/treeLines.ts';
 
 const getLineIdOf = (target: EventTarget): string | undefined => (target instanceof HTMLElement ? target.dataset.line : undefined);
@@ -46,8 +46,8 @@ export const useTreeFocus = (lines: readonly TreeLine[], { currentStory, revealC
     setFocusedId(id);
     el.focus({ preventScroll: true });
     revealIn(listRef.current, el);
-    // NOTE: the selection follows the focus, as J and K.
-    if (line.type === 'story') selectFromList(line.item.key);
+    // NOTE: the selection follows the focus, as J and K. The list stays open for the next arrow.
+    if (line.type === 'story') selectFromList(line.item.key, viewerStore.get().isListOpen);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {

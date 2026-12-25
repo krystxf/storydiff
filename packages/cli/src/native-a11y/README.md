@@ -256,7 +256,8 @@ How the contrast check works:
    review". Font scaling (`allowFontScaling`, Dynamic Type) is not applied: capture runs at the
    simulator's default text size, a font scale of 1.
 6. **Invisible text:** a frame with no text pixels is a violation only when the declared color
-   _is_ the background (contrast 1:1, a dark-mode bug). Otherwise it is "needs review".
+   _is_ the background (contrast 1:1, a dark-mode bug). Otherwise it is "needs review", also when
+   the text's declared background is another one: something of the text's color covers it.
 7. **Skipped:** disabled text, text that is mostly off-screen, and invisible text: a color alpha
    times opacity under 0.01 (`opacity: 0`, `color: 'transparent'`), as axe skips hidden text. An
    _opaque_ color equal to the background is still the 1:1 violation of step 6.

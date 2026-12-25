@@ -182,6 +182,15 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('Escape');
       await hold('j', 3);
       assert.equal(await text('#position'), '4 of 7');
+      // ⌘K on a Mac: the K let go before the ⌘ has no keyup.
+      await page.evaluate(() => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, ctrlKey: true, bubbles: true }));
+      });
+      await page.getByRole('dialog').waitFor();
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      await hold('k', 3);
+      assert.equal(await text('#position'), '1 of 7');
       await hold('+', 3);
       assert.equal(await text('#zoom-value'), '400%'); // Fit, 100%, 200%, 400%
       await page.keyboard.press('0');

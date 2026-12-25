@@ -58,6 +58,10 @@ describe('who counts', () => {
     assert.deepEqual(stories[0]?.owners.users, ['eve', 'Mal']);
   });
 
+  it('names only the owners who can write when one of them can', () => {
+    assert.deepEqual(decideOn([], '* @eve @ann').stories[0]?.owners.users, ['ann']);
+  });
+
   it('asks for the access of the reviewers and the owners, each once', () => {
     const comments = [
       ...commentsOf([

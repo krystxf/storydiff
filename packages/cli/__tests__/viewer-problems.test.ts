@@ -142,6 +142,13 @@ describe('HTML report viewer', () => {
       const good = await open('review-good', reviewData);
       assert.match(good.shown, /Submit review/);
       assert.deepEqual(good.warnings, []);
+      // Up and Down scroll the box of the reviewers, they do not go to another story.
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`file://${path.join(out, 'review-good.html')}`);
+      const title = await tab.locator('#story-title').innerText();
+      await tab.getByRole('group', { name: 'Reviewers' }).press('ArrowDown');
+      assert.equal(await tab.locator('#story-title').innerText(), title);
+      await tab.close();
       const bad = await open('review-bad', { ...reviewData, build: 1 });
       assert.match(bad.shown, /This report cannot show the review of its pull request[^]*Primary/);
       assert.doesNotMatch(bad.shown, /Submit review/);
