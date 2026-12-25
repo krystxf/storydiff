@@ -29,7 +29,10 @@ orig="$(git rev-parse HEAD)"
 if [ "$orig" = "${GITHUB_SHA:-}" ] && git rev-parse -q --verify "$orig^2" > /dev/null; then
   STORYDIFF_BASE_SHA="$(git rev-parse "$orig^1")"
 fi
+# A checkout leaves submodules on their commit. This moves the ones the workflow has fetched, and drops
+# changes in them; a submodule that only the base has stays empty.
+trap 'git checkout -q --force --detach "$orig"; git submodule --quiet update --recursive --force' EXIT
 git checkout -q --force --detach "$STORYDIFF_BASE_SHA"
-trap 'git checkout -q --force --detach "$orig"' EXIT
+git submodule --quiet update --recursive --force
 echo "Capturing the base commit ${STORYDIFF_BASE_SHA:0:7}…"
 "$@" --out "$out/base"

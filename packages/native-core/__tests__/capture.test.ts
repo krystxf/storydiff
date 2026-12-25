@@ -162,15 +162,23 @@ test('runLogged: says that a command which prints nothing still runs, and keeps 
 
 test('capture-head-and-base.sh: head, then base, then the checkout is restored', () => {
   const repo = tempDir();
-  const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+  const user = ['-c', 'user.email=t@example.com', '-c', 'user.name=t'];
+  const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...user, ...a], { encoding: 'utf8' }).trim();
+  // The design system is a submodule, and each commit has another commit of it.
+  const color = path.join(repo, 'ds/color.txt');
   git('init', '-q');
-  git('config', 'user.email', 't@example.com');
-  git('config', 'user.name', 't');
+  git('init', '-q', 'ds');
+  fs.writeFileSync(color, 'blue');
+  git('-C', 'ds', 'add', '.');
+  git('-C', 'ds', 'commit', '-qm', 'blue');
+  git('submodule', '--quiet', 'add', path.join(repo, 'ds'), 'ds');
   fs.writeFileSync(path.join(repo, 'version.txt'), 'base');
   git('add', '.');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD');
   fs.writeFileSync(path.join(repo, 'version.txt'), 'head');
+  fs.writeFileSync(color, 'red');
+  git('-C', 'ds', 'commit', '-qam', 'red');
   git('commit', '-qam', 'head');
   const head = git('rev-parse', 'HEAD');
 
@@ -178,7 +186,7 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   const fake = path.join(tempDir(), 'capture.sh');
   fs.writeFileSync(
     fake,
-    '#!/usr/bin/env bash\nset -eu\nmkdir -p "$3"\necho "$1:$(cat version.txt)" > "$3/seen"\n[ "$(cat version.txt)" != "${FAIL_ON:-}" ]\n',
+    '#!/usr/bin/env bash\nset -eu\nmkdir -p "$3"\necho "$1:$(cat version.txt)" > "$3/seen"\ncp ds/color.txt "$3"\n[ "$(cat version.txt)" != "${FAIL_ON:-}" ]\n',
   );
   const capture = (env: Record<string, string> = {}) =>
     spawnSync('bash', [path.join(SCRIPTS, 'capture-head-and-base.sh'), 'caps', 'bash', fake, 'arg'], {
@@ -191,14 +199,26 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   assert.equal(res.status, 0, res.stderr);
   assert.equal(fs.readFileSync(path.join(repo, 'caps/head/seen'), 'utf8'), 'arg:head\n');
   assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/head/color.txt'), 'utf8'), 'red');
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/color.txt'), 'utf8'), 'blue');
   assert.match(res.stdout, /Capturing the PR head…\nCapturing the base commit [0-9a-f]{7}…/);
   assert.equal(git('rev-parse', 'HEAD'), head);
   assert.equal(fs.readFileSync(path.join(repo, 'version.txt'), 'utf8'), 'head');
+  assert.equal(fs.readFileSync(color, 'utf8'), 'red');
 
   // A failing base capture fails the script and still restores the checkout.
   res = capture({ FAIL_ON: 'base' });
   assert.notEqual(res.status, 0);
   assert.equal(git('rev-parse', 'HEAD'), head);
+
+  // So does a base whose commit of the submodule cannot be fetched.
+  git('update-index', '--cacheinfo', `160000,${head},ds`);
+  git('commit', '-qm', 'unknown submodule commit');
+  const unknown = git('rev-parse', 'HEAD');
+  git('checkout', '-q', '--detach', head);
+  assert.notEqual(capture({ STORYDIFF_BASE_SHA: unknown }).status, 0);
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  assert.equal(fs.readFileSync(color, 'utf8'), 'red');
 
   res = capture({ STORYDIFF_BASE_SHA: '' });
   assert.equal(res.status, 1);
