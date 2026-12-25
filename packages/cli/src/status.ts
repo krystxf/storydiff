@@ -41,7 +41,7 @@ export const send = async (token: string, method: string, url: string, body?: un
     throw new Error(`${method} ${url}: ${String(cause.cause instanceof Error ? cause.cause : cause)}`, { cause });
   });
 
-export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
+async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const sha = process.env.HEAD_SHA;

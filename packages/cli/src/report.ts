@@ -36,8 +36,8 @@ const a11yRuleSchema = Schema.Struct({
   help: Schema.String,
   helpUrl: Schema.String,
   nodes: Schema.Array(a11yNodeSchema),
-  /** A React Native rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
-  allTargets: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** A rule with more elements than `nodes` lists (20): the target of every one (a React Native rule's: its `target[0]`). */
+  allTargets: Schema.optionalKey(Schema.Array(Schema.Union([Schema.String, a11yNodeSchema.fields.target]))),
 });
 export type A11yRule = typeof a11yRuleSchema.Type;
 
@@ -59,6 +59,7 @@ const manifestEntrySchema = Schema.Struct({
   snapshot: Schema.optionalKey(Schema.String),
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
   a11y: Schema.optionalKey(a11yResultsSchema),
+  /** Why there is no screenshot, or why it shows Storybook's error screen instead of the story. */
   error: Schema.optionalKey(Schema.String),
   /** Set when the story was captured before it had loaded: what it waited for. */
   unsettled: Schema.optionalKey(Schema.String),
@@ -162,7 +163,6 @@ export const captureInfoSchema = Schema.Struct({
 
 export const reportSchema = Schema.Struct({
   ...captureInfoSchema.fields,
-  imageUrls: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
   htmlReportUrl: Schema.optionalKey(Schema.String),
   totals: Schema.Record(diffStatusSchema, Schema.Finite),

@@ -1,5 +1,5 @@
-// What was said about the open story on the pull request, under its header. The text of a message is
-// anyone's: it is shown as text.
+// What was said about the open story on the pull request: under the list of stories, or above the story
+// (useIsAboveStory). The text of a message is anyone's: it is shown as text.
 
 import { Avatar, Badge } from '@storydiff/ui/react';
 
@@ -24,12 +24,16 @@ export const Discussion = () => {
   const blocks = getBlocks(captures);
   if (!remarks.length && !blocks.length) return null;
   return (
-    <details open className="bg-surface-low mx-6 mb-3 rounded-lg text-sm max-md:mx-3" id="discussion">
-      <summary className="cursor-pointer rounded-lg px-4 py-2 font-semibold">
-        {remarks.length ? `On the pull request (${formatNumber(remarks.length)})` : 'On the pull request'}
+    <details
+      open
+      className="my-2 max-h-[30vh] overflow-y-auto rounded-lg bg-surface-high text-sm open:min-h-24 *:focus-visible:-outline-offset-3"
+      id="discussion"
+    >
+      <summary className="cursor-pointer rounded-lg px-3 py-2 font-semibold">
+        {remarks.length ? `Comments on this story (${formatNumber(remarks.length)})` : 'Comments on this story'}
       </summary>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long discussion scrolls, so the keyboard must reach it. */}
-      <div className="flex max-h-[24vh] flex-col gap-3 overflow-y-auto px-4 pb-3" tabIndex={0} role="group" aria-label="Discussion">
+      <div className="flex flex-col gap-3 px-3 pb-3" tabIndex={0} role="group" aria-label="Discussion">
         {blocks.map((why) => (
           <p key={why} className="text-destructive">
             {why}

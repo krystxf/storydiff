@@ -92,6 +92,7 @@ export type FixtureStory = {
   timers?: boolean;
   setsCookie?: boolean;
   text?: string;
+  html?: string;
   child?: string;
   around?: string;
   after?: string;

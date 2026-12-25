@@ -151,7 +151,15 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
 
   // 3. Everything else must be a blend of the two.
   const curve = blendCurve(bg, fg);
-  const off = text.filter((t) => offBlend(t.c, curve) > OFF_BLEND).length;
+  // Thousands of pixels share a few hundred colors: each color is compared with the curve once.
+  const known = new Map<number, boolean>();
+  const isOff = (c: Rgb): boolean => {
+    const k = key(c);
+    const is = known.get(k) ?? offBlend(c, curve) > OFF_BLEND;
+    known.set(k, is);
+    return is;
+  };
+  const off = text.filter((t) => isOff(t.c)).length;
   if (off / text.length > MAX_OFF_BLEND_SHARE) {
     return {
       status: 'undetermined',

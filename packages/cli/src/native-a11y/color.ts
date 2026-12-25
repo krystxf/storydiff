@@ -43,6 +43,17 @@ const NAMED: Record<string, string> = {
   transparent: '#00000000',
 };
 
+/** `hsl(hue in degrees, saturation%, lightness%)`, rounded as React Native does. */
+function hslToRgb(hue: number, saturation: number, lightness: number): Rgb {
+  const l = lightness / 100;
+  const a = (saturation / 100) * Math.min(l, 1 - l);
+  const channelAt = (n: number) => {
+    const k = (n + (((hue % 360) + 360) % 360) / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return { r: channelAt(0), g: channelAt(8), b: channelAt(4) };
+}
+
 /** A React Native color string as RGBA; null for what JS cannot resolve (PlatformColor, unknown names). */
 export function parseColor(input: string | undefined | null): Rgba | null {
   if (!input) return null;
@@ -54,12 +65,13 @@ export function parseColor(input: string | undefined | null): Rgba | null {
     const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
     return { r: n(0), g: n(2), b: n(4), a: hex.length === 8 ? n(6) / 255 : 1 };
   }
-  const [, list = ''] = /^rgba?\(([^)]+)\)$/.exec(s) ?? [];
+  const [, model, list = ''] = /^(rgb|hsl)a?\(([^)]+)\)$/.exec(s) ?? [];
   const [r, g, b, alpha = '1'] = list.split(/[\s,/]+/).filter(Boolean);
   if (!r || !g || !b) return null;
   const ch = (p: string) => (p.endsWith('%') ? (parseFloat(p) * 255) / 100 : parseFloat(p));
   const a = alpha.endsWith('%') ? parseFloat(alpha) / 100 : parseFloat(alpha);
-  const out = { r: ch(r), g: ch(g), b: ch(b), a };
+  const rgb = model === 'hsl' ? hslToRgb(parseFloat(r), parseFloat(g), parseFloat(b)) : { r: ch(r), g: ch(g), b: ch(b) };
+  const out = { ...rgb, a };
   return Object.values(out).every(Number.isFinite) ? out : null;
 }
 
