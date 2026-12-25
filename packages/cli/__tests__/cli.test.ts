@@ -433,8 +433,10 @@ describe('npm package', () => {
       for (const asset of ['report.html', 'viewer.css', 'viewer.js'])
         assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review', 'server.js')), 'review/server.js');
-      // The React Native capture, compiled from the action's sources (tsconfig.native.json).
+      // The native captures, compiled from the actions' sources (tsconfig.native.json).
       for (const shared of [
+        'actions/ios/scripts/capture.js',
+        'actions/android/scripts/capture.js',
         'actions/react-native/scripts/capture.js',
         'packages/native-core/scripts/simulators.js',
         'packages/native-core/scripts/lib.js',
