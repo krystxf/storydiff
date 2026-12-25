@@ -147,6 +147,13 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.deepEqual([t.color, t.backgroundColor], ['#00ccccff', '#ffffff80']);
   });
 
+  it('does not know the background of text on a system color, whatever is behind that', async () => {
+    const card = { style: { backgroundColor: { semantic: ['systemBackground'] } } };
+    const [t] = await elementsOf(h('RCTView', { style: { backgroundColor: '#fff' } }, h('RCTView', card, h('RCTText', {}, 'Hello'))));
+    assert.ok(t?.kind === 'text');
+    assert.equal(t.backgroundColor, undefined);
+  });
+
   it("checks text at React Native's default 14 pt when no style sets a size, and at its smallest span", async () => {
     const sizes = async (story: Node) => (await elementsOf(story)).map((e) => e.kind === 'text' && e.fontSize);
     assert.deepEqual(await sizes(h('RCTView', { style: { fontSize: 30 } }, h('RCTText', {}, 'Plain'))), [14]);
@@ -161,6 +168,22 @@ describe('native-a11y probe: the fiber walk', () => {
       [18],
       'an empty span',
     );
+  });
+
+  it('checks nested text at the size and weight of its span that is the least large text', async () => {
+    const span = (style: object, words: string) => h('RCTVirtualText', { style }, words);
+    const fontOf = async (style: object, ...children: (Node | string)[]) => {
+      const [t] = await elementsOf(h('RCTText', { style }, ...children));
+      return t?.kind === 'text' && [t.fontSize, t.fontWeight];
+    };
+    assert.deepEqual(await fontOf({}, ' ', span({ fontSize: 30 }, 'Title')), [30, undefined], 'the parent draws nothing');
+    assert.deepEqual(await fontOf({ fontSize: 20, fontWeight: 700 }, 'Bold ', span({ fontWeight: '400' }, 'regular')), [20, '400']);
+    assert.deepEqual(await fontOf({ fontSize: 20 }, span({ fontWeight: 'bold' }, 'Bold')), [20, 'bold']);
+    // Both are large text: 20 pt regular, which is not, is in neither.
+    assert.deepEqual(await fontOf({ fontSize: 20, fontWeight: 'bold' }, 'Bold ', span({ fontSize: 30, fontWeight: 'normal' }, 'big')), [
+      20,
+      'bold',
+    ]);
   });
 
   it('notes nested spans with colors of their own, and multiplies opacity down the tree', async () => {
