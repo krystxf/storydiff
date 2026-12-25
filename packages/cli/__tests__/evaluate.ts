@@ -87,6 +87,7 @@ export function pullRequest() {
     gh.deleteError = 0;
     gh.createsLeft = Infinity;
     gh.commentsError = 0;
+    gh.pageInfo = undefined;
     gh.statusError = 0;
   });
   return { tmp, gh, reportFile, evaluate, review, last };
