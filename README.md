@@ -935,6 +935,8 @@ it asks GitHub's API, without a key, whether there is a newer report.
 - GitHub CLI ≥ 2.99 with `gh pr comment --attach` support is required. The publisher batches uploads
   at 50 images per command and rejects images over 10 MiB.
 - Temporary upload comments are deleted only after the sticky report embeds their hosted image URLs.
+- **On main, coming in v3:** a run where nothing changed makes no HTML report: the comment only says so.
+  New accessibility issues and stories that could not be captured count as changes here.
 - **On main, coming in v3:** a review that says something new makes a new HTML report, with the review in
   it, and the comment then links to that one. Each is a full copy of the report in the repository's
   artifact storage, and the older ones stay until the retention policy removes them. Set a shorter
