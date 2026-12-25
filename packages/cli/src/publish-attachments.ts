@@ -73,7 +73,9 @@ const main = Effect.gen(function* () {
 
   const reportJson = yield* fs.readFileString(reportPath);
   const report = yield* attempt(() => parseReport(reportJson));
-  const files = [...new Set(report.items.flatMap((i) => Object.values(i.images || {})))];
+  // The comment shows no unchanged story, which can have an image all the same, for the HTML report.
+  const shown = report.items.filter((i) => i.status !== 'unchanged');
+  const files = [...new Set(shown.flatMap((i) => Object.values(i.images || {})))];
   if (files.length && (!token || /^(ghs_|ghr_)/.test(token))) {
     return yield* new Failure({
       message:
