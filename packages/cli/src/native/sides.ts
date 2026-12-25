@@ -175,11 +175,7 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   const devices = yield* captureAll();
   const names = devices.map(({ name }) => name);
   for (const dir of [folders.headDir, folders.baseDir]) yield* joinManifests(dir, names);
-  if (!(yield* readManifest(folders.baseDir)).length)
-    warn(
-      warnings,
-      `${base.shortBase} has no stories: all of yours show as added. If its dependencies differ, pass --base-install "<install command>".`,
-    );
+  if (!(yield* readManifest(folders.baseDir)).length) warn(warnings, `${base.shortBase} has no stories: all of yours show as added.`);
 
   // Never "no issues" for a run that checked nothing: the report and --json say why instead.
   if (isApp) return { devices, a11yNote: 'Accessibility is checked only for web and React Native stories.' };
