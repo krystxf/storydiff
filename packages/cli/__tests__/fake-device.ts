@@ -286,7 +286,7 @@ export const signalWhen =
 
 /** Whether a process ends: one that was stopped is still there for a moment, until the system has collected it. */
 export async function ends(pid: number): Promise<boolean> {
-  const giveUpAt = Date.now() + 5000;
+  const giveUpAt = Date.now() + 30_000; // CI on macOS is slow; less than the `sleep 60` of the tests
   while (isRunning(pid) && Date.now() < giveUpAt) await sleep(20);
   return !isRunning(pid);
 }

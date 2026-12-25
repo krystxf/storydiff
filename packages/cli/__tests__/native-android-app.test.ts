@@ -2,7 +2,7 @@
 // The CLI on the stories of an Android app, on a fake emulator or phone (fake-device.ts).
 
 import assert from 'node:assert/strict';
-import type { ChildProcess } from 'node:child_process';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -91,7 +91,8 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
       });
       t.after(() => started.filter(isRunning).forEach((pid) => process.kill(pid, 'SIGKILL')));
       assert.ok(started.length > 0, 'it was not killed during the capture');
-      for (const pid of started) assert.ok(await ends(pid), begun);
+      for (const pid of started)
+        assert.ok(await ends(pid), `${begun}: ${spawnSync('ps', ['-o', 'command=', '-p', `${pid}`], { encoding: 'utf8' }).stdout}`);
     }
   });
 
