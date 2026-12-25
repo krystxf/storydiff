@@ -7,7 +7,7 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from './errors.ts';
 import { isRecord } from './report-check.ts';
-import { API, send, STATUS_CONTEXT } from './status.ts';
+import { API, send, statusContext } from './status.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
@@ -240,7 +240,7 @@ export function github({ token, repo, pr, headSha }: Target) {
     // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
     const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
     yield* gh('POST', `${API}/repos/${repo}/statuses/${headSha}`, {
-      body: { state, context: STATUS_CONTEXT, description: text, target_url },
+      body: { state, context: statusContext(), description: text, target_url },
     });
     console.log(`status=${state} · ${text}`);
     // The action's last step leaves a status that is set here as it is.

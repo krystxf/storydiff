@@ -3,7 +3,7 @@
 
 import { elementTargets } from './a11y.ts';
 import type { A11yRule } from './lib.ts';
-import { code, num, plain, url } from './markdown.ts';
+import { num, plain, url } from './markdown.ts';
 import { isRecord, type CheckedItem } from './report-check.ts';
 
 /**
@@ -17,6 +17,9 @@ export function a11yLine(totals: unknown): string {
     ? `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** screenshot${stories === 1 ? '' : 's'} (${num(t.new)} new)${violations ? ' — listed below' : ''}\n\n`
     : '';
 }
+
+/** Text for a code span, where GitHub shows entities as they are written. */
+const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 
 const NODES_SHOWN = 5;
 /**

@@ -2,6 +2,8 @@
 // What the comment of the report says (comment.ts), for reports and reviews written by hand.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { renderComment } from '../src/comment.ts';
@@ -28,6 +30,11 @@ const decisionOf = (items: Item[], said: Said[] = [], codeowners?: string) =>
     codeowners,
     canWrite: new Map([...said.map(({ login }) => login), 'ann', 'ben', 'cat'].map((login) => [login, true])),
   });
+it('markdown.ts is the same file in native-core, which has its own copy', () => {
+  const read = (file: string): string => fs.readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
+  assert.equal(read('native-core/scripts/markdown.ts'), read('cli/src/markdown.ts'));
+});
+
 const imgUrl = (f: string): string => `https://x/${f}`;
 const render = (report: CheckedReport & { items: Item[] }, said: Said[] = [], codeowners?: string) =>
   renderComment(report, { decision: decisionOf(report.items, said, codeowners), headSha: 'abcdef1234', imgUrl });

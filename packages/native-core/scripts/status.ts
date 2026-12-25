@@ -19,6 +19,8 @@ import { STUCK_SCREEN_FILE } from './same-screen.ts';
 
 /** GitHub Enterprise Server has its own. */
 export const API = process.env.GITHUB_API_URL || 'https://api.github.com';
+/** The name of the commit status, and of the work folder. */
+export const statusContext = (): string => currentFlavor().id;
 
 /**
  * The authorization header. fetch() repeats a header that it refuses in its error, token and all, so
@@ -38,7 +40,7 @@ export const send = async (token: string, method: string, url: string, body?: un
       accept: 'application/vnd.github+json',
       'x-github-api-version': '2022-11-28',
       'content-type': 'application/json',
-      'user-agent': currentFlavor().id,
+      'user-agent': statusContext(),
     },
     body: body ? JSON.stringify(body) : undefined,
   }).catch((cause: Error) => {
@@ -51,14 +53,14 @@ export async function setProgress(state: 'pending' | 'error', description: strin
   const repo = process.env.GITHUB_REPOSITORY;
   const sha = process.env.HEAD_SHA;
   if (!token || !repo || !sha) return;
-  const { id } = currentFlavor();
+  const context = statusContext();
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
   const runId = process.env.GITHUB_RUN_ID;
   // Progress is cosmetic: never fail the job because the status could not be set.
   try {
     const res = await send(token, 'POST', `${API}/repos/${repo}/statuses/${sha}`, {
       state,
-      context: id,
+      context,
       description: description.slice(0, 140),
       target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
     });

@@ -1,10 +1,13 @@
 // Renders the sticky report comment for evaluate.ts. No I/O and no dependencies, so it is unit-tested.
 
 import { a11yBlocks, a11yLine } from './comment-a11y.ts';
-import { literal, num, oneLine, plain, url } from './markdown.ts';
+import { literal, num, plain, url } from './markdown.ts';
 import { isPlatform, PLATFORM_LABEL, type Flavor, type Platform } from './platforms.ts';
 import type { CheckedError, CheckedItem, CheckedReport } from './report-check.ts';
 import { markers, paginate } from './report-comments.ts';
+
+/** One line of a ``` fence: shown as written; it cannot close the fence, which needs a line of its own. */
+const oneLine = (text: unknown): string => String(text).replace(/\s+/g, ' ').trim();
 
 /** At most this many lines, and characters, of approval lines to copy in the first comment. */
 const LISTED = { lines: 50, chars: 8000 };
