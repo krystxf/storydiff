@@ -172,6 +172,13 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assertPutBack(dev, [SERIAL]);
   });
 
+  it('says what adb says when the emulator is gone before its status bar is pinned', async () => {
+    const r = await storydiff(await androidProject({ running: true, isGone: true }), ['--device', AVD]);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /adb: device offline/);
+    assert.doesNotMatch(r.stderr, /status bar/);
+  });
+
   it('keeps the crash log of Expo Go when the capture fails, and of no other app', async () => {
     const dev = await androidProject({ running: true });
     const line = (pid: number, text: string): string => `12-23 22:42:05.088  ${pid}  ${pid} E AndroidRuntime: ${text}\n`;
