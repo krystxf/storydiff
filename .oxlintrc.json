@@ -81,7 +81,7 @@
     },
     {
       // The report (a web page) and the approval path share these: they import each other and report-check.ts, which imports types only.
-      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data}.ts"],
+      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data,latest-build}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -120,7 +120,7 @@
       // Security: what decides if a pull request is approved runs with a token that can write. Effect is
       // the only code from npm there, so none from lib.ts (it imports pngjs) either.
       "files": [
-        "packages/cli/src/{comment,evaluate,github,markdown,publish-attachments,pull-review,report-comments,review-slot}.ts",
+        "packages/cli/src/{comment,evaluate,github,markdown,pull-review,report-comments,review-slot}.ts",
         "packages/native-core/scripts/{evaluate,publish-attachments,comment,comment-a11y,approvals,looks,report-comments,markdown,a11y}.ts",
         "packages/{cli/src,native-core/scripts}/runtime.ts"
       ],

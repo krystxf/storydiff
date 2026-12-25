@@ -14,6 +14,7 @@ import { describe, it } from 'node:test';
 import * as Effect from 'effect/Effect';
 
 import { readApprovals } from '../src/review/approvals.ts';
+import { hostOk } from '../src/review/guards.ts';
 import { checkPort, startReview } from '../src/review/server.ts';
 import { listeningOn } from './helpers.ts';
 import { BUTTON, items, post, serve, start, tmp, TOKEN } from './review-api.ts';
@@ -266,6 +267,12 @@ describe('two reviews of one repository', () => {
 });
 
 describe('an explicit --port', () => {
+  it('can be 80, which a browser leaves out of the address', () => {
+    assert.equal(hostOk('127.0.0.1', 80), true);
+    assert.equal(hostOk('evil.example', 80), false);
+    assert.equal(hostOk('127.0.0.1', 4000), false);
+  });
+
   it('is checked before the work starts: a taken port is refused, saying so, and a free one stays free', async () => {
     const taken = http.createServer();
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));

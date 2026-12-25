@@ -18,11 +18,11 @@ describe('evaluate.ts against the API', () => {
     review('maintainer', entry(secondary));
     for (const side of ['head', 'base', 'both'] as const) {
       await evaluate({ ...reportOf([secondary]), errors: [{ id, title, name, theme, key, side, error: 'crashed' }] });
-      assert.deepEqual(last(), ['error', '1 screenshot(s) could not be taken'], side);
+      assert.deepEqual(last(), ['error', '1 screenshot could not be taken'], side);
     }
     // Primary is back, with a look that the review does not name.
     await evaluate(reportOf([primary, secondary]));
-    assert.deepEqual(last(), ['pending', '1 visual change(s) need approval']);
+    assert.deepEqual(last(), ['pending', '1 story needs approval']);
   });
 
   it('says whether it has set the status: the last step of the action then leaves it as it is', async () => {
@@ -78,13 +78,10 @@ describe('evaluate.ts against the API', () => {
   });
 
   it('cuts a long reason to the 140 characters that GitHub accepts', async () => {
-    const before = `${'b'.repeat(200)}.png`;
-    const report = { ...reportOf([item({ images: { before, after: 'a.png', diff: 'd.png' } })]), imageUrls: {} };
-    await evaluate(report, {}, { ok: false });
-    assert.deepEqual(
-      gh.statuses.map((s) => s.description),
-      [`Missing attachment URL: ${before}`.slice(0, 140)],
-    );
+    await evaluate(reportOf([]), { REPORT: `${'folder/'.repeat(30)}report.json` }, { ok: false });
+    const [status] = gh.statuses;
+    assert.equal(status?.state, 'error');
+    assert.equal(status.description.length, 140);
   });
 
   describe('a failure after the report is read does not leave a green status', () => {
@@ -107,7 +104,7 @@ describe('evaluate.ts against the API', () => {
       const approval = await approve();
       gh.comments = gh.comments.filter((c) => c !== approval);
       gh.commentsError = 502;
-      await endsAsError(reportOf([item({})]), /GET .*\/comments\S* -> 502/);
+      await endsAsError(reportOf([item({})]), /POST .*\/graphql -> 502/);
       gh.commentsError = 0;
       await evaluate(reportOf([item({})]));
       assert.equal(gh.statuses.at(-1)!.state, 'pending', 'the next run decides again');
@@ -125,10 +122,13 @@ describe('evaluate.ts against the API', () => {
       await endsAsError(reportOf([item({})]), /GitHub's answer has a comment whose author has no login, type, picture or profile/);
     });
 
-    it('an image has no address', async () => {
-      await approve();
-      await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
-    });
+    for (const pageInfo of [{ hasNextPage: true, endCursor: null }, { hasNextPage: true, endCursor: '' }, { endCursor: 'x' }]) {
+      it(`GitHub does not say where the next comments are: ${JSON.stringify(pageInfo)}`, async () => {
+        await approve();
+        gh.pageInfo = pageInfo;
+        await endsAsError(reportOf([item({})]), /GitHub's answer does not say whether there are more comments/);
+      });
+    }
   });
 
   describe('a report it cannot read: the status is an error, whatever is approved', () => {
@@ -158,5 +158,11 @@ describe('evaluate.ts against the API', () => {
     await evaluate(reportOf([item({})]), { STORYDIFF_KEEP_STATUS: '1' });
     assert.deepEqual(gh.statuses, []);
     assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count/);
+  });
+  it('stops when nobody says which commit the status is for', async () => {
+    const res = await evaluate(reportOf([item({})]), { HEAD_SHA: '' }, { ok: false });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /^Missing .* \/ HEAD_SHA$/m);
+    assert.deepEqual(gh.bodiesBy(), [], 'no comment that looks as if all went well');
   });
 });
