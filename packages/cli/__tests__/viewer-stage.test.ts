@@ -80,6 +80,8 @@ describe('HTML report viewer', () => {
       await page.locator('#stage .divider').focus();
       await page.keyboard.press('ArrowLeft');
       assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
+      await page.keyboard.press('Alt+ArrowLeft'); // the browser's Back
+      assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
       await page.keyboard.press('ArrowUp');
       assert.equal(await clip(), 'inset(0px 0px 0px 640px)');
     });

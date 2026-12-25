@@ -14,7 +14,7 @@ const STEPS: Partial<Record<string, number>> = {
 
 const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
   const step = STEPS[event.key];
-  if (!step) return;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   consumeKey(event);
   viewport.setSplit(viewport.getSplit() + step);
