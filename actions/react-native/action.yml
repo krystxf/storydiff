@@ -141,8 +141,14 @@ runs:
       shell: bash
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
+        GH_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.core }}/status.ts" pending "Taking ${{ steps.action.outputs.label }} screenshots…"
+      # The other platform can have failed before this one starts. Its error stays: the report job is
+      # skipped then, and nothing would replace the pending status.
+      run: |
+        failed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq 'any(.statuses[]; .context == "storydiff-rn"
+          and .state == "error" and (.target_url // "" | endswith("/actions/runs/" + $ENV.GITHUB_RUN_ID)))') || failed=unknown
+        [ "$failed" = true ] || node "${{ steps.action.outputs.core }}/status.ts" pending "Taking ${{ steps.action.outputs.label }} screenshots…"
 
     # Exported for capture-pr.sh, which the Android step runs inside the emulator action.
     - name: Configure capture
