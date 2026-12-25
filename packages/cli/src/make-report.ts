@@ -87,11 +87,11 @@ export const makeReport = Effect.fnUntraced(function* (
     for (const file of ['storydiff-report.html', 'review.json']) yield* disk.remove(path.join(madeDir, file), { force: true });
   }
   if (platform === 'web') yield* replaceFolder(headDir, lastHead); // a device's were taken there, where another run can be by now
+  const report = yield* readJson(path.join(madeDir, 'report.json'), reportSchema); // not from outDir, where another run's can be
   yield* replaceFolder(madeDir, outDir);
   if (args.review) yield* removeOldReviews(settings.work);
 
   const reportJson = path.join(outDir, 'report.json');
-  const report = yield* readJson(reportJson, reportSchema);
   return { outDir, reportJson, reportHtml: path.join(outDir, 'storydiff-report.html'), report, isWritten, token, live };
 });
 

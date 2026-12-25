@@ -164,7 +164,7 @@ export const replaceFolder = (from: string, to: string): Effect.Effect<void, Fai
           // The marker first: when this is stopped halfway, what is left is still storydiff's to remove.
           fs.mkdirSync(near);
           mark(near);
-          fs.cpSync(from, near, { recursive: true });
+          fs.cpSync(from, near, { recursive: true, verbatimSymlinks: true }); // or its links lead back to `from`
         });
         yield* remove(from);
         yield* replaceFolder(near, to);

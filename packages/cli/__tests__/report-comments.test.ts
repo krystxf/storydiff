@@ -1,10 +1,10 @@
-// The comments that hold the report (report-comments.ts): which ones are its own, and how it is cut into them.
+// The comment that holds the report (report-comments.ts): which ones are the action's own.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { GhComment } from '../src/github.ts';
-import { paginate, reportComments } from '../src/report-comments.ts';
+import { reportComments } from '../src/report-comments.ts';
 
 const user = (login: string, type = 'User'): NonNullable<GhComment['user']> => ({
   type,
@@ -38,21 +38,5 @@ describe('evaluate.ts: the pure half', () => {
       found.map((c) => c.id),
       [1, 2],
     );
-  });
-
-  it('paginate: blocks are never split; parts carry markers and navigation', () => {
-    assert.deepEqual(paginate({ head: 'H', blocks: ['a', 'b'], footer: 'F' }, 100), ['HabF']);
-    const parts = paginate({ head: 'HEAD\n', blocks: ['x'.repeat(40), 'y'.repeat(40), 'z'.repeat(40)], footer: '\nFOOT' }, 100);
-    assert.equal(parts.length, 2);
-    assert.ok(parts[0].startsWith('HEAD\n' + 'x'.repeat(40) + 'y'.repeat(40)));
-    assert.ok(parts[0].endsWith('<sub>Continued in the next comment (part 2/2).</sub>\n'));
-    assert.ok(parts[1]?.startsWith(`<!-- storydiff-bot part=2 -->\n## 🖼️ Storydiff · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
-  });
-
-  it('paginate: a block too long for any comment is left out with a note', () => {
-    const parts = paginate({ head: 'H\n', blocks: ['a', 'x'.repeat(500), 'b'], footer: 'F' }, 100);
-    assert.ok(parts.every((p) => p.length < 300));
-    assert.match(parts.join(''), /A story's section is too long for a GitHub comment \(500 characters\) and is left out/);
-    assert.match(parts.at(-1)!, /bF$/);
   });
 });

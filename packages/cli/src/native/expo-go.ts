@@ -18,6 +18,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
 import { messageOf } from '../errors.ts';
+import { lockOut } from '../folder-lock.ts';
 import { readVersion } from '../lib.ts';
 import { attempt, Failure, output } from '../runtime.ts';
 import { simctl } from './simulator.ts';
@@ -151,12 +152,18 @@ const download = Effect.fnUntraced(function* (sdk: number, log: (message: string
   return app;
 }, Effect.scoped);
 
+/** Expo Go for the SDK, downloaded if need be. By one run at a time: a download replaces the folder that another may be installing. */
+const provideExpoGo = Effect.fnUntraced(function* (sdk: number, log: (message: string) => void) {
+  yield* lockOut(ownCache(), 'is downloading Expo Go');
+  return (yield* cachedExpoGo(sdk)) ?? (yield* download(sdk, log));
+}, Effect.scoped);
+
 /** Make sure the simulator has the Expo Go that runs the app's Expo SDK. */
 export const ensureExpoGo = Effect.fnUntraced(function* (udid: string, appDir: string, log: (message: string) => void) {
   const sdk = yield* expoSdk(appDir);
   const have = yield* installedVersion(udid);
   if (have && Number(have.split('.')[0]) === sdk) return;
-  const app = (yield* cachedExpoGo(sdk)) ?? (yield* download(sdk, log));
+  const app = yield* provideExpoGo(sdk, log);
   log(
     have ? `Replacing Expo Go ${have} on the simulator with the one for SDK ${sdk}` : `Installing Expo Go for SDK ${sdk} on the simulator`,
   );

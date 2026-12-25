@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review] # the last one for the macOS jobs
 
 # On a pull request a new push replaces the run. On main every push gets a group of its own: in a
 # shared group the next push would cancel a run still waiting, and the `changes` job of the next
@@ -85,10 +86,15 @@ jobs:
     # Every pull request has a group of its own: another one must not cancel its required check.
     concurrency:
       group: e2e-macos-${{ github.ref }}
-    runs-on: macos-latest
+    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-latest' }}
     # Counts from when a machine takes the job, not while it waits for one. The suite needs 20 to 29.
     timeout-minutes: 60
     steps:
+      # A draft fails here, on Linux. Skipping the job would count as passed, also in the time between
+      # "ready for review" and the start of the real run.
+      - name: Wait until the pull request is ready for review
+        if: github.event.pull_request.draft
+        run: echo "::error::A draft gets no macOS machine. Mark it as ready for review to run this job."; exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'push' && 'main' || '' }} # empty: the pull request
@@ -115,11 +121,14 @@ jobs:
     # runs its unit tests, as an app that adds it would. It imports UIKit, so `swift build` on macOS
     # cannot build it: xcodebuild does, for the iOS simulator.
     name: test (swift)
-    runs-on: macos-latest
+    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-latest' }}
     permissions:
       contents: read
     timeout-minutes: 30
     steps:
+      - name: Wait until the pull request is ready for review
+        if: github.event.pull_request.draft
+        run: echo "::error::A draft gets no macOS machine. Mark it as ready for review to run this job."; exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
