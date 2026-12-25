@@ -59,20 +59,37 @@ describe('the compare mode', () => {
   });
 });
 
-it('opens a story on the device that it changed on', () => {
-  const on = (name: string, device: string, status: Item['status']): Item => ({
-    ...capture(name, 'dark', status),
+describe('with several devices', () => {
+  const on = (name: string, device: string, status: Item['status'], theme = 'dark'): Item => ({
+    ...capture(name, theme, status),
     id: name,
-    key: `${name}__${device}__dark`,
+    key: `${name}__${device}__${theme}`,
     device,
   });
-  const items = [on('A', 'One', 'unchanged'), on('A', 'Two', 'changed'), on('B', 'One', 'changed'), on('B', 'Two', 'unchanged')];
-  const data = createData(items);
   const devices = ['One', 'Two'].map((name) => ({ name, os: 'iOS 27.2', udid: name, scale: 3 }));
-  initViewer({ ...data, meta: { ...data.meta, devices } }, { kind: 'none' }, '');
-  assert.equal(get().key, 'A__Two__dark');
-  stepStory(1);
-  assert.equal(get().key, 'B__One__dark');
+  const start = (items: Item[], hash = ''): void => {
+    const data = createData(items);
+    initViewer({ ...data, meta: { ...data.meta, devices } }, { kind: 'none' }, hash);
+  };
+
+  it('opens a story on the device that it changed on', () => {
+    start([on('A', 'One', 'unchanged'), on('A', 'Two', 'changed'), on('B', 'One', 'changed'), on('B', 'Two', 'unchanged')]);
+    assert.equal(get().key, 'A__Two__dark');
+    stepStory(1);
+    assert.equal(get().key, 'B__One__dark');
+  });
+
+  it('chooses the device alone with its switch, not the theme that the story is open in', () => {
+    const items = ['A', 'B', 'C'].flatMap((name) =>
+      ['One', 'Two'].flatMap((device) => [on(name, device, 'changed'), on(name, device, name === 'B' ? 'unchanged' : 'changed', 'light')]),
+    );
+    start(items, '#A__One__light');
+    stepStory(1);
+    switchToNext('device');
+    assert.equal(get().key, 'B__Two__dark');
+    stepStory(1);
+    assert.equal(get().key, 'C__Two__light');
+  });
 });
 
 it('starts a review on the capture that changed again, not on the one that is approved', () => {

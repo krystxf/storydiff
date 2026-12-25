@@ -44,7 +44,7 @@ const showCapture = (key: string | null): void => {
 };
 /** The theme and the device to look at from now on: of a switch or a link, not of each story that opens. A story that
  *  changed in one theme only opens in it, and the next one is back in the chosen theme. */
-export const keepChoice = ({ theme, device = get().device }: Item): void => {
+export const keepChoice = ({ theme, device = get().device }: Pick<Item, Axis>): void => {
   setStored('theme', theme);
   setStored('device', device);
   set({ theme, device });
@@ -119,7 +119,7 @@ export const switchTo = (axis: Axis, value: string): void => {
   const item = getCurrent();
   const next = item && getChoices(getModel(), item, axis).find((v) => v[axis] === value);
   if (!next || next === item) return;
-  keepChoice(next);
+  keepChoice({ ...get(), [axis]: value });
   showCapture(next.key);
 };
 /** Show the open story in its next theme, or on the next device. */
