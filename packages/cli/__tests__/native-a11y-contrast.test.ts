@@ -31,6 +31,8 @@ describe('native-a11y: colors', () => {
     assert.deepEqual(parseColor('rgba(0, 0, 0, 0.5)'), { r: 0, g: 0, b: 0, a: 0.5 });
     assert.deepEqual(parseColor('#fff8'), { r: 255, g: 255, b: 255, a: 0x88 / 255 });
     assert.deepEqual(parseColor('white'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('hsl(0, 0%, 35%)'), { r: 89, g: 89, b: 89, a: 1 });
+    assert.deepEqual(parseColor('hsla(-150 50% 40% / 50%)'), { r: 51, g: 102, b: 153, a: 0.5 });
     assert.equal(parseColor('systemBlue'), null);
     assert.equal(parseColor(undefined), null);
   });
