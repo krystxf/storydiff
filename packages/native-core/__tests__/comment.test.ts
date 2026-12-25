@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { approvalTargets, norm } from '../scripts/approvals.ts';
 import { renderComment } from '../scripts/comment.ts';
 import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
@@ -181,6 +182,13 @@ test('renderComment: what the report says cannot add lines, HTML or mentions to 
   assert.ok(bodies[0].includes('approve changes UI/x <!-- storydiff-looks 1'), 'in the fence, as written, on one line');
   const tick = renderComment(reportOf([item({ title: 'UI/`Code`', name: 'A' })]), ios, { isApproved: () => false, imgUrl: (f) => f });
   assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
+});
+
+test('renderComment: the approval lines to copy all count, also with a title that looks like HTML', () => {
+  const titles = ['Components/<Button />', 'Components/Card', 'Components/Modal'];
+  const [body] = render(reportOf(titles.map((title) => item({ title, key: title })))).bodies;
+  const fence = /^```\n([^]*?)\n```$/m.exec(body)?.[1] ?? '';
+  assert.deepEqual(approvalTargets(fence).toSorted(), titles.map(norm));
 });
 
 test('renderComment: thousands of components still fit, and say how many more there are', () => {

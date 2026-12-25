@@ -1,5 +1,6 @@
 // Renders the sticky report comment for evaluate.ts. No I/O and no dependencies, so it is unit-tested.
 
+import { approvalTargets } from './approvals.ts';
 import { a11yBlocks, a11yLine } from './comment-a11y.ts';
 import { literal, num, oneLine, plain, url } from './markdown.ts';
 import { isPlatform, PLATFORM_LABEL, type Flavor, type Platform } from './platforms.ts';
@@ -26,6 +27,10 @@ function approvalList(components: string[]): string {
   const fence = lines.length ? '```\n' + lines.join('\n') + '\n```\n\n' : '';
   return fence + (more ? `…and ${more} more component${more === 1 ? '' : 's'}: each story below has its approval line.\n\n` : '');
 }
+
+/** Whether nothing after the approval line of this component would count: its title can look like HTML or open a code span. */
+const endsTheReading = (component: string): boolean =>
+  approvalTargets(`approve changes ${oneLine(component)}\napprove changes x`).length < 2;
 
 /** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
 export const FORK_NOTE =
@@ -100,7 +105,7 @@ function verdict({ errors, changed, needs }: Stories): string {
     const noun = needs.length > 1 ? 'changes need' : 'change needs';
     text += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
     text += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
-    text += approvalList(comps);
+    text += approvalList([...comps.filter((c) => !endsTheReading(c)), ...comps.filter(endsTheReading)]);
     text += `An approval covers the screenshots shown when it is written: a later change needs a new one.\n\n`;
   } else if (changed.length) {
     text += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
