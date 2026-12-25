@@ -329,12 +329,13 @@ esac`;
     assert.match(broken.stderr.join(), /no developer tools/);
   });
 
-  it('react-native: prefers an iPhone that runs, and opens its window', () => {
+  it('react-native: prefers an iPhone that runs, opens its window, and lets links open Expo Go', () => {
     const { calls, ...res } = device('react-native', 'xcrun', xcrun, ['--platform', 'ios']);
     assert.deepEqual(res, { code: 0, stdout: 'BOOTED\n', stderr: ['Monitoring boot status', 'Using iPhone 16 Pro (BOOTED)'] });
-    assert.deepEqual(calls.slice(1, 3), [
+    assert.deepEqual(calls.slice(1, 4), [
       'xcrun simctl bootstatus BOOTED -b',
       'open -g -b com.apple.iphonesimulator --args -CurrentDeviceUDID BOOTED',
+      'xcrun simctl spawn BOOTED defaults write com.apple.launchservices.schemeapproval com.apple.CoreSimulator.CoreSimulatorBridge-->exp -string host.exp.Exponent',
     ]);
     const other = device('react-native', 'xcrun', xcrun, ['--platform', 'ios', '--device', 'iPhone 18']);
     assert.equal(other.stdout, 'NEW\n');

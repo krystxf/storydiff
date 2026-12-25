@@ -4,7 +4,8 @@
 //   node device.ts --platform android [--device emulator-5554] [--app-dir apps/native]
 //
 // iOS: boots the named simulator (default: a booted iPhone, else the first iPhone on the newest
-//      runtime) and opens Simulator.app so Expo CLI does not wait for it.
+//      runtime), opens Simulator.app so Expo CLI does not wait for it, and lets links open Expo Go
+//      without asking.
 // Android: uses the named (default: first) running emulator, waits for boot, keeps the screen on,
 //      turns animations off and installs the SDK's Expo Go with every runtime permission granted,
 //      so no permission dialog covers a story.
@@ -51,6 +52,11 @@ const bootSimulator = Effect.fnUntraced(function* (wanted: string) {
     Effect.catch(() => open('com.apple.dt.Devices')),
     Effect.catch(() => Effect.sync(() => log('Could not open Simulator.app or DeviceHub; Expo CLI will try again.'))),
   );
+
+  // Else "Open in Expo Go?" can wait for a tap for ever. Expo CLI writes the same into the file of these
+  // defaults, which a simulator that has read the file before does not notice.
+  const [approvals, caller] = ['com.apple.launchservices.schemeapproval', 'com.apple.CoreSimulator.CoreSimulatorBridge'];
+  yield* simctl('spawn', device.udid, 'defaults', 'write', approvals, `${caller}-->exp`, '-string', 'host.exp.Exponent');
 
   yield* simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);
   log(`Using ${device.name} (${device.udid})`);
