@@ -59,6 +59,22 @@ describe('the compare mode', () => {
   });
 });
 
+it('opens a story on the device that it changed on', () => {
+  const on = (name: string, device: string, status: Item['status']): Item => ({
+    ...capture(name, 'dark', status),
+    id: name,
+    key: `${name}__${device}__dark`,
+    device,
+  });
+  const items = [on('A', 'One', 'unchanged'), on('A', 'Two', 'changed'), on('B', 'One', 'changed'), on('B', 'Two', 'unchanged')];
+  const data = createData(items);
+  const devices = ['One', 'Two'].map((name) => ({ name, os: 'iOS 27.2', udid: name, scale: 3 }));
+  initViewer({ ...data, meta: { ...data.meta, devices } }, { kind: 'none' }, '');
+  assert.equal(get().key, 'A__Two__dark');
+  stepStory(1);
+  assert.equal(get().key, 'B__One__dark');
+});
+
 describe('N with nowhere to go', () => {
   const items = [capture('A', 'dark', 'changed'), capture('A', 'light', 'changed'), capture('B', 'dark', 'added')];
   const press = (): string => {

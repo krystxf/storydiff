@@ -1,7 +1,7 @@
 // What reaches the page from outside: the report it opens with, the story in its link, and what another tab
 // of the browser stored.
 
-import { createModel, getNearest, getStoryLooks, getVariants, type Item, type ReportData } from '../lib/model.ts';
+import { createModel, getStoryLooks, type Item, type ReportData } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
 import { getStored, getStoredKey, getStoredSet } from '../lib/storage.ts';
@@ -61,9 +61,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
       : null,
   });
   const link = readLink(hash);
-  // NOTE: with no link, the first story, in the theme and on the device the reader last looked at when it has them.
-  const first = model.browsable[0];
-  const start = link.item ?? (first && getNearest(get(), getVariants(model, first)));
+  const start = link.item ?? getShown()[0];
   if (start?.status === 'changed' && link.mode) set({ compareMode: link.mode });
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });

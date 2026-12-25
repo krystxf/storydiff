@@ -52,13 +52,15 @@ const isInFilter = (state: ListState, item: Item): boolean =>
       : item.status === state.filter && getStoryStatus(getModel(), item) === state.filter;
 export const isPassing = (state: ListState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
 
-/** One capture per story that passes the filter and the search: the open one, else the nearest to the current theme and device. */
+/** One capture per story that passes the filter and the search: the open one, else, of those that changed when any did,
+ *  the nearest to the current theme and device. */
 export const getShown = (state: ListState = get()): Item[] => {
   const stories = [...new Set(getModel().browsable.map(getStoryId))];
   return stories.flatMap((story) => {
     const all = getModel().variants.get(story) ?? [];
     const passing = all.filter((v) => isPassing(state, v));
-    const nearest = getNearest(state, passing);
+    const visual = passing.filter((v) => v.status !== 'unchanged');
+    const nearest = getNearest(state, visual.length ? visual : passing);
     return nearest ? [all.find((v) => v.key === state.key) ?? nearest] : [];
   });
 };
