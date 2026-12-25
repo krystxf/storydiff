@@ -61,6 +61,12 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   const long = render(reportOf([item({ status: 'unchanged', images: undefined, a11y: a11y([], crowded) })]), [], rn).bodies[0];
   assert.match(long, /<\/b> — 25 issues<\/summary>/);
   assert.match(long, /`button 5`: .*\n {2}- and 20 more\n/);
+  // An app with many old issues does not fill the pull request with comments.
+  const many = Array.from({ length: 500 }, (_, i) => ({ ...items[0]!, key: `k${i}` }));
+  const { bodies } = render(reportOf([...many, items[1]!]), [], rn);
+  assert.equal(bodies.length, 1);
+  assert.equal((bodies[0].match(/<details/g) ?? []).length, 30);
+  assert.match(bodies[0], /UI\/Link[^]*\n…and 471 more screenshots with issues\n/);
   // Without results (iOS, Android, or an app without the probe) there is no line at all.
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
 });

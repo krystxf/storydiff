@@ -242,7 +242,7 @@ export default preview;
 ```
 
 The PR comment then gets a line with the number of issues and how many are new, and lists them per
-screenshot (the ones with new issues first). As in the web action, accessibility is informational:
+screenshot (30 at most, the ones with new issues first). As in the web action, accessibility is informational:
 it never changes the `storydiff-rn` status. Issues are new when the base did not have the same rule
 on the same element (its path from the story root, with its text or name); a base commit without
 the decorator has no results, so nothing is marked new. Its screenshots are of the whole screen, so

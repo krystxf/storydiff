@@ -48,11 +48,14 @@ function hasA11y(i: CheckedItem): i is CheckedItem & { a11y: A11y } {
   return i.a11y.violations.length > 0;
 }
 
-/** One block per screenshot with accessibility violations: the ones with new issues first, open. */
+/** Each comment holds only so much, and issues that were there before come back on every pull request. */
+const SCREENSHOTS_SHOWN = 30;
+
+/** One block per screenshot with accessibility violations, up to SCREENSHOTS_SHOWN: the ones with new issues first, open. */
 export function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => string): string[] {
   const withIssues = items.filter((i) => i.status !== 'removed' && i.a11y !== undefined).filter(hasA11y);
   const ordered = [...withIssues.filter((i) => i.a11y.newNodes), ...withIssues.filter((i) => !i.a11y.newNodes)];
-  return ordered.map((i) => {
+  const blocks = ordered.slice(0, SCREENSHOTS_SHOWN).map((i) => {
     const a11y = i.a11y;
     const count = a11y.violations.reduce((n, r) => n + elementTargets(r).length, 0);
     const rules = a11y.violations.map((r) => {
@@ -69,4 +72,6 @@ export function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => st
     const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;
     return `<details${a11y.newNodes ? ' open' : ''}>\n<summary><b>${titleOf(i)}</b> — ${summary}</summary>\n\n${rules.join('')}\n</details>\n\n`;
   });
+  const hidden = ordered.length - blocks.length;
+  return hidden > 0 ? [...blocks, `…and ${hidden} more screenshot${hidden === 1 ? '' : 's'} with issues\n\n`] : blocks;
 }
