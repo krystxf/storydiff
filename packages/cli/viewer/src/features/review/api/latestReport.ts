@@ -3,6 +3,7 @@
 // about a private repository, and says nothing when it fails: the "Latest report" link is always there.
 
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 
 import { readLatestBuild } from '../../../../../src/latest-build.ts';
@@ -34,7 +35,7 @@ const goTo = ({ url, at }: { url: string; at: number }): void => {
   location.assign(`${url}${hash}`);
 };
 
-/** Look for a newer report now, and whenever the reader comes back to the page. Returns a function that stops. */
+/** Look for a newer report now and whenever the reader comes back to the page, and twice more after each. Returns a function that stops. */
 export const startLatestReport = (): (() => void) => {
   const { reviewData } = viewerStore.get();
   if (reviewData.kind !== 'data' || reviewData.data.isPrivate) return () => {};
@@ -60,7 +61,8 @@ export const startLatestReport = (): (() => void) => {
     if (isBusy()) askedAt = -Infinity;
     else goTo(latest);
   }).pipe(Effect.ignore); // Offline, over the limit, or no such comment: this report goes on as it is.
-  const handleFocus = (): void => void Effect.runFork(look);
+  // NOTE: the report with a review that was just posted takes about a minute, and the reader may wait for it here.
+  const handleFocus = (): void => void Effect.runFork(Effect.repeat(look, { schedule: Schedule.spaced(PAUSE_MS), times: 2 }));
   handleFocus();
   window.addEventListener('focus', handleFocus);
   return () => {

@@ -81,6 +81,24 @@ describe('a review in the report of a pull request', () => {
       assert.doesNotMatch(page.url(), /review=/, 'the address is a plain link again');
     });
 
+    it('opens for a reader who waits on the page for the review they just posted', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(reportWith('older', buildAt(1000)));
+      await page.unrouteAll();
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await page.clock.runFor(61_000);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
+    it('is asked for three times, not for as long as the page is open', async () => {
+      const asked = await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(reportWith('older', buildAt(1000)));
+      for (let minute = 0; minute < 5; minute++) await page.clock.runFor(61_000);
+      assert.equal(asked.length, 3);
+    });
+
     it('is gone to once, and only for an address of this repository', async () => {
       // The comment promises a newer build than the one its link opens.
       const older = reportWith('older', buildAt(1000));
