@@ -40,7 +40,7 @@ export const startLatestReport = (): (() => void) => {
   if (reviewData.kind !== 'data' || reviewData.data.isPrivate) return () => {};
   const { api, repository, commentId, build } = reviewData.data;
   // NOTE: from the link, which anyone can write: it names one build, and says nothing about later ones.
-  const wentTo = readDraft(location.hash)?.to;
+  let wentTo = readDraft(location.hash)?.to;
   let askedAt = -Infinity;
   /** Questions left to ask since the reader came: the report with a review that was just posted takes about a minute,
    *  and they may wait for it here. */
@@ -82,12 +82,12 @@ export const startLatestReport = (): (() => void) => {
   };
   // NOTE: the window loses the focus to a story too, which is a frame in it: that reader is still here.
   const handleBlur = (): void => void (isAway = !document.hasFocus());
-  // NOTE: Back can bring this page as it was left. It gives no focus.
+  // NOTE: Back can bring this page as it was left, with its decisions. It gives no focus.
   const handlePageShow = ({ persisted }: PageTransitionEvent): void => {
     if (!persisted) return;
-    if (!viewerStore.get().isLeaving) return handleFocus();
-    listening.abort(); // or a look goes to the newer report again
-    location.reload(); // with the decisions, from its address
+    wentTo = readDraft(location.hash)?.to ?? wentTo; // Back from there: the reader wants this one
+    viewerStore.setState({ isLeaving: false });
+    handleFocus();
   };
   const handleUse = ({ type }: Event): void => {
     usedAt = performance.now();

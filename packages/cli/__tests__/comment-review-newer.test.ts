@@ -363,18 +363,16 @@ describe('a review in the report of a pull request', () => {
     it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
       // NOTE: only the whole browser keeps pages, not Playwright's headless shell, and only those of a server.
       let older = '';
-      let asked = 0;
       let answer = (): void => {};
       const loaded = new Promise<void>((resolve) => (answer = resolve)); // Back goes only to a page that had loaded
+      const requests: string[] = [];
       const server = createServer((request, response) => {
-        if (request.url === '/older') {
-          const send = (): void => void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
-          return void setTimeout(send, asked ? 500 : 0); // GitHub names the newer report again before it is there
-        }
+        const [, name = ''] = request.url?.split('/', 2) ?? [];
+        if (name !== 'favicon.ico') requests.push(name);
+        if (name === 'older') return void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
         if (!request.url?.startsWith('/repos/')) return void response.writeHead(404).end('Expired');
         const url = `${home}/acme/app/actions/runs/9/artifacts/5`;
         const body = latestBuildLine({ run: 9, attempt: 1, at: 2000, commit: 'abc', review: 'def', url });
-        asked += 1;
         void loaded.then(() => response.end(JSON.stringify({ body })));
       });
       server.listen(0, '127.0.0.1');
@@ -393,15 +391,11 @@ describe('a review in the report of a pull request', () => {
         await page.goto(link(`${home}/older`, { approved: ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`)) }));
         answer();
         await page.waitForURL(`${home}/acme/**`);
-        let isKept = false;
-        const reloaded = page.waitForEvent('console', {
-          predicate: (message) => {
-            isKept ||= message.text() === 'kept: true';
-            return isKept && message.text() === 'kept: false';
-          },
-        });
+        const isKept = page.waitForEvent('console', (message) => message.text() === 'kept: true');
         await page.evaluate(() => history.back());
-        await reloaded;
+        await isKept;
+        await page.waitForTimeout(500); // it asks again, and the answer is the report that the reader came back from
+        assert.deepEqual(requests, ['older', 'repos', 'acme', 'repos']);
         assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
         await page.keyboard.press('v'); // the browser asks only after the reader did something
         const asked = page.waitForEvent('dialog');
