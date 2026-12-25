@@ -158,7 +158,9 @@ function findNodeModules(root: string, rel = '', depth = 0): string[] {
 /** The node_modules that the base is given, as repository paths: those of the current folder and above it, however deep, and the others found. */
 function givenNodeModules({ repoRoot, prefix }: Place): string[] {
   const above = foldersUp(prefix).map((folder) => path.join(folder, 'node_modules'));
-  return [...new Set([...above, ...findNodeModules(repoRoot)])].filter((folder) => fs.existsSync(path.join(repoRoot, folder)));
+  return [...new Set([...above, ...findNodeModules(repoRoot)])].filter((folder) =>
+    fs.statSync(path.join(repoRoot, folder), { throwIfNoEntry: false })?.isDirectory(),
+  );
 }
 
 /** A link to a folder or a file; on Windows a junction for a folder, and a copy of a file where a file link is not allowed. */
