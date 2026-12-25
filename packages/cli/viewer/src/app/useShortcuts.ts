@@ -22,13 +22,22 @@ const handleEscape = (target: EventTarget | null): void => {
   else if (state.isSidebarHidden) toggleSidebar();
 };
 
-/** What Space presses or toggles when it has the focus: Space is then its, not the stage's. */
+/** A box with a tab stop, so that the keyboard can scroll it (the discussion, the reviewers). */
+const SCROLL_BOX = '[role="group"][tabindex]';
+const isIn = (target: EventTarget | null, selector: string): boolean => target instanceof Element && !!target.closest(selector);
+
+/** Up and Down on the opacity slider or in a scrolling box: they are then its, not the next and previous story. */
+const isArrowForControl = ({ key, target }: KeyboardEvent): boolean =>
+  (key === 'ArrowUp' || key === 'ArrowDown') && isIn(target, `input[type="range"], ${SCROLL_BOX}`);
+
+/** What Space presses, toggles or scrolls when it has the focus: Space is then its, not the stage's. */
 const SPACE_CONTROLS =
-  'button, a, summary, select, [role="slider"], [role="treeitem"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"], [role="menuitem"]';
+  'button, a, summary, select, [role="slider"], [role="treeitem"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"], [role="menuitem"], ' +
+  SCROLL_BOX;
 
 /** Space held over a rendered story lets the pointer drag it (the frames take the pointer otherwise). */
 const isSpaceForStage = (event: KeyboardEvent): boolean =>
-  event.key === ' ' && viewport.isRendered() && !(event.target instanceof Element && event.target.closest(SPACE_CONTROLS));
+  event.key === ' ' && viewport.isRendered() && !isIn(event.target, SPACE_CONTROLS);
 
 /** What a key held down does again and again; any other shortcut acts once. */
 const REPEATING: ReadonlySet<ShortcutId> = new Set(['next', 'prev', 'nextOpen', 'zoomIn', 'zoomOut']);
@@ -52,6 +61,7 @@ const listenToShortcuts = (): (() => void) => {
       event.stopImmediatePropagation();
       return;
     }
+    heldKeys.delete(getKeyId(event)); // a first press: a Mac sends no keyup for a key let go while ⌘ is down
     wasOverlayOpen = isOverlayOpen();
   };
   const runOnce = (event: KeyboardEvent, action: () => void): void => {
@@ -79,7 +89,7 @@ const listenToShortcuts = (): (() => void) => {
       handleEscape(event.target);
       return;
     }
-    if (isTyping(event.target) || isKeyUsed(event)) return;
+    if (isTyping(event.target) || isKeyUsed(event) || isArrowForControl(event)) return;
     if (isSpaceForStage(event)) {
       viewport.setSpaceHeld(true);
       event.preventDefault();

@@ -33,13 +33,19 @@ native:
   - 'packages/native-core/**'
   - 'packages/typescript-config/**' # their tsconfig.json files extend it
   - 'actions/**'
-  # The React Native action's capture runs the accessibility checks from here.
-  - 'packages/cli/src/native-a11y/**'
+  - 'packages/cli/src/**' # the React Native action's capture imports from here
   # The actions install native-core's dependencies from the workspace's lockfile, with the pnpm
   # that package.json pins.
   - 'package.json'
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
+
+# The Swift package that an iOS app adds.
+swift:
+  - *shared
+  - 'Package.swift'
+  - 'actions/ios/Sources/**'
+  - 'actions/ios/Tests/**'
 
 # The Storybook of the shared components (packages/ui). Only its build is checked.
 storybook:

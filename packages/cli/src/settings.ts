@@ -8,7 +8,7 @@ import { minDiffPixelsOf, themesProblem, thresholdOf } from './lib.ts';
 import { fail } from './messages.ts';
 import { choosePlatform } from './native/platform.ts';
 import { nativeOptions } from './native/run.ts';
-import type { Options } from './options.ts';
+import type { Options, Valued } from './options.ts';
 import type { Platform } from './report.ts';
 import { attempt, type Failure } from './runtime.ts';
 import { WORK_FOLDER } from './work-folder.ts';
@@ -25,30 +25,29 @@ export const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effec
 const DEFAULT_THRESHOLD = 0.03;
 
 /** The options that not every kind of stories has. */
-const ONLY_FOR = Object.entries<Platform[]>({
-  'build-command': ['web'],
-  'static-dir': ['web'],
-  device: ['react-native', 'ios', 'android'],
-  os: ['react-native', 'ios'],
-  'config-path': ['react-native'],
-  'start-command': ['react-native'],
-  'ws-port': ['react-native'],
-  scheme: ['ios'],
-  project: ['ios'],
-  module: ['android'],
-  variant: ['android'],
-  test: ['ios', 'android'],
-});
+const ONLY_FOR: [Valued, Platform[]][] = [
+  ['build-command', ['web']],
+  ['static-dir', ['web']],
+  ['device', ['react-native', 'ios', 'android']],
+  ['os', ['react-native', 'ios']],
+  ['config-path', ['react-native']],
+  ['start-command', ['react-native']],
+  ['ws-port', ['react-native']],
+  ['scheme', ['ios']],
+  ['project', ['ios']],
+  ['module', ['android']],
+  ['variant', ['android']],
+  ['test', ['ios', 'android']],
+];
 
 const eitherOf = new Intl.ListFormat('en-GB', { type: 'disjunction' });
 
 /** What the options and the environment ask for. Fails on one that cannot be used. */
 export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options) {
-  const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
   /** A number option from its flag, else its environment variable, else the default. */
-  const numberOption = (flag: string, envName: string, parse: typeof minDiffPixelsOf, fallback: number) => {
+  const numberOption = (flag: Valued, envName: string, parse: typeof minDiffPixelsOf, fallback: number) => {
     const given = args[flag];
-    const isFromFlag = typeof given === 'string';
+    const isFromFlag = given !== undefined;
     return Effect.mapError(
       attempt(() => String(parse(isFromFlag ? given : process.env[envName], isFromFlag ? `--${flag}` : envName, fallback))),
       (e) => badOption(`${e.message}.`),
@@ -57,7 +56,7 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
 
   const native = yield* readOption(() => nativeOptions(args));
   const { platform, note } = yield* choosePlatform(
-    typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
+    args.platform,
     process.cwd(),
     native.configPath,
     args['build-command'] !== undefined || args['static-dir'] !== undefined,
@@ -66,7 +65,7 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
     if (args[name] !== undefined && !platforms.includes(platform))
       return yield* badOption(`--${name} is for --platform ${eitherOf.format(platforms)}, and this run is --platform ${platform}.`);
   }
-  const themes = opt('themes', 'light,dark');
+  const themes = args.themes ?? 'light,dark';
   const problem = themesProblem(themes);
   if (problem) return yield* badOption(`--themes: ${problem}.`);
   /** With --json stdout holds only the result. */
@@ -78,18 +77,18 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
     platform,
     note,
     themes,
-    buildCommand: opt('build-command', 'npx storybook build'),
-    staticDir: opt('static-dir', 'storybook-static'),
-    baseInstall: opt('base-install', ''),
-    cacheLimit: Number(opt('cache-limit', '1000')) * 1e6,
-    work: path.resolve(opt('out', WORK_FOLDER)),
+    buildCommand: args['build-command'] ?? 'npx storybook build',
+    staticDir: args['static-dir'] ?? 'storybook-static',
+    baseInstall: args['base-install'] ?? '',
+    cacheLimit: Number(args['cache-limit'] ?? 1000) * 1e6,
+    work: path.resolve(args.out ?? WORK_FOLDER),
     stdout,
     env: {
       ...process.env,
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
       MIN_DIFF_PIXELS: yield* numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf, 20),
       PIXELMATCH_THRESHOLD: yield* numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf, DEFAULT_THRESHOLD),
-      STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
+      STORYDIFF_IGNORE_STORY_NAMES: args['ignore-story-names'] ?? process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants',
     },
   };
 });

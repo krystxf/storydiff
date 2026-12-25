@@ -56,6 +56,10 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.group-toggle[data-title="UI/Button"] ~ .row').first().locator('.name').innerText(), 'Primary');
       });
 
+      it('does not scroll sideways', async () => {
+        assert.equal(await page.locator('.sidebar').evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+      });
+
       it('has one row per story, with its themes and worst result', async () => {
         assert.equal(await page.locator('.row').count(), 7);
         const stories = await page.locator('.row').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.story));

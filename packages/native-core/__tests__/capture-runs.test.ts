@@ -95,6 +95,14 @@ echo '${manifest('ios')}' > "$TEST_RUNNER_STORYDIFF_OUTPUT_DIR/manifest.json"`);
     assert.match(capture(iosApp('exit 1'), []).stdout.join('\n'), /xcodebuild test -project App\.xcodeproj -scheme App /);
   });
 
+  it('finds no stories in the Swift packages that a build has cloned into the app folder', () => {
+    const app = iosApp('exit 1');
+    fs.rmSync(path.join(app.dir, 'App/Stories.swift'));
+    write(path.join(app.dir, 'SourcePackages/checkouts/storydiff/StoryIDTests.swift'), '@testable import Storydiff\n');
+    assert.equal(capture(app).code, 0);
+    assert.equal(fs.readFileSync(path.join(app.out, 'manifest.json'), 'utf8'), '[]');
+  });
+
   it('names what failed, with the end of the log', () => {
     const res = capture(
       iosApp(`echo 'a.swift:1: error: no such module'; echo 'a.swift:1: error: no such module'
