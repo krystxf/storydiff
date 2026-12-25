@@ -341,7 +341,8 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
-    it('opens without the decisions that were copied to be posted', async () => {
+    /** Approve a story and copy the comment for it. The newer report is there after that. */
+    const copyApproval = async (): Promise<void> => {
       await github({ report: '', at: 1000 });
       await page.clock.install();
       await page.goto(reportWith('older', buildAt(1000)));
@@ -352,13 +353,34 @@ describe('a review in the report of a pull request', () => {
       await page.keyboard.press('Escape');
       await page.unrouteAll();
       await github({ report: reportWith('current', buildAt(2000)) });
+    };
+
+    it('opens with the decisions that were copied when the reader did not leave the page to post them', async () => {
+      await copyApproval();
       await page.clock.runFor(75_000);
       await page.waitForURL(`${ARTIFACT}*`);
-      assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
-      await page.goBack(); // it can return before that: the newer page writes its own address once more
-      await page.waitForURL(/older\.html/);
-      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', 'copied, but maybe not posted');
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
     });
+
+    const LEAVE = {
+      'in another window': () => {
+        document.hasFocus = () => false;
+        window.dispatchEvent(new Event('blur'));
+      },
+      'in the same tab': () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })), // Back: no blur
+    };
+    for (const [where, leave] of Object.entries(LEAVE)) {
+      it(`opens without the decisions that were copied and posted ${where}`, async () => {
+        await copyApproval();
+        await page.evaluate(leave);
+        await page.clock.runFor(75_000);
+        await page.waitForURL(`${ARTIFACT}*`);
+        assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+        await page.goBack(); // it can return before that: the newer page writes its own address once more
+        await page.waitForURL(/older\.html/);
+        assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', 'copied, but maybe not posted');
+      });
+    }
 
     it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
       // NOTE: only the whole browser keeps pages, not Playwright's headless shell, and only those of a server.

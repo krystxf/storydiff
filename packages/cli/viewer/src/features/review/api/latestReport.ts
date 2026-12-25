@@ -21,12 +21,11 @@ const WORK_MS = 10_000;
 /** What a reader does. A press can begin before the newer report loads: then only its click comes in the load. */
 const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click'];
 
-const goTo = ({ url, at }: LatestBuild): void => {
+const goTo = ({ url, at }: LatestBuild, posted: ReadonlySet<string>): void => {
   const state = viewerStore.get();
-  const { viewed, review, copied } = state;
+  const { viewed, review } = state;
   const draft = { to: at, approved: [...viewed], rejected: { ...review?.rejected }, messages: { ...review?.messages } };
-  // NOTE: what was copied is posted, as for the question before the page is left.
-  const isPosted = getReviewComments(state).comments.every((comment) => copied.has(comment));
+  const isPosted = getReviewComments(state).comments.every((comment) => posted.has(comment));
   const hash = formatDraft(location.hash, isPosted ? { to: at, approved: [], rejected: {}, messages: {} } : draft);
   viewerStore.setState({ isLeaving: true });
   // NOTE: for Back: this report then has the decisions again, the copied ones too, and stays.
@@ -47,6 +46,8 @@ export const startLatestReport = (): (() => void) => {
   let left = 0;
   let usedAt = -Infinity;
   let isAway = true;
+  /** What was copied before the reader last left the page. Who copies and stays has posted nothing yet. */
+  let posted = viewerStore.get().copied;
   const listening = new AbortController();
   const { signal } = listening;
 
@@ -72,7 +73,7 @@ export const startLatestReport = (): (() => void) => {
       const latest = readLatestBuild(body, reviewData.data);
       if (!latest || latest.at <= build.at || latest.at === wentTo) return;
       if (isBusy()) askAgain();
-      else goTo(latest);
+      else goTo(latest, posted);
     },
     (look) => Effect.ignore(look),
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
@@ -81,11 +82,15 @@ export const startLatestReport = (): (() => void) => {
     Effect.runFork(look(isAway), { signal });
   };
   // NOTE: the window loses the focus to a story too, which is a frame in it: that reader is still here.
-  const handleBlur = (): void => void (isAway = !document.hasFocus());
+  const handleBlur = (): void => {
+    isAway = !document.hasFocus();
+    if (isAway) posted = viewerStore.get().copied;
+  };
   // NOTE: Back can bring this page as it was left, with its decisions. It gives no focus.
   const handlePageShow = ({ persisted }: PageTransitionEvent): void => {
     if (!persisted) return;
     wentTo = readDraft(location.hash)?.to ?? wentTo; // Back from there: the reader wants this one
+    posted = viewerStore.get().copied;
     viewerStore.setState({ isLeaving: false });
     handleFocus();
   };
