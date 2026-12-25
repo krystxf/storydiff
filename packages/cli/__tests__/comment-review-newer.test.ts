@@ -225,6 +225,36 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
+    it('takes what is done in a story, which is a frame, for work on the page', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await answered(() => page.goto(`${reportWith('older', buildAt(1000))}#card--default__light`));
+      const story = page.locator('#stage iframe.layer-after');
+      await page.frameLocator('#stage iframe.layer-after').locator('#storybook-root').waitFor();
+      await story.evaluate((el) => {
+        if (el instanceof HTMLIFrameElement) el.contentDocument?.body.insertAdjacentHTML('afterbegin', '<input id="field">');
+      });
+      await page.unrouteAll();
+      const later = await github({ report: reportWith('current', buildAt(2000)) });
+      const box = (await story.boundingBox()) ?? assert.fail('no story');
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.clock.runFor(55_000);
+      for (const use of [() => page.mouse.move(x + 5, y), () => page.mouse.wheel(0, 1), () => page.mouse.down()]) {
+        await use();
+        await page.clock.runFor(9000);
+        assert.deepEqual(later, []);
+      }
+      await page.mouse.up();
+      await page.frameLocator('#stage iframe.layer-after').locator('#field').focus();
+      const answer = await hold();
+      await Promise.all([page.waitForRequest(ARTIFACT), page.clock.runFor(21_000)]);
+      await page.mouse.move(x, y);
+      await Promise.all([page.waitForEvent('requestfailed', (request) => request.url() === ARTIFACT), page.keyboard.press('v')]);
+      answer();
+      assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected', 'typed in the story');
+    });
+
     it('stays for a reason that is typed while it loads, and goes with it later', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();

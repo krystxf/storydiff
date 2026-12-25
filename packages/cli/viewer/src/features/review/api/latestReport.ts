@@ -8,6 +8,7 @@ import * as Schema from 'effect/Schema';
 import { readLatestBuild, type LatestBuild } from '../../../../../src/latest-build.ts';
 import { isTyping } from '../../../lib/keyEvents.ts';
 import { formatDraft, readDraft } from '../../../lib/reviewDraft.ts';
+import { IN_STORY, USES } from '../../../lib/uses.ts';
 import { isOverlayOpen } from '../../../stores/overlays.ts';
 import { hasRejectDraft } from '../../../stores/review.ts';
 import { viewerStore } from '../../../stores/viewer.ts';
@@ -18,8 +19,6 @@ const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.Stri
 const PAUSE_MS = 60_000;
 /** Someone who did nothing for this long waits, or is away. */
 const WORK_MS = 10_000;
-/** What a reader does. A press can begin before the newer report loads: then only its click comes in the load. */
-const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click'];
 
 const goTo = ({ url, at }: LatestBuild, posted: ReadonlySet<string>): void => {
   const state = viewerStore.get();
@@ -96,7 +95,7 @@ export const startLatestReport = (): (() => void) => {
   };
   const handleUse = ({ type }: Event): void => {
     usedAt = performance.now();
-    if (type === 'pointermove' || !viewerStore.get().isLeaving) return;
+    if (type.endsWith('pointermove') || !viewerStore.get().isLeaving) return;
     // NOTE: what the reader does while the newer report loads would be missing there, and the next key would be a
     // shortcut there. A later look goes there, with everything.
     window.stop();
@@ -108,6 +107,7 @@ export const startLatestReport = (): (() => void) => {
   window.addEventListener('focus', handleFocus, { signal });
   window.addEventListener('blur', handleBlur, { signal });
   window.addEventListener('pageshow', handlePageShow, { signal });
-  for (const use of USES) window.addEventListener(use, handleUse, { signal, capture: true, passive: true });
+  for (const use of USES.flatMap((name) => [name, IN_STORY + name]))
+    window.addEventListener(use, handleUse, { signal, capture: true, passive: true });
   return () => listening.abort();
 };
