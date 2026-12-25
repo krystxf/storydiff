@@ -52,7 +52,8 @@ const getSnapshotSize = (snapshot: SnapshotRef): Size => measuredSizes.get(snaps
 
 /** A frame is as large as the window of the capture, for the story's media queries and vh, and cut to the story.
  *  The page of a live story cannot be moved in its frame, as getSrcdoc() does: there the frame is. And its window is
- *  only as high as has the story in the middle: a dialog that someone opens is there, and could not be seen elsewhere. */
+ *  only as high as has the story in the middle, where a dialog opens. It is cut all the same: little
+ *  shows of a dialog that is much larger than the story, and nothing of a menu that opens below it. */
 export const getFrameStyle = (
   snapshot: SnapshotRef,
   { isLive = false, size: { w, h } = getSnapshotSize(snapshot) }: { isLive?: boolean; size?: Size } = {},
