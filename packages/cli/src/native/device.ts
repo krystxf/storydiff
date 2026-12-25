@@ -8,7 +8,7 @@ import { safe } from '../lib.ts';
 import type { Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
-import { ensureExpoGo, ensureExpoGoOnAndroid } from './expo-go.ts';
+import { ensureExpoGo, ensureExpoGoOnAndroid, installedVersion } from './expo-go.ts';
 import { loadSimulators } from './shared.ts';
 import { deviceScale, listDevices, prepareDevice as prepareSimulator, resolveDevice, simulatorProblem, type Device } from './simulator.ts';
 
@@ -136,7 +136,7 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     udid,
     os,
     scale: yield* deviceScale(udid),
-    screen: deviceTypeIdentifier,
+    screen: expoDir === null ? deviceTypeIdentifier : `${deviceTypeIdentifier}\n${yield* installedVersion(udid)}`,
     pin: Effect.void,
     isPinned: Effect.succeed(true),
   };
