@@ -96,7 +96,8 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
       return saved;
     }),
     getAppearance: Effect.map(simctl('ui', udid, 'appearance'), (said) => said.trim()),
-    setAppearance: (theme) => simctl('ui', udid, 'appearance', theme),
+    // Out of reach of the signal that stops the capture: it can come while the appearance is put back.
+    setAppearance: (theme) => output('xcrun', ['simctl', 'ui', udid, 'appearance', theme], { detached: true }),
     statusBarHeight: Effect.succeed(0),
   };
   return driver;
@@ -197,14 +198,10 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
 /** Get the device ready for a pass whose first theme is `theme`; the scope puts it back as it was. */
 export const setUpDevice = Effect.fnUntraced(function* (device: Driver, theme: Theme) {
   // What is set up here is undone in the opposite order: Metro stops, then the app, and the
-  // appearance is put back last. A second Ctrl+C reaches the command that does it, and a device can
-  // stop answering: so it gets another try and a time limit.
+  // appearance is put back last. A device can stop answering, so that has a time limit.
   yield* Effect.acquireRelease(
     Effect.orElseSucceed(device.getAppearance, () => ''),
-    (appearance) =>
-      isTheme(appearance)
-        ? Effect.ignore(device.setAppearance(appearance).pipe(Effect.retry({ times: 1 }), Effect.timeout('10 seconds')))
-        : Effect.void,
+    (appearance) => (isTheme(appearance) ? Effect.ignore(Effect.timeout(device.setAppearance(appearance), '10 seconds')) : Effect.void),
     { interruptible: true },
   );
   yield* Effect.addFinalizer(() => Effect.timeoutOption(device.stopApp, '10 seconds'));
