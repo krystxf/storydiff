@@ -906,9 +906,9 @@ Each changed story needs **at least one approval and no rejection from a code ow
 
 Added and removed stories never block, but a web pull request without any story fails the job. A
 story that throws on the PR, or that cannot be captured on the PR or on its base (it takes too long, or
-its page crashes), sets the status to `error`. That blocks, and no review covers it: fix the cause or
-re-run the job. A story that throws only on the base is a change to approve, with Storybook's error
-screen as its picture before.
+its page crashes), sets the status to `error`. That blocks, and no review covers it: fix the cause, or
+re-run the job that takes the screenshots. A story that throws only on the base is a change to approve, with
+Storybook's error screen as its picture before.
 A pull request cannot fix a story that can never be captured on its base: fix it on the base branch first,
 or skip it by adding its name to `--ignore-story-names`.
 

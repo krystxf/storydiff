@@ -173,7 +173,7 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
       errors.length &&
         box(
           'CAUTION',
-          `**${notCaptured}**, so this cannot be approved. Fix the cause, or run the job again.${onBase}`,
+          `**${notCaptured}**, so this cannot be approved. Fix the cause, or re-run the job that takes the screenshots.${onBase}`,
           errors.map((e) => {
             const reason = literal(cut(String(e.error).split('\n')[0] ?? '', 200));
             return `<b>${plain(nameOf(e))} · ${plain(cut(e.theme, 50))}</b>, ${WHERE[e.side]}: ${reason}`;
