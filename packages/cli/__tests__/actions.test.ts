@@ -176,6 +176,8 @@ describe('the GitHub Actions', () => {
     it('leave their part in one job, for the report that another job makes', () => {
       const capture = ran('pull_request', 'Linux', 'web', 'success', 'capture');
       assert.deepEqual(capture, ['Install screenshot deps', plain, 'Save the part of this job']);
+      // Two jobs must not have one name, and merge-reports.ts takes the last attempt of a job by the end of it.
+      assert.match(source, /^ {8}name: storydiff-part-.*github\.job \}\}-.*strategy\.job-index \}\}-\$\{\{ github\.run_attempt \}\}$/m);
       const join = ['Remove what an older run left', 'Download the parts', 'Look for another report', 'Join the parts'];
       const report = ran('pull_request', 'Linux', 'android', 'success', 'report');
       const alone = ran('pull_request', 'Linux', 'web', 'success');
@@ -197,12 +199,15 @@ describe('the GitHub Actions', () => {
       const repo = path.resolve(import.meta.dirname, '../../..');
       for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
         const step = stepScript('action.yml', 'Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
-        const env = { ...process.env, PLATFORM: platform };
-        const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
-        assert.equal(r.status, 0, r.stderr);
-        assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
-        // What the capture scripts of the apps import.
-        assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
+        for (const MODE of ['', 'report']) {
+          const env = { ...process.env, PLATFORM: platform, MODE };
+          const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
+          assert.equal(r.status, 0, r.stderr);
+          assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
+          // What the capture scripts of the apps import.
+          assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
+          assert.equal(r.stdout.includes('install-chromium.sh'), !isNative && !MODE, `${platform} ${MODE}`);
+        }
       }
     });
 
