@@ -84,7 +84,7 @@ Rules:
 ## Before merging
 
 The checks that allow the merge must have run on code that behaves like what will land.
-On a draft, `e2e (web, macos)` and `test (swift)` fail at once: they get a Mac when the pull request is
+On a draft, `e2e (web, macos)` and `test (swift)` always fail: they get a Mac when the pull request is
 marked as ready for review.
 
 1. `git fetch origin`, then list what `main` changed since the branch last had it:
