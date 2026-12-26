@@ -160,7 +160,8 @@ describe('the GitHub Actions', () => {
           job,
         );
         assert.ok(!took.includes(logs), job);
-        assert.equal(ran(event, os, platform, 'failure').includes(logs), Boolean(capture) && platform !== 'web', job);
+        for (const end of ['failure', 'cancelled'] as const)
+          assert.equal(ran(event, os, platform, end).includes(logs), Boolean(capture) && platform !== 'web', `${job}: ${end}`);
       }
       // They are where the CLI is told to work.
       const args = argsOf('', 'another');

@@ -86,7 +86,7 @@ runs:
         script: bash "${{ github.action_path }}/packages/cli/src/capture.sh"
 
     - name: Upload the logs of the failed capture
-      if: failure() && github.event_name == 'pull_request' && inputs.platform != 'web'
+      if: (failure() || cancelled()) && github.event_name == 'pull_request' && inputs.platform != 'web'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: storydiff-logs-${{ inputs.platform }}-${{ runner.os }}
