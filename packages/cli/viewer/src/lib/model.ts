@@ -24,6 +24,11 @@ export const getFolders = (title: string): string[] => {
     .filter(Boolean);
   return parts.length ? parts : ['Stories'];
 };
+/** Whether a story is filed under a folder. */
+export const isInsideFolder = (title: string, path: readonly string[]): boolean => {
+  const own = getFolders(title);
+  return path.every((name, n) => own[n] === name);
+};
 
 /** What a story is captured in several of: the toolbar has a switch for each. */
 export type Axis = 'theme' | 'device';

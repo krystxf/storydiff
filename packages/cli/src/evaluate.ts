@@ -65,13 +65,13 @@ export const lookOf = (key: string, screenshot: Buffer): string =>
  * job gets report.json alone, so the look must travel in it. Returns how many it added.
  */
 function addLooks(report: CheckedReport, dir: string): number {
+  // Only names that are in the folder are opened: the error for another one would print it as it is.
+  const files = new Set(fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isFile() ? [f.name] : [])));
   let added = 0;
   for (const i of report.items) {
     const file = i.images?.after;
-    if (i.status !== 'changed' || hasLook(i) || !file || path.basename(file) !== file) continue;
-    const screenshot = path.join(dir, file);
-    if (!fs.lstatSync(screenshot, { throwIfNoEntry: false })?.isFile()) continue;
-    i.look = lookOf(i.key, fs.readFileSync(screenshot));
+    if (i.status !== 'changed' || hasLook(i) || !file || !files.has(file)) continue;
+    i.look = lookOf(i.key, fs.readFileSync(path.join(dir, file)));
     added++;
   }
   return added;

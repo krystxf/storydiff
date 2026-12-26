@@ -9,6 +9,7 @@ import {
   getStoryId,
   getToReview,
   getVariants,
+  isInsideFolder,
   isStatus,
   type Axis,
   type Item,
@@ -135,10 +136,7 @@ export const switchToNext = (axis: Axis): void => {
 export const revealFolder = (path: readonly string[]): void => {
   const closed = getFolderPaths(path).filter((p) => get().collapsed.has(p));
   if (closed.length) setCollapsedPaths(closed, false);
-  const isInside = (item: Item): boolean => {
-    const own = getFolders(item.title);
-    return path.every((name, n) => own[n] === name);
-  };
+  const isInside = (item: Item): boolean => isInsideFolder(item.title, path);
   // NOTE: the folder can be filtered out; then every story shows again.
   if (!getShown().some(isInside)) resetFilters();
   if (!getShown().some(isInside)) return;

@@ -4,7 +4,7 @@
 import { elementTargets } from './a11y.ts';
 import type { A11yRule } from './lib.ts';
 import { code, num, plain, url } from './markdown.ts';
-import { isRecord, type CheckedItem } from './report-check.ts';
+import { isRecord, quoted, type CheckedItem } from './report-check.ts';
 
 /**
  * How many accessibility issues there are (react-native, when the app has storydiff's probe): informational, as for
@@ -44,7 +44,7 @@ const isA11y = (value: unknown): value is A11y =>
 
 /** Whether an item has accessibility issues to list. Throws on results that this version cannot read. */
 function hasA11y(i: CheckedItem): i is CheckedItem & { a11y: A11y } {
-  if (!isA11y(i.a11y)) throw new Error(`report.json: the accessibility results of ${JSON.stringify(i.key).slice(0, 80)} cannot be read`);
+  if (!isA11y(i.a11y)) throw new Error(`report.json: the accessibility results of ${quoted(i.key).slice(0, 80)} cannot be read`);
   return i.a11y.violations.length > 0;
 }
 
