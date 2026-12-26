@@ -62,7 +62,10 @@ function withDevices(
 describe('a shared module', () => {
   it('is refused when one of its functions is not a function', async () => {
     const dir = tempDir('storydiff-shared-');
-    fs.writeFileSync(path.join(dir, 'android.ts'), 'export const readyDevices = 1, pinScreen = () => {}, keepScreen = () => {};');
+    fs.writeFileSync(
+      path.join(dir, 'android.ts'),
+      'export const readyDevices = 1, pinScreen = () => {}, keepScreen = () => {}, DEMO_MODE = "";',
+    );
     const name = path.relative(path.resolve(import.meta.dirname, '../../..'), path.join(dir, 'android'));
     await assert.rejects(runEffect(load(name, isAndroid)), /storydiff is incomplete: .* is of another version\. Reinstall storydiff-cli\./);
   });

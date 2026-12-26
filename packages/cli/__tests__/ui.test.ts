@@ -42,8 +42,6 @@ describe('packages/ui', () => {
   async function pageShapes(html: string): Promise<Record<string, string>> {
     const page = await browser.newPage();
     try {
-      // Offline: the wordmark font is the only thing a report loads.
-      await page.route(/^https?:/, (route) => route.abort());
       await page.setContent(html);
       const names = Object.keys(shapes);
       return await page.evaluate(

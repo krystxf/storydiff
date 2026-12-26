@@ -77,7 +77,10 @@ const prepareEmulator = Effect.fnUntraced(function* (wanted: string, appDir: str
   const shell = (command: string) => onDevice('shell', command);
 
   yield* waitForBoot(shell, serial, 300);
-  yield* pinScreen(shell, log);
+  yield* Effect.timeoutOrElse(pinScreen(shell, log), {
+    duration: '5 minutes',
+    orElse: () => new Failure({ message: `The status bar of ${serial} did not start within 5 minutes.` }),
+  });
 
   yield* installExpoGo(onDevice, appDir, log);
   const model = yield* shell('getprop ro.product.model');

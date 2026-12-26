@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // The HTML report in a browser when something is missing, broken or late: the link, its data, a story
-// that was not captured, the review and its server, the font.
+// that was not captured, the review and its server.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
@@ -183,15 +183,6 @@ describe('HTML report viewer', () => {
       await tab.close();
 
       assert.equal(await page.locator('#capture-notice, #not-captured').count(), 0, 'nothing of it in a report without errors');
-    });
-
-    it('shows the report while the wordmark font is still on its way', async () => {
-      const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-      await slow.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, () => {}); // never answers
-      await slow.goto(`file://${file}`, { waitUntil: 'commit' });
-      await slow.locator('.row').first().waitFor({ timeout: 1000 });
-      assert.equal(await slow.locator('#story-title').innerText(), 'UI / Button › Primary');
-      await slow.close();
     });
 
     it('logs no errors', () => {

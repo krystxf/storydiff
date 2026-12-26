@@ -183,10 +183,7 @@ describe('a review in the report of a pull request', () => {
     await page.locator('[data-story="card--default"]').click();
     assert.match(await text('#discussion'), /Too tall[^]*About an earlier look/);
     assert.equal(await page.locator('[data-story="card--default"] [data-posted]').getAttribute('data-posted'), 'rejected');
-    assert.deepEqual(
-      [...new Set(asked)].filter((host) => !host.startsWith('fonts.')),
-      ['api.github.test', 'avatars.githubusercontent.com'],
-    );
+    assert.deepEqual([...new Set(asked)], ['api.github.test', 'avatars.githubusercontent.com']);
   });
 
   it('shows the comments under the list, or above the story where the sidebar has no place for them', async () => {
