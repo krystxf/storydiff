@@ -6,38 +6,19 @@ No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 
-This repository holds the whole storydiff family. Each action reports under its own status, so
-they can run side by side:
+One action takes the screenshots of a web Storybook and of an app, and both can share one report, one comment
+and one status:
 
-| Action                              | For                                                                | Status              | Docs                                           |
-| ----------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
-| `krystxf/storydiff@v2`              | Web Storybook, screenshotted in Chromium                           | `storydiff`         | this README                                    |
-| `krystxf/storydiff/ios@v2`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | `storydiff-ios`     | [`actions/ios`](actions/ios)                   |
-| `krystxf/storydiff/android@v2`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android)           |
-| `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android                          | `storydiff-rn`      | [`actions/react-native`](actions/react-native) |
+| `platform`     | For                                                                | Set up                                        |
+| -------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| `web`          | Web Storybook, screenshotted in Chromium                           | [Quickstart](#quickstart)                     |
+| `react-native` | React Native Storybook on iOS and Android                          | [React Native stories](#react-native-stories) |
+| `ios`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | [`actions/ios`](actions/ios)                  |
+| `android`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | [`actions/android`](actions/android)          |
 
 > **On main, coming in v3.** This mark is on what is only on `main` so far: `@v2` is the newest
-> release. To try it before the release, use `@main` in place of `@v2` (for a native action, also
-> `actions/ios` in place of `ios`, and so on). `main` changes with every merge, so in a workflow
-> you rely on, pin a commit instead (`krystxf/storydiff@<commit SHA>`).
-
-From v3 the native actions live in `actions/` of this repository (`krystxf/storydiff/actions/ios`
-and so on): see [Upgrading](#upgrading).
-
-> `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
-> replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
-> `krystxf/storydiff-rn@v1` with `krystxf/storydiff/react-native@v2`, and add the Swift package
-> from `https://github.com/krystxf/storydiff` instead of `…/storydiff-ios`. Inputs, statuses and
-> approval comments are unchanged.
-
-> Formerly `krystxf/storybook-vrt`. To migrate:
->
-> 1. Replace `krystxf/storybook-vrt@…` with `krystxf/storydiff@…`.
-> 2. In branch protection, require the **`storydiff`** status instead of `visual-regression`
->    (since v2.4.0).
->
-> Inputs and approval comments are unchanged. Existing report comments are rewritten in place.
-> Old references keep working from the archived repo, but new releases ship here.
+> release. To try it before the release, use `@main` in place of `@v2`. `main` changes with every merge, so
+> in a workflow you rely on, pin a commit instead (`krystxf/storydiff@<commit SHA>`).
 
 ## Quickstart
 
@@ -151,7 +132,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
 
 ## iOS, Android and React Native
 
-> **On main, coming in v3.** In `@v2`, each of these platforms has an action of its own, listed at the top.
+> **On main, coming in v3.** In `@v2`, each of these platforms has an action of its own: see [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#readme).
 
 The same action takes the screenshots of an app's stories on a simulator or an emulator, for the pull
 request and its base in one job. Set the app up as for the CLI
@@ -203,6 +185,8 @@ steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   `google-services.json`. Make it for the pull request in a step before the action, with
   `if: github.event_name == 'pull_request'` (a review needs none of it), and for the base with
   `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
+- **`macos-15-intel`** boots its simulator slowly, in up to 10 minutes, but GitHub has it free sooner than its
+  arm64 Macs.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
 - **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
@@ -393,7 +377,7 @@ storydiff stops: it could lead to a folder of yours.
 
 A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
 to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
-reads those any more, and you can delete them. (The GitHub Actions of this repository use no cache.)
+reads those any more, and you can delete them. (The GitHub Action uses no cache.)
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
@@ -430,9 +414,8 @@ storydiff only ever empties folders it made itself. When `--out` names a folder 
 ### iOS and Android apps
 
 The same command compares the stories of a SwiftUI or a Jetpack Compose app. They are written with
-storydiff's library, and a test in the app takes their screenshots: set both up as for the
-[iOS action](actions/ios/README.md#quickstart) (steps 1 to 3) or the
-[Android action](actions/android/README.md#quickstart) (steps 1 to 4). No workflow and no secret is needed.
+storydiff's library, and a test in the app takes their screenshots: set both up as described for
+[SwiftUI](actions/ios/README.md#quickstart) or [Jetpack Compose](actions/android/README.md#quickstart).
 
 ```sh
 cd ~/code/my-app/ios             # the folder with the .xcodeproj or .xcworkspace
@@ -714,8 +697,8 @@ npx storydiff-cli --review --json
 The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
 `--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
 Android SDK with its Emulator and a virtual device), an app that runs in
-Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
-requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
+Expo Go with Metro wrapped in `withStorybook`, so that `STORYBOOK_ENABLED=true` swaps the app entry for
+Storybook (tested with version 11), and the app's dependencies installed.
 
 | Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
 | ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -776,8 +759,8 @@ What differs from web:
   Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
   and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
   the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
-  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
-  store a report per run, leave them out.
+  and such a story is then only named, unless it has accessibility issues. In a workflow, which keeps a
+  report per run, it goes into `args`.
 - **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
   [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
   contrast, accessible names and touch target size, with the issues outlined on the screenshot.
@@ -844,10 +827,8 @@ React Native stories and for those of an [Android app](#ios-and-android-apps).
 
 ## Approving / revoking
 
-> **On main, coming in v3.** This section is about the web action on `main`. In `@v2`, and in the
-> native actions, a comment with the line `approve changes UI/Button` approves: see [the README of
-> v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking) and [iOS](actions/ios),
-> [Android](actions/android) and [React Native](actions/react-native).
+> **On main, coming in v3.** In `@v2`, a comment with the line `approve changes UI/Button` approves: see [the
+> README of v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking).
 
 1. Open the report from the link in the pull request comment.
 2. Approve or reject each changed story, and say something about any of them if you like.
@@ -1011,70 +992,11 @@ The pull request is built in the workspace, and its base in a checkout of its ow
 - Commands run in `sh`. Join several with `&&`: on lines of their own, one that fails does not stop the
   next.
 
-## Upgrading
-
-### From v2: the native actions moved to `actions/`
-
-> **On main, coming in v3.** v3 is not released yet, so this section describes `main`. Until v3,
-> keep `@v2`, or try `main` with `krystxf/storydiff/actions/ios@main` and so on (pin a commit SHA
-> rather than `@main` in a workflow you rely on).
-
-From v3, the iOS, Android and React Native actions live in `actions/` of this repository, so
-their addresses gain `actions/`. Change the `uses:` lines of your workflows:
-
-| Action          | v2 and older                               | v3 and later                                       |
-| --------------- | ------------------------------------------ | -------------------------------------------------- |
-| SwiftUI         | `krystxf/storydiff/ios`, at `@v2`          | `krystxf/storydiff/actions/ios`, at `@v3`          |
-| Jetpack Compose | `krystxf/storydiff/android`, at `@v2`      | `krystxf/storydiff/actions/android`, at `@v3`      |
-| React Native    | `krystxf/storydiff/react-native`, at `@v2` | `krystxf/storydiff/actions/react-native`, at `@v3` |
-
-`@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
-at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. The native actions' inputs, statuses and artifacts carry over to v3, which adds:
-
-- the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, in the web and React Native actions;
-- a new way to measure color differences, in every action and the CLI: the same screenshots and
-  `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
-
-The native actions of v3 are stricter about approvals (see the README of each): they need write
-access and cover only the look they were written for. The comments are written the same way, but
-**approvals on pull requests that are open while you upgrade must be given again**: push to each of
-them (re-running an old run would use the old workflow file), then comment once the new report is
-there. The web action has a new way to approve: see the next section.
-
-The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack coordinates do not
-change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
-Major Version" from 2.5.0 stops before 3.0.0); for the Kotlin libraries, use a v3 tag.
-
-### From v2: the web action is approved in its report
-
-> **On main, coming in v3.**
-
-The web action no longer reads `approve changes …` comments. People review in the HTML report and post
-the comment it makes (see [Approving / revoking](#approving--revoking)). To upgrade:
-
-1. In your workflow, replace `approve change` with `storydiff-review:` in the four places of the
-   [Quickstart](#quickstart), or no review starts a run. Keep `contents: read` in the job's `permissions`:
-   the action reads `CODEOWNERS` with it, and fails without it.
-2. When you have a `CODEOWNERS`, check that it names the people who are to approve stories: from now on
-   only they can.
-3. Take `attachment-token` out of the workflow: the comment has no screenshots any more, the report has
-   them. Delete the `STORYDIFF_ATTACHMENT_TOKEN` secret, unless one of the native actions uses it.
-4. Write the other inputs as options in `args` (see [Inputs](#inputs)): `pixelmatch-threshold` is
-   `--threshold`, and the rest keep their names.
-5. Push to each open pull request. Its old report has no review, and approvals that were given as comments
-   do not carry over.
-
-A change that nobody has reviewed now has the status `pending`, not `failure`. As a required check it
-blocks the merge all the same.
-
 ## Privacy
 
 storydiff has no service of its own and sends nothing to one. The action talks only to GitHub:
 it posts the comment and the status, and keeps the reports, which hold the screenshots, as workflow
-artifacts. The native actions also upload the screenshots as pull request attachments, for their
-comment. The CLI uploads nothing; its first run downloads Chromium.
+artifacts. The CLI uploads nothing; its first run downloads Chromium.
 
 The HTML report is one file that works offline. Opening it sends requests in two cases only:
 
@@ -1114,15 +1036,16 @@ This project's website loads the font of its headings from Google Fonts.
 The repository is a [pnpm](https://pnpm.io) workspace run with [Turborepo](https://turborepo.com).
 pnpm 10 or later switches by itself to the version that `packageManager` in `package.json` pins:
 
-| Path                                                     | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/` (`action.yml`)                                       | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies.                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                                                                                                                                           |
-| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                                                                                                                                            |
-| `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's flow for stories on a device, which runs the `capture.ts` of the native actions and is built with a compiled copy of them in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the report viewer (`viewer/`): a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines (`viewer-dist/`, kept out of git). |
-| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                                                                                                                                       |
-| `apps/storybook`                                         | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Path                             | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` (`action.yml`)               | The action. It runs the scripts of `packages/cli` from the checkout and installs only what they need.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `actions/ios`, `actions/android` | The Swift package and the Kotlin libraries, and each platform's `capture.ts` in `scripts/` (whose `package.json` only marks it as an ES module).                                                                                                                                                                                                                                                                                                                                                                  |
+| `actions/react-native`           | The same `scripts/` for React Native.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `packages/native-core`           | What the three `capture.ts` share.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `apps/github-pages`              | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `packages/cli`                   | The `storydiff-cli` npm package and the action's scripts (`src/`; `src/native/` is the CLI's flow for stories on a device, which runs the `capture.ts` of the platforms and is built with a compiled copy of them in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the report viewer (`viewer/`): a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines (`viewer-dist/`, kept out of git). |
+| `packages/ui`                    | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                                                                                                                              |
+| `apps/storybook`                 | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
@@ -1156,7 +1079,7 @@ script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-d
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
 built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make it first, and
 `pnpm --filter storydiff-cli run build:viewer` makes it alone, for running the scripts by hand. The npm
-package is published with a fresh build of it. The web action runs the CLI from source, so it builds
+package is published with a fresh build of it. The action runs the CLI from source, so it builds
 the viewer on the runner. See [`packages/cli/viewer/README.md`](packages/cli/viewer/README.md) for the dev
 loop, also on a review.
 
@@ -1166,14 +1089,14 @@ and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`
 and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
 that its checks run, and check that the newest `e2e (web, macos)` on `main` passed.
 Leave its branch to release-please: no "Update branch" and no edits by hand, which the
-next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
+next push to `main` overwrites. The GitHub Action is not part of it: its `v2` tags and releases are made by hand.
 If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
 the `Publish to npm` workflow by hand on `main`.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
-On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
+On pull requests, the `Action self-test` workflow also runs the action itself (`uses: ./`)
 on that React Storybook and checks the comment, the status and the HTML report it produced. It is
 skipped on pull requests from forks.
 
@@ -1185,9 +1108,8 @@ real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
 for before/after/diff comparisons and approvals.
 
-[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all four actions: on a
-Next.js app (`apps/web`), an Expo app (`apps/native`), a SwiftUI app (`apps/ios`) and a
-Compose app (`apps/android`).
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) has an app of each kind: Next.js (`apps/web`),
+Expo (`apps/native`), SwiftUI (`apps/ios`) and Compose (`apps/android`).
 
 ## License
 

@@ -1,4 +1,4 @@
-// The action.yml files and the sample workflows in the READMEs: what they call, which runs cancel each
+// The action.yml files and the sample workflow in the README: what they call, which runs cancel each
 // other, and the shell steps, run with stand-ins for their commands.
 
 import assert from 'node:assert/strict';
@@ -23,34 +23,31 @@ describe('the GitHub Actions', () => {
     }
   });
 
-  it('have sample workflows where only a run with something to do can cancel a waiting one', () => {
-    const repo = path.resolve(import.meta.dirname, '../../..');
+  it('have a sample workflow where only a run with something to do can cancel a waiting one', () => {
     const comment = (body: string, more: object = {}, association = 'MEMBER', type = 'User'): object => ({
       event_name: 'issue_comment',
       event: { issue: { number: 7 }, comment: { body, user: { type }, author_association: association }, ...more },
     });
-    for (const file of ['README.md', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/README.md`)]) {
-      // The web action reads reviews, the native ones the lines that approve.
-      const approval = file === 'README.md' ? '<details></details>\n\nstorydiff-review: 1' : 'approve changes UI/Button';
-      const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(fs.readFileSync(path.join(repo, file), 'utf8')) ?? [];
-      assert.ok(expression, `${file} has a concurrency group`);
-      // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
-      const script = expression.trim().replaceAll('.', '?.');
-      const contains = (all: string | string[] | undefined, part: string): boolean => (all ?? '').includes(part);
-      const groupOf = (github: object): string =>
-        `${name}-${vm.runInNewContext(script, { github: { ...github, run_id: 'own' }, contains, fromJSON: JSON.parse })}`;
-      const shared = `${name}-7`;
-      assert.equal(groupOf({ event_name: 'pull_request', event: { pull_request: { number: 7 } } }), shared, file);
-      for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR'])
-        assert.equal(groupOf(comment(approval, {}, association)), shared, `${file}: ${association}`);
-      // Nobody else's word counts, so their run must not replace one whose does.
-      for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'])
-        assert.equal(groupOf(comment(approval, {}, association)), `${name}-own`, `${file}: ${association}`);
-      assert.equal(groupOf(comment('never mind', { changes: { body: { from: approval } } })), shared, file);
-      assert.equal(groupOf(comment('thanks')), `${name}-own`, file);
-      assert.equal(groupOf(comment('![](upload.png)', { action: 'deleted' })), `${name}-own`, file);
-      assert.equal(groupOf(comment(`To approve: ${approval}`, {}, 'MEMBER', 'Bot')), `${name}-own`, `${file}: the report itself`);
-    }
+    const approval = '<details></details>\n\nstorydiff-review: 1';
+    const readme = fs.readFileSync(path.resolve(import.meta.dirname, '../../../README.md'), 'utf8');
+    const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(readme) ?? [];
+    assert.ok(expression, 'it has a concurrency group');
+    // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
+    const script = expression.trim().replaceAll('.', '?.');
+    const contains = (all: string | string[] | undefined, part: string): boolean => (all ?? '').includes(part);
+    const groupOf = (github: object): string =>
+      `${name}-${vm.runInNewContext(script, { github: { ...github, run_id: 'own' }, contains, fromJSON: JSON.parse })}`;
+    const shared = `${name}-7`;
+    assert.equal(groupOf({ event_name: 'pull_request', event: { pull_request: { number: 7 } } }), shared);
+    for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR'])
+      assert.equal(groupOf(comment(approval, {}, association)), shared, association);
+    // Nobody else's word counts, so their run must not replace one whose does.
+    for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'])
+      assert.equal(groupOf(comment(approval, {}, association)), `${name}-own`, association);
+    assert.equal(groupOf(comment('never mind', { changes: { body: { from: approval } } })), shared);
+    assert.equal(groupOf(comment('thanks')), `${name}-own`);
+    assert.equal(groupOf(comment('![](upload.png)', { action: 'deleted' })), `${name}-own`);
+    assert.equal(groupOf(comment(`To approve: ${approval}`, {}, 'MEMBER', 'Bot')), `${name}-own`, 'the report itself');
   });
 
   /** The `run: |` block of a step of an action. */
