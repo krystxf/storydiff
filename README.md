@@ -238,7 +238,7 @@ storydiff stops: it could lead to a folder of yours.
 
 A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
 to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
-reads those any more, and you can delete them. (The GitHub Actions of this repository keep no cache.)
+reads those any more, and you can delete them. (The GitHub Actions of this repository use no cache.)
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
@@ -834,13 +834,17 @@ args: >-
 
 The pull request is built in the workspace, and its base in a checkout of its own in a temporary folder:
 
-- What earlier steps of the job generated or changed is only in the workspace, except `.env` files that
-  git ignores. Do it in `--build-command`, or for the base in `--base-install`, such as
-  `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`.
-- Commands start in the folder to build. Write paths relative to it, not with `$GITHUB_WORKSPACE`, and
-  put a command with a `$` into single quotes: between double quotes it is filled in too early.
+- What earlier steps of the job generated or changed is only in the workspace, except `.env` files in the
+  root of the repository that git ignores. Do it in `--build-command`, or for the base in `--base-install`,
+  such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated story that the
+  base lacks shows as added, which blocks nothing.
+- Commands start in the folder to build. Write paths relative to it: with `$GITHUB_WORKSPACE` the base can
+  be built from the files of the pull request, and then no change is ever found. Put a command with a `$`
+  into single quotes: between double quotes it is filled in too early.
 - Commands run in `sh`. Join several with `&&`: on lines of their own, one that fails does not stop the
   next.
+- A Storybook in a subfolder: `--build-command 'cd apps/web && pnpm build-storybook'
+  --static-dir apps/web/storybook-static`.
 
 ## Upgrading
 
