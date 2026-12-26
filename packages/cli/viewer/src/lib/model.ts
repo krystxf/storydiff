@@ -29,8 +29,7 @@ export const getFolders = (title: string | undefined): string[] => {
 export type Axis = 'theme' | 'device';
 
 /** A story is captured once per theme and device: the story a capture belongs to. */
-export const getStoryId = (item: Item): string =>
-  item.id ?? (item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key);
+export const getStoryId = (item: Item): string => item.id;
 const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
 /** An unchanged story there is something to show of: rendered (web), or its screenshot (React Native). */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;

@@ -2,7 +2,7 @@
 //
 //   node diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]
 //
-// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
+// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03); empty means the default
 //      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and for stories on a device which ones and
 //                         why they have no accessibility results)

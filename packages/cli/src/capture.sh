@@ -9,6 +9,9 @@ eval "args=($ARGS)"
 # GitHub can name an older base than the one it merged the pull request into (GITHUB_SHA is that merge).
 # What others changed in between is in the head, so it has to be in the base too.
 if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then BASE_SHA=HEAD^1; fi
-# exec, because GitHub sends the signals of a cancel only to the step's own process.
-exec node "$(dirname "${BASH_SOURCE[0]}")/cli.ts" --platform web --base "$BASE_SHA" --out .storydiff \
-  --no-open --no-cache --no-html "${args[@]}"
+# With --help, for example, the CLI makes no report, and the next steps would take an older one for it.
+rm -f .storydiff/out/report.json
+# exec, because GitHub sends the signals of a cancel only to the step's own process. Our own options are
+# last, where they win: the next steps read .storydiff/out/report.json.
+exec node "$(dirname "${BASH_SOURCE[0]}")/cli.ts" "${args[@]}" --platform web --base "$BASE_SHA" \
+  --out .storydiff --no-open --no-cache --no-html
