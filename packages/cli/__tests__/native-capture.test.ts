@@ -267,9 +267,11 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       detached: true,
       onSpawn({ pid = 0 }) {
         // storydiff's one signal goes to the commands that the script runs too, and can come while it cleans up.
+        const isCapturing = (): boolean => fs.existsSync(path.join(dev.state, 'selections'));
+        const isPutBack = (): boolean => fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8') !== 'light';
         const poll = setInterval(() => {
           if (!isRunning(-pid)) clearInterval(poll);
-          else if (fs.existsSync(path.join(dev.state, 'selections'))) process.kill(-pid, 'SIGTERM'); // it is capturing
+          else if (isCapturing() && !isPutBack()) process.kill(-pid, 'SIGTERM');
         }, 20);
       },
     });
