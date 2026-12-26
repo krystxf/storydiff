@@ -23,7 +23,7 @@ export function flatten(style: unknown, out: Fields = {}): Fields {
 /** A color prop as something serializable: strings stay, PlatformColor/DynamicColorIOS do not resolve. */
 export function colorValue(c: unknown): string | undefined {
   if (typeof c === 'string') return c;
-  if (typeof c === 'number') return `#${(c >>> 0).toString(16).padStart(8, '0').slice(2)}${(c >>> 24).toString(16).padStart(2, '0')}`; // processed AARRGGBB -> #RRGGBBAA
+  if (typeof c === 'number') return `#${(c >>> 0).toString(16).padStart(8, '0')}`; // 0xRRGGBBAA, as styles write it
   return undefined; // PlatformColor, DynamicColorIOS: not resolvable in JS
 }
 

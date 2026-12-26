@@ -1,7 +1,7 @@
 // The walk of the in-app probe (probe.ts) through the rendered story: which of its host components the
 // checks need, and what each is, all but its frame.
 
-import { asFiber, HOST_COMPONENT, isObject, propsOf, read, textOf, type Fiber, type Fields } from './probe-fiber.ts';
+import { asFiber, HOST_COMPONENT, propsOf, read, textOf, type Fiber, type Fields } from './probe-fiber.ts';
 import {
   colorValue,
   flatten,
@@ -88,8 +88,6 @@ function controlElement(f: Fiber, type: string, props: Fields, base: Unmeasured<
     accessible: typeof props.accessible === 'boolean' ? props.accessible : undefined,
     label: labelOf(props),
     role: textOf(props.accessibilityRole ?? props.role),
-    hint: textOf(props.accessibilityHint),
-    state: isObject(props.accessibilityState) ? props.accessibilityState : undefined,
     hitSlop: hitSlopOf(props.hitSlop),
   };
   if (INPUT_TYPES.test(type)) {

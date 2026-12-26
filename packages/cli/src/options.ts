@@ -8,6 +8,7 @@ const FLAGS = [
   'no-cache',
   'clear-cache',
   'no-open',
+  'no-html',
   'no-a11y',
   'fail-on-changes',
   'review',
@@ -122,6 +123,7 @@ export function parseOptions(argv: string[]): Options {
     throw new Error(
       '--review and --fail-on-changes cannot be used together: with --review the exit code says whether the changes were approved (0) or not (1). Leave one out.',
     );
+  if (args.review && args['no-html']) throw new Error('--review shows the HTML report, so --no-html cannot be used with it.');
   for (const name of ['port', 'timeout', 'no-focus'] as const)
     if (args[name] !== undefined && !args.review) throw new Error(`--${name} only applies to --review.`);
   if (Number(args.timeout ?? 0) > MAX_TIMEOUT)

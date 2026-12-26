@@ -199,17 +199,18 @@ describe('HTML report viewer', () => {
           }),
         ),
       );
-      const height = async (): Promise<number> => {
+      const size = async (): Promise<unknown[]> => {
         await page.frameLocator('#stage iframe').locator('#storybook-root').waitFor();
         await page.waitForTimeout(300); // the load, and the fonts
-        return page.locator('#stage iframe').evaluate((el) => (el as HTMLElement).offsetHeight);
+        return page.locator('#stage iframe').evaluate((el) => [(el as HTMLElement).offsetHeight, (el as HTMLElement).style.clip]);
       };
       await page.goto(`file://${tall}#badge--tiny__light`);
-      assert.equal(await height(), 30); // 20 px, as captured, and the 10
+      const grown = [910, 'rect(0px, 1280px, 910px, 0px)']; // the window of the capture, and the 10
+      assert.deepEqual(await size(), grown);
       await page.keyboard.press('k');
       await page.keyboard.press('j');
       assert.equal(await text('#story-title'), 'UI / Badge › Tiny');
-      assert.equal(await height(), 30);
+      assert.deepEqual(await size(), grown);
     });
 
     it("keeps the page's keys after a click in a rendered story", async () => {

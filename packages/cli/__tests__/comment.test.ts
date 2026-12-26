@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the comment of the report says (comment.ts), for reports and reviews written by hand.
 
 import assert from 'node:assert/strict';
@@ -44,7 +43,7 @@ describe('evaluate.ts: the pure half', () => {
       ]),
       a11yTotals: { stories: `1\n${evil}`, violations: 1, new: 1 },
       htmlReportUrl: `https://example.com/r"><!--\n${evil}`,
-    } as unknown as CheckedReport & { items: Item[] };
+    };
     const whole = renderComment(report, {
       // A message is anyone's text as well.
       decision: decisionOf(report.items, [{ login: 'ann', entries: [entry(report.items[0] ?? item({}), 'rejected', evil)] }]),

@@ -20,15 +20,11 @@ const MAX_WAIT_MINUTES = 30;
  */
 const SAY_AFTER_MS = 500;
 
-type Waiting = {
-  /** What the run that has the lock does, for whoever waits: "is building into …". */
-  doing: string;
-  /** Told once who has the lock, when there is somebody to wait for. */
-  onWait: (holder: Holder) => void;
-};
-
-/** Wait until no other run writes to `folder`, then keep them out until the scope closes. Fails after MAX_WAIT_MINUTES. */
-export const lockFolder = Effect.fnUntraced(function* (folder: string, { doing, onWait }: Waiting) {
+/**
+ * Wait until no other run writes to `folder`, saying so once, then keep them out until the scope closes. Fails after
+ * MAX_WAIT_MINUTES. `doing` is what the run that has the lock does: "is building into …".
+ */
+export const lockOut = Effect.fnUntraced(function* (folder: string, doing: string) {
   let parent = path.dirname(folder); // the folder itself may not be there yet, or be a link that a build replaces
   if (fs.existsSync(parent)) parent = yield* attempt(() => fs.realpathSync(parent));
   const id = crypto
@@ -55,18 +51,10 @@ export const lockFolder = Effect.fnUntraced(function* (folder: string, { doing, 
       seen = { holder, since: now };
     } else if (!isSaid && now - seen.since > SAY_AFTER_MS) {
       isSaid = true;
-      onWait(holder);
+      console.log(
+        `Another storydiff run (pid ${holder.pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${holder.file}).`,
+      );
     }
     yield* Effect.sleep(yield* Random.nextBetween(50, 150));
   }
 });
-
-/** Wait for other runs that write to `folder`, saying so, and keep them out until the scope closes. */
-export const lockOut = (folder: string, doing: string) =>
-  lockFolder(folder, {
-    doing,
-    onWait: ({ pid, file }) =>
-      console.log(
-        `Another storydiff run (pid ${pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
-      ),
-  });

@@ -34,18 +34,42 @@ export const getSrcdoc = (snapshot: SnapshotRef, styles: Model['styles']): strin
   const known = srcdocs.get(snapshot);
   if (known != null) return keepSrcdoc(snapshot, known);
   const css = snapshot.css.map((id) => (styles[id] ?? '').replace(/<\/style/gi, '<\\/style')).join('\n');
-  // NOTE: the screenshot is of the story's root alone, so the body's own margin and padding (Storybook's
-  // "padded" layout) stay out. No scrollbars: the frame is sized to the whole story. Only the root element
+  // NOTE: the page is moved so that the frame starts where the screenshot does. Fixed elements are placed in an
+  // element that is moved, so it is as large as the window was.
+  const { page: at } = snapshot;
+  const place = `html{max-width:${at.w}px!important;min-height:${at.h}px!important;max-height:${at.h}px!important;transform:translate(${-at.x}px,${-at.y}px)!important}`;
+  // No scrollbars: the frame is sized to the whole story. Only the root element
   // is hidden; a hidden body would clip what sticks out of it, such as an absolutely positioned child.
   const page =
     `<!doctype html><html${formatAttributes(snapshot.htmlAttrs)}><head><meta charset="utf-8">${CSP}<style>${css}</style>` +
-    `<style>html,body{margin:0!important;padding:0!important}html{overflow:hidden!important}body{overflow:visible!important}</style></head><body${formatAttributes(snapshot.bodyAttrs)}>${snapshot.html}</body></html>`;
+    `<style>${place}html{overflow:hidden!important}body{overflow:visible!important}</style></head><body${formatAttributes(snapshot.bodyAttrs)}>${snapshot.html}</body></html>`;
   return keepSrcdoc(snapshot, page);
 };
 
 const measuredSizes = new WeakMap<SnapshotRef, Size>();
-/** The size of a snapshot's frame: what capture recorded, or larger once the frame was measured. */
-export const getSnapshotSize = (snapshot: SnapshotRef): Size => measuredSizes.get(snapshot) ?? snapshot;
+/** The size of a snapshot's story: what capture recorded, or larger once its frame was measured. */
+const getSnapshotSize = (snapshot: SnapshotRef): Size => measuredSizes.get(snapshot) ?? snapshot;
+
+/** A frame is as large as the window of the capture, for the story's media queries and vh, and cut to the story.
+ *  The page of a live story cannot be moved in its frame, as getSrcdoc() does: there the frame is. And its window is
+ *  only as high as has the story in the middle, where a dialog opens. It is cut all the same: little
+ *  shows of a dialog that is much larger than the story, and nothing of a menu that opens below it. */
+export const getFrameStyle = (
+  snapshot: SnapshotRef,
+  { isLive = false, size: { w, h } = getSnapshotSize(snapshot) }: { isLive?: boolean; size?: Size } = {},
+) => {
+  const { page } = snapshot;
+  const { x, y } = isLive ? page : { x: 0, y: 0 };
+  const isLower = isLive && 2 * y + h < page.h;
+  return {
+    left: `${-x}px`,
+    top: `${-y}px`,
+    width: `${Math.max(page.w, x + w)}px`,
+    height: `${Math.max(isLower ? 2 * y + h : page.h, y + h)}px`,
+    // NOTE: not the clip-path, which is the swipe's. In a lower window, what vh moves down is further up: not cut there.
+    clip: `rect(${isLower ? 0 : y}px, ${x + w}px, ${y + h}px, ${x}px)`,
+  };
+};
 
 /** The size of the canvas: the largest layer of the view, screenshots included. */
 export const getCanvasSize = (item: Item, { scale, isRendered }: { scale: number; isRendered: boolean }): Size => {
@@ -79,15 +103,15 @@ export const getBackground = (frame: HTMLIFrameElement): string | null => {
  *  when the size changed. */
 export const growToStory = (frame: HTMLIFrameElement, snapshot: SnapshotRef): boolean => {
   const doc = getFrameDocument(frame);
-  if (!doc?.documentElement || !doc.body) return false;
+  if (!doc) return false;
   const known = getSnapshotSize(snapshot);
-  const { width, height } = frame.style;
+  const { width, height, clip } = frame.style;
   // NOTE: no paint in between: the frame is measured and put back in one go.
-  Object.assign(frame.style, { width: `${snapshot.w}px`, height: `${snapshot.h}px` });
+  Object.assign(frame.style, getFrameStyle(snapshot, { size: snapshot }));
   const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
-  const w = Math.ceil(Math.max(snapshot.w, doc.documentElement.scrollWidth, doc.body.scrollWidth, box?.right ?? 0));
-  const h = Math.ceil(Math.max(snapshot.h, doc.documentElement.scrollHeight, doc.body.scrollHeight, box?.bottom ?? 0));
-  Object.assign(frame.style, { width, height });
+  const w = Math.ceil(Math.max(snapshot.w, box?.right ?? 0));
+  const h = Math.ceil(Math.max(snapshot.h, box?.bottom ?? 0));
+  Object.assign(frame.style, { width, height, clip });
   if (w === known.w && h === known.h) return false;
   measuredSizes.set(snapshot, { w, h });
   return true;

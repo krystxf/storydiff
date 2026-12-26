@@ -1,4 +1,4 @@
-/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The command behind `storydiff --review`, without a browser to decide in: its server refusing requests
 // without its token or from another host, --timeout, --port, SIGTERM and Ctrl+C, and an approvals file
 // that it cannot read. The API on its own is review-api.test.ts.
@@ -12,7 +12,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { ok, tempDir } from './helpers.ts';
+import type { JsonResult } from '../src/run-result.ts';
+import { dataOf, ok, tempDir } from './helpers.ts';
 import { reviewCli } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-server-');
@@ -54,11 +55,7 @@ describe('storydiff --review', () => {
     assert.equal(disk.includes('"live":'), false, 'no address of a server that will be gone');
     assert.doesNotMatch(disk, /http:\/\/127\.0\.0\.1/);
     assert.ok(disk.includes('id="report-data"'), 'still the report');
-    const changed = (
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as {
-        items: { title: string; name: string; look?: string }[];
-      }
-    ).items.filter((i) => i.look);
+    const changed = dataOf(html).items.filter((i) => i.look);
     const [first] = changed;
     const looks = changed.filter((i) => i.title === first?.title && i.name === first.name).map((i) => i.look);
     assert.equal(looks.length, 2, 'the first story to review, in both themes');
@@ -70,7 +67,7 @@ describe('storydiff --review', () => {
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': 'wrong' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, host: 'evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
-    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: ['nope'], decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'maybe' })).status, 400);
     assert.equal(
       (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [...looks, 'nope'], decision: 'approved' })).status,
@@ -193,7 +190,7 @@ describe('storydiff --review', () => {
     assert.equal((cli.err().match(/Review not finished/g) ?? []).length, 1, cli.err());
     assert.equal((cli.err().match(/^Not reviewed:$/gm) ?? []).length, 1);
     assert.equal(cli.out().trim().split('\n').length, 1, 'one JSON result');
-    const json: { review: { result: string } } = JSON.parse(cli.out());
+    const json = JSON.parse(cli.out()) as JsonResult;
     assert.equal(json.review.result, 'incomplete');
   });
 });
