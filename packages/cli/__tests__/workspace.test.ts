@@ -63,7 +63,6 @@ describe('linkDependencies', () => {
 
     const linked = Effect.runSync(linkDependencies({ repoRoot: repo, prefix: '' }, tree));
     assert.deepEqual(linked.workspace.sort(), ['packages/built', 'packages/ui']);
-    assert.deepEqual(linked.missing, ['packages/new']);
     assert.deepEqual(linked.unbuilt, [{ dir: 'packages/built', entry: 'dist/index.js' }]);
 
     assert.deepEqual(load(path.join(tree, 'apps', 'web'), '@acme/ui'), { color: 'base' });
@@ -122,7 +121,7 @@ describe('linkDependencies', () => {
     write(tree, library('base'));
 
     const linked = Effect.runSync(linkDependencies({ repoRoot: repo, prefix: '' }, tree));
-    assert.deepEqual(linked, { workspace: ['.'], missing: [], unbuilt: [] });
+    assert.deepEqual(linked, { workspace: ['.'], unbuilt: [] });
     assert.deepEqual(load(path.join(tree, 'example'), 'my-lib'), { color: 'base' });
   });
 
