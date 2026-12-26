@@ -736,7 +736,8 @@ How a run goes (what is different on Android is [below](#on-an-android-emulator)
    download cache when it is there (otherwise about 160 MB are downloaded once).
 2. Metro starts in your working tree with `STORYBOOK_ENABLED=true`, Expo Go opens the bundle, and
    every story is selected through Storybook's channel server and screenshotted once two frames
-   match, in each appearance (`--themes`, `light` and `dark` only).
+   match, in each appearance (`--themes`, `light` and `dark` only). Metro has 600 seconds to start, and
+   the app as long to connect: `STORYDIFF_READY_TIMEOUT` sets another number.
 3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
    symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
    are cached per commit, themes, device and iOS version, and used again only while these are the

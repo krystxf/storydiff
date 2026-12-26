@@ -80,7 +80,8 @@ what is committed: `--base-install "pod install"` makes what else it needs.
 
 The full documentation (every option, the review mode, the JSON output, using it as a git hook):
 [the CLI section of the Storydiff README](https://github.com/krystxf/storydiff#local-preview), also
-at <https://krystxf.github.io/storydiff/docs/cli/>.
+at <https://krystxf.github.io/storydiff/docs/cli/>. The options for React Native stories are at
+<https://krystxf.github.io/storydiff/docs/react-native/>.
 
 ## In this repository
 
