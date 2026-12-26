@@ -184,6 +184,19 @@ describe('the GitHub Actions', () => {
         source,
         /^ {8}name: storydiff-part-.*github\.job \}\}-.*strategy\.job-index \}\}-\$\{\{ job\.check_run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m,
       );
+      /** What a step is given in `with` or `env`. */
+      const given = (name: string): Record<string, string> => {
+        const step = steps.find((text) => text.startsWith(`${name}\n`)) ?? '';
+        return Object.fromEntries([...step.matchAll(/^ {8}([\w-]+): (.+)$/gm)].map(([, key = '', value = '']) => [key, value]));
+      };
+      // Where merge-reports.ts looks for the parts, and for a report that a job without `mode: capture` saved.
+      const { path: left, 'if-no-files-found': without } = given('Save the part of this job');
+      assert.deepEqual([left, without], ['.storydiff/out', 'error']);
+      assert.deepEqual(given('Download the parts'), { pattern: 'storydiff-part-*', path: '.storydiff/parts' });
+      const saved = given('Save report for approval checks');
+      assert.equal(saved.overwrite, 'true');
+      assert.deepEqual(given('Look for another report'), { pattern: saved.name, path: '.storydiff/reports' });
+      assert.equal(given('Join the parts').NEEDS, '${{ inputs.needs }}');
       const join = ['Remove what an older run left', 'Download the parts', 'Look for another report', 'Join the parts'];
       const report = ran('pull_request', 'Linux', 'android', 'success', 'report');
       const alone = ran('pull_request', 'Linux', 'web', 'success');
