@@ -181,8 +181,8 @@ describe('React Native accessibility results in the report', () => {
     let page: Page;
     const errors: string[] = [];
     const open = async (file: string, hash: string): Promise<void> => {
+      await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
       await page.goto(`file://${file}${hash}`);
-      await page.reload();
     };
     /** Where each box is on screen, relative to the screenshot it outlines, in screenshot pixels. */
     const boxesOnShot = (shot: string) =>

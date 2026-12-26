@@ -16,7 +16,7 @@ describe('HTML report viewer', () => {
   before(makeReport);
 
   describe('in the browser', () => {
-    const { errors, text, checked, setUp, tearDown } = reportPage();
+    const { errors, text, checked, openReport, setUp, tearDown } = reportPage();
     let browser: Browser;
     let page: Page;
     before(async () => {
@@ -26,8 +26,7 @@ describe('HTML report viewer', () => {
 
     describe('sidebar tree, themes and header', () => {
       const open = async (hash: string): Promise<void> => {
-        await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
-        await page.goto(`file://${file}${hash}`);
+        await openReport(hash);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
       };
@@ -213,8 +212,7 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark'); // the first theme
         await page.keyboard.press('t');
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
-        await page.goto('about:blank');
-        await page.goto(`file://${file}`);
+        await openReport();
         assert.equal(await text('#story-title'), 'UI / Button › Primary');
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
         assert.equal(await page.evaluate(() => localStorage.getItem('storydiff-theme')), 'light');

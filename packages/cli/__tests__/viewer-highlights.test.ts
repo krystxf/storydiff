@@ -19,7 +19,7 @@ describe('HTML report viewer', () => {
   before(makeReport);
 
   describe('in the browser', () => {
-    const { errors, text, pressed, checked, setUp, tearDown } = reportPage();
+    const { errors, text, pressed, checked, openReport, setUp, tearDown } = reportPage();
     let browser: Browser;
     let page: Page;
     before(async () => {
@@ -29,8 +29,7 @@ describe('HTML report viewer', () => {
 
     describe('diff controls', () => {
       const open = async (hash: string): Promise<void> => {
-        await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
-        await page.goto(`file://${file}${hash}`);
+        await openReport(hash);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
       };
@@ -209,14 +208,8 @@ describe('HTML report viewer', () => {
     });
 
     describe('accessibility', () => {
-      const open = async (hash: string): Promise<void> => {
-        await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
-        await page.goto(`file://${file}${hash}`);
-        await page.reload();
-      };
-
       it('badges the rows of the stories with violations, the new ones apart', async () => {
-        await open('');
+        await openReport();
         const badge = (story: string): ReturnType<Page['locator']> => page.locator(`.row[data-story="${story}"] .a11y-badge`);
         assert.equal(await page.locator('.a11y-badge').count(), 4); // Card, Ghost, Legacy (its issues were in the base) and Tooltip
         assert.equal(await page.locator('.a11y-badge[data-new]').count(), 2); // Card and Tooltip
@@ -228,16 +221,16 @@ describe('HTML report viewer', () => {
       });
 
       it('says so in the facts line', async () => {
-        await open('#card--default__light');
+        await openReport('#card--default__light');
         assert.match(await text('#story-facts'), /1 accessibility issue \(1 new\)/);
-        await open('#button--ghost__light');
+        await openReport('#button--ghost__light');
         assert.match(await text('#story-facts'), /1 accessibility issue(?! \()/);
-        await open('#badge--tiny__light');
+        await openReport('#badge--tiny__light');
         assert.doesNotMatch(await text('#story-facts'), /accessibility/);
       });
 
       it('opens the panel with A, listing the rule with its New chip', async () => {
-        await open('#card--default__light');
+        await openReport('#card--default__light');
         assert.equal(await pressed('#a11y'), 'false');
         assert.equal(await page.locator('#a11y-panel').isHidden(), true);
         await page.keyboard.press('a');
@@ -258,13 +251,13 @@ describe('HTML report viewer', () => {
         // The state is remembered, and the old one is not new.
         await page.reload();
         assert.equal(await pressed('#a11y'), 'true');
-        await open('#button--ghost__light');
+        await openReport('#button--ghost__light');
         assert.equal(await page.locator('#a11y-panel .a11y-new').count(), 0);
         assert.equal(await page.locator('#a11y-panel .a11y-rule').count(), 1);
       });
 
       it('highlights the element in the rendered frame on hover, and keeps it on click', async () => {
-        await open('#card--default__light');
+        await openReport('#card--default__light');
         const panel = page.locator('#a11y-panel');
         await panel.waitFor();
         const frame = page.frameLocator('#stage .layer-after');
@@ -292,7 +285,7 @@ describe('HTML report viewer', () => {
       });
 
       it('keeps the outlines in the rendered frame the same width on screen at any zoom', async () => {
-        await open('#card--default__light');
+        await openReport('#card--default__light');
         await page.locator('#a11y-panel').waitFor();
         const frame = page.locator('#stage .layer-after');
         await page.frameLocator('#stage .layer-after').locator('#a11y-img[data-storydiff-a11y]').waitFor({ state: 'attached' });
@@ -318,7 +311,7 @@ describe('HTML report viewer', () => {
       });
 
       it('leaves Space to an element of the panel that has the focus', async () => {
-        await open('#card--default__light');
+        await openReport('#card--default__light');
         const panel = page.locator('#a11y-panel');
         if (await panel.isHidden()) await page.keyboard.press('a');
         const summary = panel.locator('.a11y-node summary').first();
@@ -344,7 +337,7 @@ describe('HTML report viewer', () => {
       });
 
       it('highlights on the before frame of a removed story, and on the story of a rule', async () => {
-        await open('#legacy--old__light');
+        await openReport('#legacy--old__light');
         const frame = page.frameLocator('#stage .layer-only');
         await frame.locator('#a11y-img').waitFor({ state: 'attached' });
         await page.locator('#a11y-panel .a11y-rule-head').hover();
@@ -352,7 +345,7 @@ describe('HTML report viewer', () => {
       });
 
       it('shows a story with nothing found, and one with no data', async () => {
-        await open('#badge--tiny__light');
+        await openReport('#badge--tiny__light');
         assert.match(await text('#a11y-panel'), /No accessibility issues found by axe/);
         assert.match(await text('#a11y-panel'), /only some issues/);
         const missing = path.join(work, 'missing-a11y.html');
@@ -366,7 +359,7 @@ describe('HTML report viewer', () => {
       });
 
       it('filters the list to stories with issues from the command menu', async () => {
-        await open('');
+        await openReport();
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('accessibility issues');
         await page.keyboard.press('Enter');

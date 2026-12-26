@@ -184,7 +184,7 @@ describe('HTML report viewer', () => {
   });
 
   describe('in the browser', () => {
-    const { errors, text, setUp, tearDown } = reportPage();
+    const { errors, text, openReport, setUp, tearDown } = reportPage();
     let browser: Browser;
     let page: Page;
     before(async () => {
@@ -203,8 +203,7 @@ describe('HTML report viewer', () => {
     });
 
     it('opens at 100%, keeps a story that fits in place, and limits the zoom to the stops', async () => {
-      await page.goto(`file://${file}`);
-      await page.reload();
+      await openReport();
       await page.keyboard.press('f'); // hide the list: the pane is then wide enough for the 1280px story
       await page.keyboard.press('2'); // 1 up
       await page.waitForTimeout(600);
@@ -269,8 +268,7 @@ describe('HTML report viewer', () => {
     });
 
     it('opens a story wider than the pane at Fit, and offers no zoom below it', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       await page.waitForTimeout(600);
       assert.equal(await text('#zoom-value'), 'Fit'); // 1280px in a pane of about 640: whole, not a cropped corner
       assert.equal(await page.locator('#zoom-out').isDisabled(), true);
@@ -305,8 +303,7 @@ describe('HTML report viewer', () => {
     });
 
     it('keeps the zoom when the mode shown is chosen again, and when the window changes size', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       await page.keyboard.press('+');
       await page.keyboard.press('+');
       assert.equal(await text('#zoom-value'), '200%');
@@ -319,8 +316,7 @@ describe('HTML report viewer', () => {
     });
 
     it('keeps the focus on a zoom button that reaches its limit', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       await page.locator('#zoom-in').focus();
       for (let n = 0; n < 3; n++) await page.keyboard.press('Enter'); // Fit, 100%, 200%, 400%
       assert.equal(await text('#zoom-value'), '400%');
@@ -343,8 +339,7 @@ describe('HTML report viewer', () => {
     });
 
     it('leaves the wheel and an up or down drag to the page, unless they zoom or move the story', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       await page.waitForTimeout(600);
       // NOTE: a plain object type: Playwright's serializable type for WheelEventInit is too deep for tsc.
       const wheel = (init: { deltaX?: number; deltaY?: number; ctrlKey?: boolean }): Promise<boolean> =>
@@ -404,8 +399,7 @@ describe('HTML report viewer', () => {
     describe('scrollbars', () => {
       const bars = (axis: string): ReturnType<Page['locator']> => page.locator(`#stage .pane >> nth=0`).locator(`.scrollbar.${axis}`);
       it('are not there while the story is fitted', async () => {
-        await page.goto(`file://${file}#button--primary__dark`);
-        await page.reload();
+        await openReport('#button--primary__dark');
         await page.waitForTimeout(500);
         await page.keyboard.press('-'); // Fit
         assert.equal(await text('#zoom-value'), 'Fit');

@@ -10,13 +10,13 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Browser, Page } from 'playwright';
 
-import { file, makeReport, reportPage, variant } from './viewer-report.ts';
+import { makeReport, reportPage, variant } from './viewer-report.ts';
 
 describe('HTML report viewer', () => {
   before(makeReport);
 
   describe('in the browser', () => {
-    const { errors, text, checked, setUp, tearDown } = reportPage();
+    const { errors, text, checked, openReport, setUp, tearDown } = reportPage();
     let browser: Browser;
     let page: Page;
     before(async () => {
@@ -87,8 +87,7 @@ describe('HTML report viewer', () => {
     });
 
     it('moves the divider with the pointer', async () => {
-      await page.goto(`file://${file}#button--primary__dark:swipe`);
-      await page.reload();
+      await openReport('#button--primary__dark:swipe');
       const clipLeft = async (): Promise<number> =>
         Number(
           /^inset\(0px 0px 0px ([\d.]+)px\)$/.exec(
@@ -108,8 +107,7 @@ describe('HTML report viewer', () => {
     });
 
     it('shows the rendered stories in every mode', async () => {
-      await page.goto(`file://${file}`);
-      await page.reload();
+      await openReport();
       const stage = page.locator('#stage');
       assert.equal(await page.locator('#rendered').count(), 0); // no screenshot mode to switch to
       assert.equal(await stage.locator('iframe').count(), 2);
@@ -141,8 +139,7 @@ describe('HTML report viewer', () => {
 
     it('fits every rendered frame to its whole story, without scrollbars', async () => {
       // Ghost sticks 60px out below its 40px box.
-      await page.goto(`file://${file}#button--ghost__light`);
-      await page.reload();
+      await openReport('#button--ghost__light');
       const frame = page.locator('#stage iframe');
       assert.equal(await frame.count(), 1);
       await page.waitForFunction(() => (document.querySelector('#stage iframe') as HTMLElement).offsetHeight >= 100);
@@ -152,8 +149,7 @@ describe('HTML report viewer', () => {
         '#card--default__light:overlay',
         '#card--default__light',
       ]) {
-        await page.goto(`file://${file}${which}`);
-        await page.reload();
+        await openReport(which);
         for (const el of await page.locator('#stage iframe').elementHandles()) {
           const inner = (await el.contentFrame())!;
           await inner.waitForLoadState('load');
@@ -177,11 +173,9 @@ describe('HTML report viewer', () => {
         }
       }
       // The canvas grew with the frame, and the swipe still clips at half of it.
-      await page.goto(`file://${file}#button--ghost__light`);
-      await page.reload();
+      await openReport('#button--ghost__light');
       await page.waitForFunction(() => (document.querySelector('#stage .canvas') as HTMLElement).offsetHeight >= 100);
-      await page.goto(`file://${file}#card--default__light:swipe`);
-      await page.reload();
+      await openReport('#card--default__light:swipe');
       const swipe = await page
         .locator('#stage .layer-after')
         .evaluate((el) => ({ clip: (el as HTMLElement).style.clipPath, canvas: (el.parentElement as HTMLElement).offsetWidth }));
@@ -220,8 +214,7 @@ describe('HTML report viewer', () => {
         await page.mouse.click(box.x + 10, box.y + 10);
         assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'IFRAME'); // the story has the keyboard
       };
-      await page.goto(`file://${file}#card--default__light`);
-      await page.reload();
+      await openReport('#card--default__light');
       await clickStory();
       await page.keyboard.press('4');
       assert.equal(await checked('#modes [data-mode="overlay"]'), 'true');
@@ -232,8 +225,7 @@ describe('HTML report viewer', () => {
     });
 
     it('keeps a rendered story in place when a link or a form in it is used', async () => {
-      await page.goto('about:blank'); // a reload can open the story of the J above: its address is written late
-      await page.goto(`file://${file}#card--default__light`);
+      await openReport('#card--default__light');
       const inner = page.frameLocator('#stage iframe.layer-after');
       await inner.locator('#storybook-root').waitFor();
       const requests: string[] = [];
@@ -298,8 +290,7 @@ describe('HTML report viewer', () => {
     });
 
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
-      await page.goto(`file://${file}`);
-      await page.reload();
+      await openReport();
       await page.click('#tally button[data-status="unchanged"]');
       assert.equal(await page.locator('.row').count(), 2); // Ghost and Badge (Switch changed in dark)
       // Rows have no preview: no thumbnail and no frame in the list.
