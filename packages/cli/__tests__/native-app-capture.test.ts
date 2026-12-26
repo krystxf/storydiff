@@ -22,7 +22,7 @@ function write(file: string, text: string | Buffer, mode = 0o644): void {
 }
 
 function run(platform: 'ios' | 'android', app: App, args: string[], env: NodeJS.ProcessEnv) {
-  const script = path.join(import.meta.dirname, `../../../actions/${platform}/scripts/capture.ts`);
+  const script = path.join(import.meta.dirname, `../src/native/${platform}/capture.ts`);
   const res = spawnSync(
     process.execPath,
     ['--disable-warning=ExperimentalWarning', script, '--app-dir', app.dir, '--out', app.out, '--themes', 'light', ...args],
@@ -41,7 +41,7 @@ function run(platform: 'ios' | 'android', app: App, args: string[], env: NodeJS.
 describe('the iOS capture', () => {
   /** An app with a story, and an xcodebuild that runs `script`. */
   function iosApp(script: string): App {
-    const app = { dir: fs.realpathSync(tempDir()), out: tempDir(), bin: tempDir() };
+    const app = { dir: fs.realpathSync(tempDir('storydiff-app-')), out: tempDir('storydiff-app-'), bin: tempDir('storydiff-app-') };
     write(path.join(app.dir, 'App/Stories.swift'), 'import Storydiff\n');
     fs.mkdirSync(path.join(app.dir, 'App.xcodeproj'));
     if (script) write(path.join(app.bin, 'xcodebuild'), `#!/bin/sh\nPATH=/usr/bin:/bin\n${script}\n`, 0o755);
@@ -147,7 +147,7 @@ echo 'Testing failed:'; echo '	App.swift: no such module'; echo '** TEST FAILED 
   it('stops xcodebuild when it is stopped', async () => {
     const app = iosApp(`trap 'echo stopped > "$0.log"; exit 1' TERM
 echo 'Testing started'; while :; do sleep 0.1; done`);
-    const script = path.join(import.meta.dirname, '../../../actions/ios/scripts/capture.ts');
+    const script = path.join(import.meta.dirname, '../src/native/ios/capture.ts');
     const args = ['--app-dir', app.dir, '--out', app.out, '--device-id', 'UDID', '--scheme', 'App'];
     const capturing = spawn(process.execPath, [script, ...args], { env: { PATH: app.bin }, stdio: ['ignore', 'pipe', 'ignore'] });
     for await (const chunk of capturing.stdout.setEncoding('utf8')) {
@@ -168,7 +168,7 @@ echo 'Testing started'; while :; do sleep 0.1; done`);
 describe('the Android capture', () => {
   /** An app with a story, whose Gradle runs `gradle` after it has built the APKs, on a device that runs `adb` before the usual. */
   function androidApp(gradle = '', adb = ''): App {
-    const app = { dir: fs.realpathSync(tempDir()), out: tempDir(), bin: tempDir() };
+    const app = { dir: fs.realpathSync(tempDir('storydiff-app-')), out: tempDir('storydiff-app-'), bin: tempDir('storydiff-app-') };
     write(path.join(app.dir, 'app/src/Stories.kt'), 'import dev.storydiff.Story\n');
     write(
       path.join(app.dir, 'gradlew'),

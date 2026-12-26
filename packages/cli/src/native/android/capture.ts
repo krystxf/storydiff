@@ -28,7 +28,9 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
+import { messageOf } from '../../errors.ts';
+import { IGNORE_STORY_NAMES, scriptArgs } from '../../lib.ts';
+import { attempt, Failure, runMain } from '../../runtime.ts';
 import {
   checkManifest,
   clearOutputs,
@@ -36,11 +38,10 @@ import {
   lastLines,
   parseThemes,
   progress,
+  splitArgs,
   stopWithParent,
-} from '../../../packages/native-core/scripts/capture-common.ts';
-import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
-import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+} from '../capture-common.ts';
+import { adbExecutable } from './adb.ts';
 import { buildApks, findApks } from './apks.ts';
 import { copyScreenshots, installApks, runTest, testRunner } from './instrument.ts';
 
@@ -77,7 +78,6 @@ const readArgs = Effect.gen(function* () {
   const module = (str('module') || 'app').replace(/^:/, '');
   const variant = str('variant') || 'debug';
   const test = str('test');
-  const ignoreStoryNames = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
   if (!outArg) return yield* new Failure({ message: USAGE });
   const themes = yield* attempt(() => parseThemes(str('themes')));
@@ -89,11 +89,11 @@ const readArgs = Effect.gen(function* () {
     try: () => splitArgs(process.env.STORYDIFF_GRADLE_ARGS ?? ''),
     catch: (cause) => new Failure({ message: `Cannot read STORYDIFF_GRADLE_ARGS: ${messageOf(cause)}`, cause }),
   });
-  return { outDir: path.resolve(outArg), appDir, module, variant, test, ignoreStoryNames, themes, extraArgs };
+  return { outDir: path.resolve(outArg), appDir, module, variant, test, themes, extraArgs };
 });
 
 const capture = Effect.gen(function* () {
-  const { outDir, appDir, module, variant, test, ignoreStoryNames, themes, extraArgs } = yield* readArgs;
+  const { outDir, appDir, module, variant, test, themes, extraArgs } = yield* readArgs;
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
   const manifestPath = path.join(outDir, 'manifest.json');
@@ -142,7 +142,7 @@ const capture = Effect.gen(function* () {
     targetPackage,
     test,
     themes,
-    ignoreStoryNames,
+    ignoreStoryNames: IGNORE_STORY_NAMES,
     logFile: instrumentLog,
     logcatFile,
     summary,

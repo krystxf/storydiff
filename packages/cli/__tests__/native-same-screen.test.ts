@@ -9,7 +9,7 @@ import {
   trailingRun,
   type SameScreenCheck,
   type ScreenStory,
-} from '../scripts/same-screen.ts';
+} from '../src/native/react-native/same-screen.ts';
 
 const stories = (spec: string): ScreenStory[] =>
   spec.split(' ').map((s) => {

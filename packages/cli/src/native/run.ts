@@ -11,18 +11,15 @@ import * as Schema from 'effect/Schema';
 
 import { freePort } from '../free-port.ts';
 import type { Options, Valued } from '../options.ts';
+import { scriptFile } from '../processes.ts';
 import { attempt } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
+import type { DevicePlatform } from './capture-common.ts';
 import { findSdk } from './emulator.ts';
-import { sharedFile } from './shared.ts';
+import { STUCK_SCREEN_FILE } from './react-native/same-screen.ts';
 
 /** Starts Metro without opening the app: storydiff opens it on the device it chose. */
 export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
-/** Expo Go opens the app on this. On Android the parameters that Expo CLI adds in CI keep the developer menu, its introduction and its floating button off the stories. */
-const APP_URL = {
-  ios: 'exp://127.0.0.1:{port}', // the capture script passes launch arguments for it
-  android: 'exp://127.0.0.1:{port}?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1',
-};
 /** The a11y.json of a capture. */
 const a11yStatusSchema = Schema.fromJsonString(
   Schema.Union([
@@ -40,9 +37,6 @@ export const nativeA11yNote = Effect.fnUntraced(function* (out: string, isTurned
     return status.checked ? undefined : status.reason;
   }).pipe(Effect.orElseSucceed(() => 'The capture did not say whether the accessibility checks ran.'));
 });
-
-/** Where the capture script saves the screen when the app did not render the stories (STUCK_SCREEN_FILE in native-core's same-screen.ts). */
-const STUCK_SCREEN_FILE = 'stuck-screen.png';
 
 /** Why a capture into `out` left no manifest.json, in words for the CLI's error. */
 export const nativeCaptureFailure = Effect.fnUntraced(function* (out: string, what: string) {
@@ -103,7 +97,7 @@ export type CaptureRun = {
   appDir: string;
   out: string;
   /** Its UDID or adb serial, and the screenshot pixels per point. */
-  device: { platform: 'ios' | 'android'; udid: string; scale: number; isPhone: boolean };
+  device: { platform: DevicePlatform; udid: string; scale: number; isPhone: boolean };
   themes: string;
   options: NativeOptions;
   env: NodeJS.ProcessEnv;
@@ -136,11 +130,10 @@ export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
   const wsPort = options.wsPort || (yield* freePort);
   const sdk = device.platform === 'android' && (yield* findSdk());
   yield* resetFolder(run.out);
-  const script = yield* attempt(() => sharedFile('actions/react-native/scripts/capture'));
   const child = yield* ChildProcess.make(
     process.execPath,
     [
-      script,
+      scriptFile('native/react-native/capture'),
       '--platform',
       device.platform,
       '--device-id',
@@ -168,7 +161,6 @@ export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
         ...(sdk && { ANDROID_HOME: sdk.home }), // where the script finds adb
         ...(device.isPhone && { STORYDIFF_KEEP_APP: 'true' }),
         STORYDIFF_START_COMMAND: options.startCommand,
-        STORYDIFF_APP_URL: APP_URL[device.platform],
         STORYDIFF_WS_PORT: String(wsPort),
         STORYDIFF_SCREEN_SCALE: String(device.scale),
         STORYDIFF_A11Y: String(run.a11y),

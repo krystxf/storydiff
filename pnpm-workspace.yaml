@@ -6,7 +6,7 @@ packages:
 
 # Every package resolves its imports from its own node_modules, which holds only what its
 # package.json declares; nothing relies on hoisting. That is how the action runs its scripts too:
-# with only the production dependencies of packages/cli and packages/native-core.
+# with only the production dependencies of packages/cli.
 nodeLinker: isolated
 
 # Versions pnpm installs although they were younger than its minimum release age when locked.

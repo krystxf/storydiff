@@ -1,6 +1,6 @@
-// The stories of a React Native capture pass (actions/react-native/scripts/stories.ts) on a fake
+// The stories of a React Native capture pass (src/native/react-native/stories.ts) on a fake
 // device, with a fake of the checks, which ask the app where the story on screen is. A whole pass
-// with an app that says nothing is in packages/cli/__tests__/native-capture.test.ts.
+// with an app that says nothing is in native-capture.test.ts.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,14 +15,21 @@ import { WebSocketConstructor } from 'effect/socket/Socket';
 import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
-import { captureStories } from '../../../actions/react-native/scripts/stories.ts';
-import { png, run, tempDir } from './helpers.ts';
+import { captureStories } from '../src/native/react-native/stories.ts';
+import { runEffect, tempDir } from './helpers.ts';
+
+/** A w×h PNG filled with `color`. */
+function png(w: number, h: number, color: [number, number, number, number]): Buffer {
+  const img = new PNG({ width: w, height: h });
+  for (let i = 0; i < img.data.length; i += 4) img.data.set(color, i);
+  return PNG.sync.write(img);
+}
 
 type A11y = Parameters<typeof captureStories>[1]['a11y'];
 
 /** Capture these stories. The device shows `screens`, one for each screenshot, and the last one from then on. */
 async function capture(names: string[], screens: Buffer[], check: A11y['check']) {
-  const outDir = tempDir();
+  const outDir = tempDir('storydiff-stories-');
   const stories = names.map((name) => ({ id: `avatar--${name.toLowerCase()}`, title: 'Avatar', name, type: 'story' }));
   const pass = captureStories(
     { entries: Object.fromEntries(stories.map((s) => [s.id, s])) },
@@ -30,12 +37,11 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
       platform: 'ios',
       outDir,
       themes: ['light'],
-      appUrl: null,
       device: {
         prepare: Effect.void,
         resetApp: Effect.void,
         stopApp: Effect.void,
-        openUrl: () => Effect.void,
+        openApp: Effect.void,
         screenshot: Effect.sync(() => (screens.length > 1 ? screens.shift()! : screens[0]!)),
         saveCrashLogs: () => Effect.succeed([]),
         getAppearance: Effect.succeed('light'),
@@ -57,7 +63,7 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
       Effect.promise(() => setImmediate()),
     ),
   );
-  const { manifest } = await run(
+  const { manifest } = await runEffect(
     Effect.raceFirst(pass, clock).pipe(
       Effect.provide(TestClock.layer()),
       Effect.provideService(FetchHttpClient.Fetch, async () => new Response('ok')),

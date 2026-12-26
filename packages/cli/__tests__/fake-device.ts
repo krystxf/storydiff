@@ -125,7 +125,6 @@ export async function fakeDevice(scenario: Scenario) {
     HOME: dir, // no crash logs of a real Expo Go
     FAKE_EXPO_STATE: state,
     STORYDIFF_START_COMMAND: `"${process.execPath}" "${fakeExpo}" app`,
-    STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
     STORYDIFF_WS_PORT: String(await runEffect(freePort)),
     STORYDIFF_A11Y: 'false',
     STORYDIFF_CHANGE_TIMEOUT_MS: '600',

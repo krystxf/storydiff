@@ -14,9 +14,9 @@ import * as Fiber from 'effect/Fiber';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { fakeCommands, type Answer } from '../../native-core/__tests__/fake-commands.ts';
 import { lockOut } from '../src/folder-lock.ts';
 import { cachedExpoGo, ensureExpoGo, ensureExpoGoOnAndroid, expoSdk } from '../src/native/expo-go.ts';
+import { fakeCommands, type Answer } from './fake-commands.ts';
 import { androidProject, inside, installExpo, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
 import { pkg, project } from './native-project.ts';

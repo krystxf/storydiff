@@ -4,7 +4,9 @@ import crypto from 'node:crypto';
 
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
+import { PNG } from 'pngjs';
 
+import { attempt } from '../../runtime.ts';
 import type { Driver } from './driver.ts';
 
 /** How long to wait for the screen to move off the previous story (two stories may look alike). */
@@ -13,6 +15,14 @@ const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 600
 export const isSameFrame = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0;
 /** A short key of a screenshot: equal for byte-identical ones. */
 export const frameKey = (png: Uint8Array): string => crypto.createHash('sha1').update(png).digest('hex');
+
+export const decodePng = (bytes: Uint8Array) => attempt(() => PNG.sync.read(Buffer.from(bytes)));
+
+export function encodePng({ width, height, data }: Pick<PNG, 'width' | 'height'> & { data: Uint8Array }): Buffer {
+  const png = new PNG({ width, height });
+  png.data.set(data);
+  return PNG.sync.write(png);
+}
 
 /**
  * Capture the selected story once it is on screen and settled. The app reports a story rendered

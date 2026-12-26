@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { describe, it } from 'node:test';
@@ -90,10 +89,5 @@ describe('runtime.ts', { concurrency: true }, () => {
     const command = output('sh', ['-c', 'trap "" TERM; echo; while :; do sleep 0.05; done'], { forceKillAfter: '100 millis' });
     assert.equal((await run(Effect.flip(Effect.timeout(command, '200 millis'))))._tag, 'TimeoutError');
     assert.ok(Date.now() - start < 3000);
-  });
-
-  it('is the same file in native-core, which has its own copy', () => {
-    const read = (file: string): string => fs.readFileSync(path.join(packageRoot, '..', file), 'utf8');
-    assert.equal(read('native-core/scripts/runtime.ts'), read('cli/src/runtime.ts'));
   });
 });

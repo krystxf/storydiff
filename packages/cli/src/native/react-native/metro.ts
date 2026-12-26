@@ -4,13 +4,12 @@ import { closeSync, openSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schedule from 'effect/Schedule';
 
-import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure } from '../../runtime.ts';
 
 export const portInUse = (port: number): Effect.Effect<boolean> =>
   Effect.callback((resume) => {
@@ -21,9 +20,6 @@ export const portInUse = (port: number): Effect.Effect<boolean> =>
     });
     socket.once('error', () => resume(Effect.succeed(false)));
   });
-
-/** The start command quit while the capture still needed it. */
-export class MetroExited extends Data.TaggedError('MetroExited')<{ readonly message: string }> {}
 
 type MetroOptions = {
   startCommand: string;
@@ -78,7 +74,7 @@ export const startMetro = Effect.fnUntraced(function* (c: MetroOptions) {
       Effect.raceFirst(
         Effect.flatMap(metro.exitStatus, (status) => {
           const how = status._tag === 'Exited' ? status.code : status.signal;
-          return new MetroExited({ message: `Metro exited (${how}) while waiting for ${what}` });
+          return new Failure({ message: `Metro exited (${how}) while waiting for ${what}` });
         }),
       ),
       Effect.timeoutOrElse({

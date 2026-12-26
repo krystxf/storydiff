@@ -7,33 +7,17 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
-import type { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
-import { storyFiles } from '../../../packages/cli/src/story-file.ts';
-import type { parseThemes, Theme } from '../../../packages/native-core/scripts/capture-common.ts';
-import {
-  decodePng,
-  encodePng,
-  listStories,
-  readPng,
-  safeId,
-  type ManifestEntry,
-  type Platform,
-  type Story,
-  type StorybookIndex,
-} from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
-import {
-  appearanceUnchanged,
-  sameScreenCheck,
-  storyList,
-  stuckScreenMessage,
-  STUCK_SCREEN_FILE,
-} from '../../../packages/native-core/scripts/same-screen.ts';
-import { MAX_RECOVERIES, storybookApp, type App } from './app.ts';
+import { storiesOf, storyKey, type StorybookIndex } from '../../lib.ts';
+import type { nativeA11yRun } from '../../native-a11y/story.ts';
+import { Failure } from '../../runtime.ts';
+import { storyFiles } from '../../story-file.ts';
+import type { DeviceEntry, DevicePlatform, parseThemes, Theme } from '../capture-common.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
 import type { Metro } from './metro.ts';
-import { frameKey, isSameFrame, storyScreenshot } from './screen.ts';
+import { MAX_RECOVERIES, storybookApp, type App } from './open-app.ts';
+import { appearanceUnchanged, sameScreenCheck, storyList, stuckScreenMessage, STUCK_SCREEN_FILE, type ScreenStory } from './same-screen.ts';
+import { decodePng, encodePng, frameKey, isSameFrame, storyScreenshot } from './screen.ts';
 
 /**
  * Stop the pass after this many stories in a row did not render with no reopen left: each would
@@ -44,12 +28,10 @@ const MAX_LOST_IN_A_ROW = 2;
 const shouldCheckSameScreen = process.env.STORYDIFF_SAME_SCREEN_CHECK !== 'false';
 
 type StoriesOptions = {
-  platform: Platform;
+  platform: DevicePlatform;
   outDir: string;
   /** Device appearances. */
   themes: ReturnType<typeof parseThemes>;
-  /** The URL that the capture opens the app on, or null: the start command opens it. */
-  appUrl: string | null;
   device: Driver;
   metro: Metro;
   a11y: Effect.Success<ReturnType<typeof nativeA11yRun>>;
@@ -57,17 +39,17 @@ type StoriesOptions = {
 
 /** Capture every story in every theme. */
 export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex, c: StoriesOptions) {
-  const { platform, outDir, themes, appUrl, device, metro, a11y } = c;
-  const manifest: ManifestEntry[] = [];
-  const stories = yield* attempt(() => listStories(index));
+  const { platform, outDir, themes, device, metro, a11y } = c;
+  const manifest: DeviceEntry[] = [];
+  const stories = storiesOf(index);
   // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
-  const files = yield* storyFiles(listStories(index, []), '.');
+  const files = yield* storyFiles(storiesOf(index, ''), '.');
   const total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
   const [firstStory] = stories;
   if (!firstStory) return { manifest, total };
 
-  const app = storybookApp({ device, metro, appUrl, firstStory, launchTheme: themes[0] });
+  const app = storybookApp({ device, metro, firstStory, launchTheme: themes[0] });
   yield* app.launch;
 
   const pass = { platform, outDir, device, metro, a11y, stories, files, app };
@@ -94,7 +76,7 @@ export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex
 });
 
 type StoryPass = Pick<StoriesOptions, 'platform' | 'outDir' | 'device' | 'metro' | 'a11y'> & {
-  stories: Story[];
+  stories: ScreenStory[];
   /** The file of each story, by its id. */
   files: ReadonlyMap<string, string>;
   app: App;
@@ -113,7 +95,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
   const { platform, outDir, device, metro, a11y, stories, files, app } = pass;
   const fs = yield* FileSystem;
   yield* app.switchTo(theme);
-  const manifest: ManifestEntry[] = [];
+  const manifest: DeviceEntry[] = [];
   let previous: Uint8Array | null = null; // the first story is already on screen (switchTo)
   /** One frameKey per story of this pass so far (null: the story failed), for sameScreenCheck. */
   const frames: (string | null)[] = [];
@@ -122,7 +104,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
   const themeFrames = new Map<string, string>();
 
   /** Take the screenshot of a story, in `file`, and check it: its accessibility results, when there are any. */
-  const captureStory = Effect.fnUntraced(function* (story: Story, file: string) {
+  const captureStory = Effect.fnUntraced(function* (story: ScreenStory, file: string) {
     let rendered = yield* selectStory(metro.server, story.id, 15);
     if (Option.isNone(rendered)) {
       if (yield* app.recover(`${story.id} did not render`, theme)) {
@@ -139,12 +121,12 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
     previous = png;
     const frame = frameKey(png);
     themeFrames.set(story.id, frame);
-    const screen = yield* readPng(path.join(outDir, file));
+    const screen = yield* decodePng(png);
     const nextScreen = Effect.gen(function* () {
       previous = yield* storyScreenshot(device, previous);
       return yield* decodePng(previous);
     });
-    // Results in the shape the web capture saves (see A11yResults in packages/cli/src/report.ts).
+    // Results in the shape the web capture saves (see A11yResults in report.ts).
     const { screenshot, results } = yield* a11y.check({ storyId: story.id, screenshot: screen, nextScreen });
     if (screenshot !== screen) yield* fs.writeFile(path.join(outDir, file), encodePng(screenshot));
     return { frame, results };
@@ -154,7 +136,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
     const story = stories[i];
     if (!story) break;
     const entry = { id: story.id, title: story.title, name: story.name, platform, theme, storyFile: files.get(story.id) };
-    const file = `${safeId(story.id)}__${theme}.png`;
+    const file = `${storyKey(story.id, theme)}.png`;
     frames[i] = yield* Effect.match(captureStory(story, file), {
       onSuccess: ({ frame, results }) => {
         manifest.push({ ...entry, file, ...(results && { a11y: results }) });
@@ -205,7 +187,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
  * Whether the app still renders: select `story` and wait for the screen to move off `frame`.
  * Gives the new screen, or null when it stayed on `frame` (or the story did not render).
  */
-const screenMoves = Effect.fnUntraced(function* (device: Driver, server: Metro['server'], story: Story, frame: Uint8Array) {
+const screenMoves = Effect.fnUntraced(function* (device: Driver, server: Metro['server'], story: ScreenStory, frame: Uint8Array) {
   if (Option.isNone(yield* selectStory(server, story.id, 15))) return null;
   const png = yield* storyScreenshot(device, frame);
   return isSameFrame(png, frame) ? null : png;
@@ -214,9 +196,9 @@ const screenMoves = Effect.fnUntraced(function* (device: Driver, server: Metro['
 type SameScreen = {
   theme: Theme;
   /** The stories that show the same screen. */
-  run: Story[];
+  run: ScreenStory[];
   /** The stories to ask the app for. */
-  probes: Story[];
+  probes: ScreenStory[];
   screen: Uint8Array;
 };
 

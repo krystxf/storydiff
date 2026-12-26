@@ -8,7 +8,7 @@ import { it } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 
-import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
+import { fakeCommands } from './fake-commands.ts';
 import { tempDir } from './helpers.ts';
 
 it('the headless Chromium is downloaded when only the full one is there', async () => {

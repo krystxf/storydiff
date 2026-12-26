@@ -26,7 +26,6 @@ jobs:
       pull-requests: read
     outputs:
       cli: ${{ steps.filter.outputs.cli }}
-      native: ${{ steps.filter.outputs.native }}
       storybook: ${{ steps.filter.outputs.storybook }}
       swift: ${{ steps.filter.outputs.swift }}
     steps:
@@ -59,7 +58,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
         # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...'
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
@@ -71,6 +70,17 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # The check that main requires, by this exact name: it passes only when every shard passed.
     name: e2e (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: '[ "${{ needs.e2e-shards.result }}" = success ]'
+
+  native-core:
+    needs: [changes, e2e-shards]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    # Required by this name too. The tests of the captures of iOS, Android and React Native stories
+    # (packages/cli/__tests__/native-*.test.ts) run in the shards.
+    name: test (native-core)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -110,7 +120,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...'
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
@@ -156,29 +166,6 @@ jobs:
           UDID: ${{ steps.device.outputs.udid }}
         run: xcodebuild test -scheme Storydiff -destination "platform=iOS Simulator,id=$UDID"
 
-  native-core:
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
-    # What the captures of iOS, Android and React Native stories share, without a device
-    # (packages/native-core/__tests__).
-    name: test (native-core)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install deps
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        # The React Native capture shares files with the CLI.
-        run: pnpm install --frozen-lockfile --filter @storydiff/native-core --filter storydiff-cli --filter storydiff-monorepo
-      - name: Test
-        run: pnpm --filter @storydiff/native-core test
-
   react:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
@@ -197,7 +184,7 @@ jobs:
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo --filter storydiff-react-fixture
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter storydiff-react-fixture
       - name: Install Chromium
         working-directory: packages/cli
         run: bash src/install-chromium.sh
