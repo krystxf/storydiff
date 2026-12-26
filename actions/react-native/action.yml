@@ -114,6 +114,7 @@ runs:
         mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        cp "$root/packages/cli/src/install.sh" "$dir/packages/native-core/scripts/"
         # They depend on effect only, which the root has, and are ES modules like the rest. Without
         # packages/cli/package.json, pnpm does not take packages/cli for a workspace package. Their
         # runtime.ts is the same file as native-core's, which has what that one depends on.

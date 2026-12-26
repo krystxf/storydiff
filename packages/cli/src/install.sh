@@ -1,5 +1,5 @@
 #!/bin/bash
-# For the four actions: install packages of the workspace this file is in, as the lockfile has them.
+# For the GitHub Action: install packages of the workspace this file is in, as the lockfile has them.
 #
 #   install.sh <options of pnpm install, such as --prod --filter <package>>
 #

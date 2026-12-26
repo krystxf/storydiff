@@ -115,6 +115,7 @@ runs:
         mkdir -p "$dir/actions/android" "$dir/packages/native-core"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/android/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        cp "$root/packages/cli/src/install.sh" "$dir/packages/native-core/scripts/"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"

@@ -57,10 +57,10 @@ runs:
       run: |
         cd "${{ github.action_path }}/packages"
         if [ "$PLATFORM" = web ]; then
-          bash native-core/scripts/install.sh --prod --filter storydiff-cli
+          bash cli/src/install.sh --prod --filter storydiff-cli
           if [ "$MODE" != report ]; then cd cli && bash src/install-chromium.sh; fi
         else # also what the capture scripts in actions/ import: native-core, and effect at the root
-          bash native-core/scripts/install.sh --prod --filter storydiff-cli --filter @storydiff/native-core --filter storydiff-monorepo
+          bash cli/src/install.sh --prod --filter storydiff-cli --filter @storydiff/native-core --filter storydiff-monorepo
         fi
 
     # Android stories need an emulator. A Linux runner has none, and lets only root use KVM, without which
@@ -179,7 +179,7 @@ runs:
         fi
         echo "building the report viewer"
         trap 'echo "::error title=Storydiff::Could not build the report viewer, so this run has no HTML report. The comment and the check are not affected. See the log of this step."' ERR
-        bash packages/native-core/scripts/install.sh --ignore-scripts --filter 'storydiff-cli...'
+        bash packages/cli/src/install.sh --ignore-scripts --filter 'storydiff-cli...'
         cd packages/cli
         NODE_ENV=production node_modules/.bin/vite build viewer
 
@@ -362,7 +362,7 @@ runs:
         fi
         cp .storydiff/out/report.json .storydiff/report.json
         # What installs effect for evaluate.ts does not get the tokens.
-        if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ github.action_path }}/packages/native-core/scripts/install.sh" --prod --ignore-scripts --filter storydiff-cli; then
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ github.action_path }}/packages/cli/src/install.sh" --prod --ignore-scripts --filter storydiff-cli; then
           set_status error "Cannot check the approvals: installing effect failed. Re-run the job."
           exit 1
         fi
