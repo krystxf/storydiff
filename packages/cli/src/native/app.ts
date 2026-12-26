@@ -3,14 +3,13 @@
 
 import * as Effect from 'effect/Effect';
 
-import { runChild } from '../processes.ts';
-import { attempt, output } from '../runtime.ts';
+import { runChild, scriptFile } from '../processes.ts';
+import { output } from '../runtime.ts';
 import type { Settings } from '../settings.ts';
 import { resetFolder } from '../work-folder.ts';
 import type { ReadyDevice } from './device.ts';
 import { findSdk } from './emulator.ts';
 import type { NativeOptions } from './run.ts';
-import { sharedFile } from './shared.ts';
 
 /** Capture every story of the app in `appDir` into `out`: false when the build, the test or a story failed. */
 export const captureApp = Effect.fnUntraced(function* (
@@ -21,13 +20,12 @@ export const captureApp = Effect.fnUntraced(function* (
   const { env, native, themes } = settings;
   const { scheme, project, module, variant, test } = native.app;
   yield* resetFolder(out);
-  const script = yield* attempt(() => sharedFile(`${platform}/capture`));
   const sdk = platform === 'android' && (yield* findSdk());
   const options = sdk
     ? { module, variant }
     : { 'device-id': udid, scheme, [project?.endsWith('.xcworkspace') ? 'workspace' : 'project']: project };
   const args = Object.entries({ out, themes, test, ...options }).flatMap(([name, value]) => (value ? [`--${name}=${value}`] : []));
-  return yield* runChild(settings, process.execPath, [script, ...args], {
+  return yield* runChild(settings, process.execPath, [scriptFile(`native/${platform}/capture`), ...args], {
     cwd: appDir,
     env: {
       ...env,

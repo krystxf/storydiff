@@ -16,7 +16,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { loadSimulators } from '../../src/native/shared.ts';
 import { listDevices, resolveDevice, simulatorProblem } from '../../src/native/simulator.ts';
 import type { Report } from '../../src/report.ts';
 import type { JsonResult } from '../../src/run-result.ts';
@@ -32,7 +31,7 @@ async function whyNot(): Promise<string | null> {
   if (!fs.existsSync(path.join(appDir, '.rnstorybook'))) return `${appDir} has no .rnstorybook folder`;
   if (spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: appDir }).status !== 0) return `${appDir} is not in a git repository`;
   try {
-    resolveDevice(await runEffect(listDevices()), await runEffect(loadSimulators), wanted);
+    resolveDevice(await runEffect(listDevices()), wanted);
   } catch (e) {
     return (e as Error).message.split('\n')[0] ?? '';
   }

@@ -30,7 +30,7 @@
       "entry": [
         "src/cli.ts!",
         "src/native-a11y/probe.ts!",
-        "src/native/{*/capture,simctl,android/device}.ts!", // the CLI runs or loads them by path
+        "src/native/*/capture.ts!", // the CLI runs them by path
         "src/{status,capture,diff,merge-reports,html-report,evaluate,review-slot}.ts!",
         "__tests__/**/*.test.ts",
         "__tests__/fixture/build.ts",

@@ -8,30 +8,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import * as realAndroid from '../src/native/android/device.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
-import {
-  isAndroid,
-  load,
-  loadSimulators,
-  simctlDevicesSchema,
-  type AndroidModule,
-  type SimctlDevices,
-  type SimulatorsModule,
-} from '../src/native/shared.ts';
-import * as realSimulators from '../src/native/simctl.ts';
+import { simctlDevicesSchema, type SimctlDevices } from '../src/native/simctl.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { fakeCommands } from './fake-commands.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
-import { runEffect, tempDir } from './helpers.ts';
-
-// The types that src writes again by hand are those of the modules: checked by tsc.
-({ realAndroid, realSimulators }) satisfies { realAndroid: AndroidModule; realSimulators: SimulatorsModule };
+import { runEffect } from './helpers.ts';
 
 const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
   fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
@@ -59,32 +46,14 @@ function withDevices(
   return { devices: { ...recorded.devices, [runtime]: inRuntime } };
 }
 
-describe('a shared module', () => {
-  it('is refused when one of its functions is not a function', async () => {
-    const dir = tempDir('storydiff-shared-');
-    fs.writeFileSync(
-      path.join(dir, 'android.ts'),
-      'export const readyDevices = 1, pinScreen = () => {}, keepScreen = () => {}, DEMO_MODE = "";',
-    );
-    const name = path.relative(path.join(import.meta.dirname, '../src/native'), path.join(dir, 'android'));
-    await assert.rejects(runEffect(load(name, isAndroid)), /storydiff is incomplete: .* is of another version\. Reinstall storydiff-cli\./);
-  });
-});
-
 describe('the simulator', () => {
-  let sims: SimulatorsModule;
-  before(async () => {
-    sims = await runEffect(loadSimulators);
-  });
-  const pick = (list: SimctlDevices, wanted?: string, os?: string) => resolveDevice(list, sims, wanted, os);
-
   it('is the iPhone 18 Pro Max by default, without a warning', () => {
-    const r = pick(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]));
+    const r = resolveDevice(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]));
     assert.deepEqual([r.device.name, r.device.os, r.warning], ['iPhone 18 Pro Max', 'iOS 27.2', undefined]);
   });
 
   it('falls back to the newest Pro Max with a warning that names it', () => {
-    const r = pick(recorded);
+    const r = resolveDevice(recorded);
     assert.deepEqual([r.device.name, r.device.os, r.device.udid, r.device.booted], ['iPhone 17 Pro Max', 'iOS 26.5', PRO_MAX_17, false]);
     assert.equal(
       r.warning,
@@ -92,7 +61,7 @@ describe('the simulator', () => {
         'or create the default: xcrun simctl create "iPhone 18 Pro Max" "iPhone 18 Pro Max"',
     );
     // A newer model wins over an older one on a newer runtime.
-    const older = pick(withDevices(IOS_27, [{ name: 'iPhone 16 Pro Max' }]));
+    const older = resolveDevice(withDevices(IOS_27, [{ name: 'iPhone 16 Pro Max' }]));
     assert.equal(older.device.name, 'iPhone 17 Pro Max');
   });
 
@@ -102,17 +71,17 @@ describe('the simulator', () => {
       [{ name: 'iPhone 16e' }, { name: 'iPhone 17' }, { name: 'iPhone Air' }, { name: 'iPad (A16)', type: 'iPad-A16' }],
       false,
     );
-    const r = pick({ devices: { ...list.devices, [IOS_27]: [] } });
+    const r = resolveDevice({ devices: { ...list.devices, [IOS_27]: [] } });
     assert.equal(r.device.name, 'iPhone 17');
     assert.match(r.warning!, /is not installed: using iPhone 17 \(iOS 26\.5\)/);
   });
 
   it('takes a device by its exact name and never falls back for it', () => {
-    assert.equal(pick(recorded, 'iPhone 17').device.udid, '51C7ADF9-9DE0-41F4-BC9D-05EF0C12D2E4');
-    assert.equal(pick(recorded, 'iphone air').device.name, 'iPhone Air');
-    assert.equal(pick(recorded, 'Storydiff iPhone 17').device.os, 'iOS 27.2');
+    assert.equal(resolveDevice(recorded, 'iPhone 17').device.udid, '51C7ADF9-9DE0-41F4-BC9D-05EF0C12D2E4');
+    assert.equal(resolveDevice(recorded, 'iphone air').device.name, 'iPhone Air');
+    assert.equal(resolveDevice(recorded, 'Storydiff iPhone 17').device.os, 'iOS 27.2');
     assert.throws(
-      () => pick(recorded, 'iPhone 18 Pro Max'),
+      () => resolveDevice(recorded, 'iPhone 18 Pro Max'),
       (e: Error) => {
         assert.match(e.message, /^No iPhone simulator is named "iPhone 18 Pro Max"\. The iPhones here:\n/);
         assert.match(e.message, /\n {2}iPhone 17 Pro Max \(iOS 26\.5\)\n/);
@@ -125,25 +94,28 @@ describe('the simulator', () => {
         return true;
       },
     );
-    assert.throws(() => pick(recorded, 'iPad (A16)'), /No iPhone simulator is named "iPad \(A16\)"/);
+    assert.throws(() => resolveDevice(recorded, 'iPad (A16)'), /No iPhone simulator is named "iPad \(A16\)"/);
   });
 
   it('takes a UDID', () => {
-    assert.equal(pick(recorded, PRO_MAX_17.toLowerCase()).device.name, 'iPhone 17 Pro Max');
-    assert.throws(() => pick(recorded, '11111111-2222-4333-8444-555555555555'), /No available iOS simulator has the UDID 11111111-/);
+    assert.equal(resolveDevice(recorded, PRO_MAX_17.toLowerCase()).device.name, 'iPhone 17 Pro Max');
+    assert.throws(
+      () => resolveDevice(recorded, '11111111-2222-4333-8444-555555555555'),
+      /No available iOS simulator has the UDID 11111111-/,
+    );
   });
 
   it('uses the newest runtime of a device, or the one --os names', () => {
     const list = withDevices(IOS_27, [{ name: 'iPhone 17 Pro Max' }]);
-    assert.equal(pick(list, 'iPhone 17 Pro Max').device.os, 'iOS 27.2');
-    assert.equal(pick(list, 'iPhone 17 Pro Max', '26.5').device.udid, PRO_MAX_17);
-    assert.equal(pick(list, 'iPhone 17 Pro Max', 'iOS 26').device.udid, PRO_MAX_17);
-    assert.equal(pick(list, undefined, '26').device.udid, PRO_MAX_17);
+    assert.equal(resolveDevice(list, 'iPhone 17 Pro Max').device.os, 'iOS 27.2');
+    assert.equal(resolveDevice(list, 'iPhone 17 Pro Max', '26.5').device.udid, PRO_MAX_17);
+    assert.equal(resolveDevice(list, 'iPhone 17 Pro Max', 'iOS 26').device.udid, PRO_MAX_17);
+    assert.equal(resolveDevice(list, undefined, '26').device.udid, PRO_MAX_17);
     assert.throws(
-      () => pick(list, 'iPhone 17 Pro Max', '18.2'),
+      () => resolveDevice(list, 'iPhone 17 Pro Max', '18.2'),
       /"iPhone 17 Pro Max" is not installed with iOS 18\.2; it has iOS 27\.2, iOS 26\.5\. Change or drop --os\./,
     );
-    assert.throws(() => pick(list, undefined, '18'), /No iPhone simulator runs iOS 18\./);
+    assert.throws(() => resolveDevice(list, undefined, '18'), /No iPhone simulator runs iOS 18\./);
   });
 
   it('takes the booted one of two same-named simulators on a runtime', () => {
@@ -152,17 +124,17 @@ describe('the simulator', () => {
         { name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000a1', state: state[0] },
         { name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000a2', state: state[1] },
       ]);
-    assert.equal(pick(twins(['Shutdown', 'Booted']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a2');
-    assert.equal(pick(twins(['Shutdown', 'Shutdown']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
+    assert.equal(resolveDevice(twins(['Shutdown', 'Booted']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a2');
+    assert.equal(resolveDevice(twins(['Shutdown', 'Shutdown']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
     // A newer runtime still wins over a booted one on an older runtime.
     const older = withDevices(IOS_26, [{ name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000b1', state: 'Booted' }], false);
     const both = { devices: { ...older.devices, [IOS_27]: twins(['Shutdown', 'Shutdown']).devices[IOS_27] ?? [] } };
-    assert.equal(pick(both, 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
+    assert.equal(resolveDevice(both, 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
   });
 
   it('says that the default device is on another runtime, rather than not installed, with --os', () => {
     const list = withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]);
-    const r = pick(list, undefined, '26.5');
+    const r = resolveDevice(list, undefined, '26.5');
     assert.equal(r.device.os, 'iOS 26.5');
     assert.equal(
       r.warning,
@@ -209,15 +181,18 @@ describe('the simulator', () => {
 
   it('knows a booted one, which is then left running', () => {
     const list = withDevices(IOS_27, [{ name: DEFAULT_DEVICE, state: 'Booted' }]);
-    assert.equal(pick(list).device.booted, true);
+    assert.equal(resolveDevice(list).device.booted, true);
   });
 
   it('says what to install when there is no iPhone', () => {
     const iPads = recorded.devices[IOS_26]?.filter((d) => d.name.startsWith('iPad'));
     assert.ok(iPads?.length);
     const list: SimctlDevices = { devices: { [IOS_26]: iPads } };
-    assert.throws(() => pick(list), /No iPhone simulator is installed\. Add one in Xcode .* or run: xcodebuild -downloadPlatform iOS/);
-    assert.throws(() => pick({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
+    assert.throws(
+      () => resolveDevice(list),
+      /No iPhone simulator is installed\. Add one in Xcode .* or run: xcodebuild -downloadPlatform iOS/,
+    );
+    assert.throws(() => resolveDevice({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
   });
 
   it('cannot be used off macOS, and says what to use', async () => {

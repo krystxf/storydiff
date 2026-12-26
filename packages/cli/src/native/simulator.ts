@@ -14,7 +14,16 @@ import { decodeJson } from '../lib.ts';
 import { takeLock } from '../lock.ts';
 import { Failure, output } from '../runtime.ts';
 import type { AppSettings } from './app.ts';
-import { simctlDevicesSchema, type SimctlDevices, type Simulator, type SimulatorsModule } from './shared.ts';
+import {
+  compareVersions,
+  iosSimulators,
+  runtimeName,
+  simctlDevicesSchema,
+  STATUS_BAR_OVERRIDE,
+  version,
+  type SimctlDevices,
+  type Simulator,
+} from './simctl.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
 /** A cold boot takes up to about 10 minutes, on a slow Intel Mac: one that takes longer than this is stuck. */
@@ -57,20 +66,20 @@ const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.devic
  * With `sdk`, the iOS SDK that an app is built with, those on a newer runtime do not count: simctl lists
  * them, but xcodebuild cannot test on them.
  */
-export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string, sdk?: string): ResolvedDevice {
-  const isTooNew = (d: Simulator): boolean => sdk !== undefined && sims.compareVersions(sims.version(d.runtime), sims.version(sdk)) > 0;
-  const listed = sims.iosSimulators(list.devices); // newest runtime first
+export function resolveDevice(list: SimctlDevices, wanted?: string, os?: string, sdk?: string): ResolvedDevice {
+  const isTooNew = (d: Simulator): boolean => sdk !== undefined && compareVersions(version(d.runtime), version(sdk)) > 0;
+  const listed = iosSimulators(list.devices); // newest runtime first
   const all = listed.filter((d) => !isTooNew(d));
   const iphones = all.filter(isIphone);
   const describe = (d: Simulator): Device => ({
     name: d.name,
     udid: d.udid,
-    os: sims.runtimeName(d.runtime),
+    os: runtimeName(d.runtime),
     runtime: d.runtime,
     deviceTypeIdentifier: d.deviceTypeIdentifier,
     booted: d.state === 'Booted',
   });
-  const names = (ds: Simulator[]): string => [...new Set(ds.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
+  const names = (ds: Simulator[]): string => [...new Set(ds.map((d) => `  ${d.name} (${runtimeName(d.runtime)})`))].join('\n');
   const tooNew = names(listed.filter((d) => isIphone(d) && isTooNew(d)));
   const leftOut = tooNew && `\nThe selected Xcode builds for iOS ${sdk} at most, so it cannot use:\n${tooNew}`;
   const available = (): string => names(iphones) + leftOut;
@@ -86,7 +95,7 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const osVersion = os?.trim().replace(/^iOS\s*/i, '');
   const onOs = (d: Simulator): boolean => {
     if (!osVersion) return true;
-    const have = sims.version(d.runtime);
+    const have = version(d.runtime);
     return osVersion
       .split('.')
       .map(Number)
@@ -114,7 +123,7 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     const elsewhere = iphones.filter((d) => d.name.toLowerCase() === name.toLowerCase());
     if (elsewhere.length) {
       throw new Error(
-        `"${name}" ${isMissing} with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. ` +
+        `"${name}" ${isMissing} with iOS ${osVersion}; it has ${elsewhere.map((d) => runtimeName(d.runtime)).join(', ')}. ` +
           `Change or drop --os.${leftOut}`,
       );
     }
@@ -132,7 +141,7 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const picked = newest(candidates.filter(isProMax)) ?? newest(candidates);
   if (!picked) throw new Error(`No iPhone simulator runs iOS ${osVersion}. The iPhones here:\n${available()}`);
   const device = describe(picked);
-  const defaultElsewhere = iphones.filter((d) => d.name === DEFAULT_DEVICE).map((d) => sims.runtimeName(d.runtime));
+  const defaultElsewhere = iphones.filter((d) => d.name === DEFAULT_DEVICE).map((d) => runtimeName(d.runtime));
   return {
     device,
     warning: defaultElsewhere.length
@@ -270,11 +279,7 @@ export const lockDevice = (key: string, label: string) =>
  * Lock the simulator to this run (it fails when another storydiff run has it), boot it if it is not
  * running and pin its status bar (9:41, full battery and signal), until the scope closes.
  */
-export const prepareDevice = Effect.fnUntraced(function* (
-  device: Device,
-  sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>,
-  log: (message: string) => void,
-) {
+export const prepareDevice = Effect.fnUntraced(function* (device: Device, log: (message: string) => void) {
   yield* lockDevice(`simulator-${device.udid}`, `The simulator ${device.name} (${device.os})`);
   if (!device.booted) log(`Booting ${device.name} (${device.os})`);
   /**
@@ -295,5 +300,5 @@ export const prepareDevice = Effect.fnUntraced(function* (
     orElse: () => new Failure({ message: `The simulator ${device.name} (${device.os}) did not boot within ${BOOT_MINUTES} minutes.` }),
   });
   yield* Effect.addFinalizer(() => putBack('status_bar', device.udid, 'clear'));
-  yield* simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
+  yield* simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);
 });

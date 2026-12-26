@@ -12,7 +12,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import { outputFile } from '../processes.ts';
 import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
-import { loadAndroid } from './shared.ts';
+import { DEMO_MODE, keepScreen, pinScreen, readyDevices } from './android/device.ts';
 import { lockDevice } from './simulator.ts';
 
 /** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
@@ -70,7 +70,6 @@ export type Emulators = {
 
 /** The Android virtual devices of this machine, and the phones connected to it. */
 export const listEmulators = Effect.fnUntraced(function* ({ home, adb, emulator }: AndroidSdk) {
-  const { readyDevices } = yield* loadAndroid;
   const running = new Map<string, string>();
   const phones = new Map<string, string>();
   const connected = yield* output(adb, ['devices']);
@@ -117,7 +116,6 @@ export type ReadyEmulator = {
  */
 export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone: string | undefined, log: (message: string) => void) {
   const sdk = yield* findSdk();
-  const { pinScreen, keepScreen, DEMO_MODE } = yield* loadAndroid;
   if (phone) yield* lockDevice(`phone-${phone.replace(/[^\w.-]/g, '-')}`, `The phone ${name}`);
   else yield* lockDevice(`emulator-${name}`, `The emulator ${name}`);
   // Once it is locked: another run may have been about to stop it.

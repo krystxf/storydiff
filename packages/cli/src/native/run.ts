@@ -11,10 +11,11 @@ import * as Schema from 'effect/Schema';
 
 import { freePort } from '../free-port.ts';
 import type { Options, Valued } from '../options.ts';
+import { scriptFile } from '../processes.ts';
 import { attempt } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
-import { sharedFile } from './shared.ts';
+import { STUCK_SCREEN_FILE } from './react-native/same-screen.ts';
 
 /** Starts Metro without opening the app: storydiff opens it on the device it chose. */
 export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
@@ -40,9 +41,6 @@ export const nativeA11yNote = Effect.fnUntraced(function* (out: string, isTurned
     return status.checked ? undefined : status.reason;
   }).pipe(Effect.orElseSucceed(() => 'The capture did not say whether the accessibility checks ran.'));
 });
-
-/** Where the capture script saves the screen when the app did not render the stories (STUCK_SCREEN_FILE in react-native/same-screen.ts). */
-const STUCK_SCREEN_FILE = 'stuck-screen.png';
 
 /** Why a capture into `out` left no manifest.json, in words for the CLI's error. */
 export const nativeCaptureFailure = Effect.fnUntraced(function* (out: string, what: string) {
@@ -136,11 +134,10 @@ export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
   const wsPort = options.wsPort || (yield* freePort);
   const sdk = device.platform === 'android' && (yield* findSdk());
   yield* resetFolder(run.out);
-  const script = yield* attempt(() => sharedFile('react-native/capture'));
   const child = yield* ChildProcess.make(
     process.execPath,
     [
-      script,
+      scriptFile('native/react-native/capture'),
       '--platform',
       device.platform,
       '--device-id',

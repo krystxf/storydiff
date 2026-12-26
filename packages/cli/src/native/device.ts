@@ -9,7 +9,6 @@ import type { Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
 import { ensureExpoGo, ensureExpoGoOnAndroid, installedVersion } from './expo-go.ts';
-import { loadSimulators } from './shared.ts';
 import {
   deviceScale,
   listDevices,
@@ -43,9 +42,9 @@ type Wanted = {
 const chooseIphone = Effect.fnUntraced(function* (wanted: Wanted, platform: NodeJS.Platform) {
   const problem = yield* simulatorProblem(platform);
   if (problem) return yield* new Failure({ message: problem });
-  const [devices, simulators] = [yield* listDevices(), yield* loadSimulators];
+  const devices = yield* listDevices();
   const sdk = wanted.platform === 'ios' ? yield* simulatorSdk : undefined; // Expo Go is not built here
-  return yield* attempt(() => resolveDevice(devices, simulators, wanted.device, wanted.os, sdk));
+  return yield* attempt(() => resolveDevice(devices, wanted.device, wanted.os, sdk));
 });
 
 /**
@@ -136,7 +135,7 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     return ready;
   }
   const { name, udid, os, deviceTypeIdentifier = '' } = device;
-  yield* prepareSimulator(device, yield* loadSimulators, log);
+  yield* prepareSimulator(device, log);
   if (expoDir !== null) yield* ensureExpoGo(udid, expoDir, log);
   const ready: ReadyDevice = {
     platform: 'ios',

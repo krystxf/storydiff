@@ -1,16 +1,23 @@
 // iOS simulator helpers, which the CLI uses to choose and prepare a simulator.
 
-type SimDevice = {
-  udid: string;
-  name: string;
-  state: string;
-  isAvailable?: boolean;
-};
+import * as Schema from 'effect/Schema';
+
+const simDeviceSchema = Schema.Struct({
+  udid: Schema.String,
+  name: Schema.String,
+  state: Schema.String,
+  isAvailable: Schema.optionalKey(Schema.Boolean),
+  deviceTypeIdentifier: Schema.optionalKey(Schema.String),
+});
+
+/** `xcrun simctl list devices available --json`: the devices of each runtime. */
+export const simctlDevicesSchema = Schema.Struct({ devices: Schema.Record(Schema.String, Schema.Array(simDeviceSchema)) });
+export type SimctlDevices = typeof simctlDevicesSchema.Type;
 
 export type Simulator = {
   /** e.g. com.apple.CoreSimulator.SimRuntime.iOS-18-2 */
   runtime: string;
-} & SimDevice;
+} & typeof simDeviceSchema.Type;
 
 /** "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> [18, 2]; "27.2" -> [27, 2]. */
 export const version = (s: string): number[] => (s.match(/(\d+(?:[-.]\d+)*)$/)?.[1] ?? '0').split(/[-.]/).map(Number);
@@ -30,7 +37,7 @@ export const runtimeName = (runtime: string): string => runtime.slice(runtime.la
  * The available iOS simulators from `xcrun simctl list devices available -j`'s `devices`,
  * newest runtime first (in simctl's order within a runtime).
  */
-export function iosSimulators(devices: Record<string, readonly SimDevice[]>): Simulator[] {
+export function iosSimulators(devices: SimctlDevices['devices']): Simulator[] {
   return Object.entries(devices)
     .filter(([runtime]) => /SimRuntime\.iOS-/.test(runtime))
     .sort(([a], [b]) => compareVersions(version(b), version(a)))

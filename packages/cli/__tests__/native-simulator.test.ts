@@ -14,15 +14,16 @@ import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
 import { takeLock, type LockHeld } from '../src/lock.ts';
+import { STATUS_BAR_OVERRIDE } from '../src/native/simctl.ts';
 import { deviceScale, listDevices, prepareDevice, type Device } from '../src/native/simulator.ts';
 import type { Failure } from '../src/runtime.ts';
 import { fakeCommands } from './fake-commands.ts';
 import { tempDir } from './helpers.ts';
 
-const sims = { STATUS_BAR_OVERRIDE: ['--time', '9:41'] };
 /** The tests' own lock files, away from those of real runs. */
 const lockDir = tempDir('storydiff-locks-');
 const UDID = '29B0C565-4251-4E2B-AC29-7354674E3C12';
+const PIN = `status_bar ${UDID} override ${STATUS_BAR_OVERRIDE.join(' ')}`;
 const device = (state: 'Booted' | 'Shutdown'): Device => ({
   name: 'iPhone 17',
   udid: UDID,
@@ -50,7 +51,7 @@ const RUNS = { boot: 'Unable to boot device in current state: Booted' };
 
 /** Prepare the device, run `use` while it is ready, and put it back. */
 const prepared = (of: Device, { commands }: FakeSimctl, use = (): void => {}, log: (message: string) => void = () => {}) =>
-  prepareDevice(of, sims, log).pipe(Effect.andThen(Effect.sync(use)), Effect.scoped, Effect.provide(commands), Effect.runPromise);
+  prepareDevice(of, log).pipe(Effect.andThen(Effect.sync(use)), Effect.scoped, Effect.provide(commands), Effect.runPromise);
 
 describe('the list of simulators', () => {
   const list = (stdout: string) => listDevices().pipe(Effect.provide(fakeCommands(() => ({ stdout }))), Effect.runPromise);
@@ -83,7 +84,7 @@ describe('the simulator, prepared and put back', () => {
     const simctl = fakeSimctl();
     const logged: string[] = [];
     const isReady = (): void => {
-      assert.deepEqual(simctl.calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, `status_bar ${UDID} override --time 9:41`]);
+      assert.deepEqual(simctl.calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, PIN]);
       assert.deepEqual(logged, ['Booting iPhone 17 (iOS 26.5)']);
     };
     await prepared(device('Shutdown'), simctl, isReady, (m) => logged.push(m));
@@ -93,12 +94,7 @@ describe('the simulator, prepared and put back', () => {
   it('leaves a simulator that was running as it was, but for the status bar', async () => {
     const simctl = fakeSimctl(RUNS);
     await prepared(device('Booted'), simctl);
-    assert.deepEqual(simctl.calls, [
-      `boot ${UDID}`,
-      `bootstatus ${UDID} -b`,
-      `status_bar ${UDID} override --time 9:41`,
-      `status_bar ${UDID} clear`,
-    ]);
+    assert.deepEqual(simctl.calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, PIN, `status_bar ${UDID} clear`]);
   });
 
   it('shuts down one that stopped since it was listed, which it had to boot', async () => {
@@ -135,7 +131,7 @@ describe('the simulator, prepared and put back', () => {
   it('gives up on a simulator that does not finish booting, and shuts it down', async () => {
     const simctl = fakeSimctl({}, 'bootstatus');
     await Effect.gen(function* () {
-      const preparing = yield* prepareDevice(device('Shutdown'), sims, () => {}).pipe(Effect.scoped, Effect.flip, Effect.forkChild);
+      const preparing = yield* prepareDevice(device('Shutdown'), () => {}).pipe(Effect.scoped, Effect.flip, Effect.forkChild);
       yield* TestClock.adjust('19 minutes');
       assert.equal(preparing.pollUnsafe(), undefined, 'it still waits');
       yield* TestClock.adjust('1 minute');
@@ -172,7 +168,7 @@ describe('the lock of a simulator', () => {
     /** Prepare the simulator as the run with that pid, however often it has to try. */
     const prepareAs = Effect.fnUntraced(function* (pid: number, simctl: FakeSimctl = fakeSimctl()) {
       own.pid = pid;
-      const preparing = yield* prepareDevice(device('Booted'), sims, () => {}).pipe(Effect.provide(simctl.commands), Effect.forkChild);
+      const preparing = yield* prepareDevice(device('Booted'), () => {}).pipe(Effect.provide(simctl.commands), Effect.forkChild);
       yield* TestClock.adjust('1 second');
       return yield* Fiber.join(preparing);
     });

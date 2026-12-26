@@ -8,7 +8,6 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { completeCapture, nativeA11yNote, nativeCaptureFailure } from '../src/native/run.ts';
-import { sharedFile } from '../src/native/shared.ts';
 import { runEffect } from './helpers.ts';
 import { project } from './native-project.ts';
 
@@ -53,12 +52,5 @@ describe('the note on accessibility', () => {
     assert.equal(await noteOf('a11y-reason', '{"checked":false,"reason":"No decorator."}'), 'No decorator.');
     for (const wrong of ['{"checked":"yes"}', '{"checked":false}', '{}'])
       assert.equal(await noteOf('a11y-wrong', wrong), 'The capture did not say whether the accessibility checks ran.', wrong);
-  });
-});
-
-describe('sharedFile', () => {
-  it('finds a capture script', () => {
-    assert.equal(sharedFile('react-native/capture'), path.resolve(import.meta.dirname, '../src/native/react-native/capture.ts'));
-    assert.throws(() => sharedFile('react-native/nothing'), /storydiff is incomplete/);
   });
 });
