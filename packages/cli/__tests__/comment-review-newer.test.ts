@@ -48,6 +48,11 @@ describe('a review in the report of a pull request', () => {
     const link = (address: string, draft: { to?: number; approved?: string[]; messages?: Record<string, string> }): string =>
       `${address}#&review=${encodeURIComponent(JSON.stringify({ to: 1000, approved: [], rejected: {}, messages: {}, ...draft }))}`;
     const lookOf = (story: string): string => entry(story, 'approved').look;
+    /** Only the test moves the clock of the page: with real time in it, the reader pauses on a slow machine. */
+    const holdClock = async (): Promise<void> => {
+      await page.clock.install({ time: 0 });
+      await page.clock.pauseAt(3_600_000); // far ahead: the clock runs until this call, and cannot go back
+    };
     /** The page lost the focus and got it again, `minutes` after it opened. */
     const comeBack = async (minutes: number): Promise<void> => {
       await page.clock.runFor(minutes * 60_000);
@@ -99,7 +104,7 @@ describe('a review in the report of a pull request', () => {
 
     it('opens for a reader who waits on the page for the review they just posted', async () => {
       await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await answered(() => page.goto(reportWith('older', buildAt(1000))));
       await page.unrouteAll();
       await github({ report: reportWith('current', buildAt(2000)) });
@@ -109,7 +114,7 @@ describe('a review in the report of a pull request', () => {
 
     it('does not take the page away from a reader who is at work, or ask while it is hidden', async () => {
       const asked = await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await answered(() => page.goto(reportWith('older', buildAt(1000))));
       await page.unrouteAll();
       const later = await github({ report: reportWith('current', buildAt(2000)) });
@@ -133,7 +138,7 @@ describe('a review in the report of a pull request', () => {
 
     it('opens once a reader who was at work has done nothing for ten seconds', async () => {
       await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await answered(() => page.goto(reportWith('older', buildAt(1000))));
       await page.unrouteAll();
       await github({ report: reportWith('current', buildAt(2000)) });
@@ -145,7 +150,7 @@ describe('a review in the report of a pull request', () => {
 
     it('opens for a reader who worked for longer than it looks for it', async () => {
       await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await answered(() => page.goto(reportWith('older', buildAt(1000))));
       await page.unrouteAll();
       const later = await github({ report: reportWith('current', buildAt(2000)) });
@@ -161,7 +166,7 @@ describe('a review in the report of a pull request', () => {
     it('stays for what is decided while it loads, and goes with it in the next pause', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();
-      await page.clock.install();
+      await holdClock();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.keyboard.press('v');
       answer();
@@ -179,7 +184,7 @@ describe('a review in the report of a pull request', () => {
     it('opens on the story that the reader moved on to while it loaded', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();
-      await page.clock.install();
+      await holdClock();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.keyboard.press('j');
       answer();
@@ -192,7 +197,7 @@ describe('a review in the report of a pull request', () => {
     it('leaves no decisions in the address when the reader stops the load', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       await hold();
-      await page.clock.install();
+      await holdClock();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.keyboard.press('v');
       for (const key of ['k', 'k']) await page.keyboard.press(key); // back to the approved story
@@ -209,7 +214,7 @@ describe('a review in the report of a pull request', () => {
 
     it('stays for a click and the wheel while it loads, not for a move of the mouse', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
-      await page.clock.install();
+      await holdClock();
       let answer = await hold();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.mouse.move(700, 5);
@@ -227,7 +232,7 @@ describe('a review in the report of a pull request', () => {
 
     it('takes what is done in a story, which is a frame, for work on the page', async () => {
       await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await answered(() => page.goto(`${reportWith('older', buildAt(1000))}#card--default__light`));
       const story = page.locator('#stage iframe.layer-after');
       const root = page.frameLocator('#stage iframe.layer-after').locator('#storybook-root');
@@ -266,7 +271,7 @@ describe('a review in the report of a pull request', () => {
     it('stays for a reason that is typed while it loads, and goes with it later', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();
-      await page.clock.install();
+      await holdClock();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.keyboard.press('r');
       answer();
@@ -301,7 +306,7 @@ describe('a review in the report of a pull request', () => {
     it('is looked for again when it did not load', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       await page.route(ARTIFACT, (route) => route.fulfill({ status: 204 }), { times: 1 }); // the page stays
-      await page.clock.install();
+      await holdClock();
       await Promise.all([page.waitForResponse(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.clock.runFor(75_000);
       await page.waitForURL(`${ARTIFACT}*`);
@@ -309,7 +314,7 @@ describe('a review in the report of a pull request', () => {
 
     it('is asked for three times, not for as long as the page is open', async () => {
       const asked = await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await answered(() => page.goto(reportWith('older', buildAt(1000))));
       for (let look = 0; look < 2; look++) await answered(() => page.clock.runFor(61_000));
       for (let minute = 0; minute < 3; minute++) await page.clock.runFor(61_000);
@@ -362,7 +367,7 @@ describe('a review in the report of a pull request', () => {
 
     it('does not wait for a typed reason after Approve all', async () => {
       await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await page.goto(`${reportWith('older', buildAt(1000))}#button--primary__dark`);
       await page.keyboard.press('r');
       await page.locator('#reject-reason').fill('Too tall');
@@ -382,7 +387,7 @@ describe('a review in the report of a pull request', () => {
     /** Approve a story and copy the comment for it. The newer report is there after that. */
     const copyApproval = async (): Promise<void> => {
       await github({ report: '', at: 1000 });
-      await page.clock.install();
+      await holdClock();
       await page.goto(reportWith('older', buildAt(1000)));
       await page.keyboard.press('v');
       await page.locator('#submit-review').click();
@@ -414,7 +419,7 @@ describe('a review in the report of a pull request', () => {
         await page.clock.runFor(75_000);
         await page.waitForURL(`${ARTIFACT}*`);
         assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
-        await page.goBack(); // it can return before that: the newer page writes its own address once more
+        await page.goBack();
         await page.waitForURL(/older\.html/);
         assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', 'copied, but maybe not posted');
       });
