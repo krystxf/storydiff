@@ -15,7 +15,7 @@ describe('HTML report viewer', () => {
   before(makeReport);
 
   describe('in the browser', () => {
-    const { errors, text, pressed, checked, setUp, tearDown } = reportPage();
+    const { errors, text, pressed, checked, openReport, setUp, tearDown } = reportPage();
     let browser: Browser;
     let page: Page;
     before(async () => {
@@ -99,8 +99,7 @@ describe('HTML report viewer', () => {
     });
 
     it('opens a link that arrives while the address of the last story still waits', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       await page.evaluate(async () => {
         const setTimeout = window.setTimeout.bind(window);
         const waiting: (() => void)[] = [];
@@ -165,8 +164,7 @@ describe('HTML report viewer', () => {
     });
 
     it('repeats only the next story and the zoom while a key is held down', async () => {
-      await page.goto(`file://${file}`);
-      await page.reload();
+      await openReport();
       /** A key held down: the browser repeats its keydown, and lets it go. */
       const hold = async (key: string, times: number): Promise<void> => {
         for (let n = 0; n < times; n++) {
@@ -178,6 +176,7 @@ describe('HTML report viewer', () => {
       await hold('v', 2);
       assert.equal(await text('#progress-text'), '1 of 9 viewed'); // marked once, not marked and taken back
       await hold('/', 3);
+      await page.locator('#search:focus').waitFor(); // it gets the focus in the next frame
       assert.equal(await page.locator('#search').inputValue(), ''); // focused, and nothing typed
       await page.keyboard.press('Escape');
       await hold('j', 3);
@@ -228,8 +227,7 @@ describe('HTML report viewer', () => {
     });
 
     it('marks stories as viewed, for this browser only', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // captures: story x theme
       assert.match(await text('#progress-note'), /saved in this browser only.*do not approve/i);
       assert.equal(await pressed('#viewed'), 'false');
@@ -320,8 +318,7 @@ describe('HTML report viewer', () => {
     });
 
     it('shows the keyboard shortcuts with ?, and holds the page keys while it is open', async () => {
-      await page.goto(`file://${file}#button--primary__dark`);
-      await page.reload();
+      await openReport('#button--primary__dark');
       await page.keyboard.press('?');
       const sheet = page.locator('#shortcuts');
       await sheet.waitFor();

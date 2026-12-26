@@ -30,10 +30,10 @@ const buildHead = Effect.fnUntraced(function* (settings: Settings, headBuild: st
 /** Build and capture the base into `baseDir`; false when it was built without all of its submodules. */
 const captureBase = Effect.fnUntraced(function* (settings: Settings, { place, base, folders: { baseDir } }: Sides, warnings: string[]) {
   const { shortBase } = base;
-  const { treeCwd, isWhole } = yield* checkOutBase(settings, place, base, warnings);
+  const { treeCwd, isWhole, baseSettings } = yield* checkOutBase(settings, place, base, warnings);
   const build = path.resolve(treeCwd, settings.staticDir);
   step(`Building Storybook for ${shortBase}`);
-  yield* buildStorybook(settings, {
+  yield* buildStorybook(baseSettings, {
     cwd: treeCwd,
     staticPath: build,
     failure:

@@ -14,7 +14,7 @@ import {
   installedDependencies,
   linkDependencies,
 } from '../src/dependencies.ts';
-import { BASE, fixtureRepo, gitIn, ok, runEffect, script, tempDir, type Result } from './helpers.ts';
+import { BASE, fixtureRepo, gitIn, ok, run, runEffect, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-dependencies-');
 
@@ -225,5 +225,35 @@ describe('storydiff after a dependency was upgraded', () => {
     assert.ok(r.stderr.includes(`! ${json.warnings[0]}`), r.stderr);
     // With dependencies of its own, the base has nothing to warn about.
     assert.deepEqual(cli('--base-install', 'echo installed').json.warnings, []);
+  });
+});
+
+describe('storydiff after pnpm upgraded a dependency', () => {
+  it('leaves what is installed alone, and builds the base with it', () => {
+    const repo = path.join(tmp, 'pnpm-bump');
+    // An outer pnpm, such as that of `pnpm test`, tells the ones it starts not to install.
+    const env = { pnpm_config_verify_deps_before_run: undefined, npm_config_verify_deps_before_run: undefined };
+    fixtureRepo(repo, repo);
+    const git = gitIn(repo);
+    fs.appendFileSync(path.join(repo, '.gitignore'), 'node_modules/\n');
+    for (const version of ['1.0.0', '2.0.0']) {
+      const tokens = path.join(repo, `tokens-${version}`);
+      fs.mkdirSync(tokens);
+      fs.writeFileSync(path.join(tokens, 'package.json'), JSON.stringify({ name: 'tokens', version }));
+      const app = {
+        scripts: { build: 'node build.ts && cat node_modules/tokens/package.json' },
+        dependencies: { tokens: `file:tokens-${version}` },
+      };
+      fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify(app));
+      ok(run('pnpm', ['install', '--offline', '--no-frozen-lockfile'], repo, env));
+      git('add', '-A');
+      git('commit', '-q', '-m', version);
+    }
+    const installed = (): string => fs.readFileSync(path.join(repo, 'node_modules/.pnpm/lock.yaml'), 'utf8');
+    const before = installed();
+    const args = ['HEAD^', '--build-command', 'pnpm build', '--no-open', '--themes', 'light', '--no-a11y'];
+    const { stdout } = ok(script('cli.ts', args, repo, env));
+    assert.equal(stdout.match(/"version":"2\.0\.0"/g)?.length, 2, stdout); // both sides
+    assert.equal(installed(), before);
   });
 });
