@@ -217,10 +217,10 @@ const compareStory = Effect.fnUntraced(function* (
   }
   // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
   // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
-  // story with accessibility issues, to outline them on, or that threw, whose error screen no snapshot has.
+  // story with accessibility issues, to outline them on.
   const snapshots = yield* snapshotsOf(dirs, item.key, undefined, h);
   let images: { images?: { after: string } } = {};
-  if (!snapshots.snapshots && (shouldKeepUnchanged || h.error || h.a11y?.violations.length)) {
+  if (!snapshots.snapshots && (shouldKeepUnchanged || h.a11y?.violations.length)) {
     const after = `${item.key}.after.png`;
     images = { images: { after } };
     yield* fs.copyFile(headFile, path.join(dirs.out, after));
@@ -259,7 +259,8 @@ const compareCaptures = Effect.gen(function* () {
     const failed = fh ?? fb;
     const b = base.captured.get(k);
     const h = head.captured.get(k);
-    if (failed) errors.push(captureError(failed, fb && fh ? 'both' : fb ? 'base' : 'head'));
+    // The base's screenshot can be of the error screen of a story that threw.
+    if (failed) errors.push(captureError(failed, !fh ? 'base' : fb || b?.error ? 'both' : 'head'));
     else if (b && h) items.push(yield* compareStory(dirs, { minPixels, threshold }, shouldKeepUnchanged, b, h));
     else if (b) items.push(yield* removedStory(dirs, b));
     else if (h) items.push(yield* addedStory(dirs, h));

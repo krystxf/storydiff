@@ -216,8 +216,8 @@ are used again as long as everything that decides them is the same: the commit, 
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
 `--base-install`, your installed dependencies (without `--base-install`), the variables `NODE_ENV` and
 `STORYBOOK_*`, the `.env` files that the base gets, which git submodules are empty in your checkout, and
-the versions of storydiff and Playwright. A base with a screenshot that could not be taken, or without a
-submodule that git could not get, is not kept.
+the versions of storydiff and Playwright. A base with a story that throws, with a screenshot that could not
+be taken, or without a submodule that git could not get, is not kept.
 
 What storydiff does not notice, in any worktree: other environment variables that your build reads,
 `.env` files in other folders, a package in `node_modules` that changed while your lockfile and what the
@@ -257,6 +257,7 @@ portalled to the body, a positioned child, content wider than the page (up to 64
 outlines that reach out of it are cut off, and a `clip-path` other than `inset()` and `polygon()` counts
 as its whole box. A story that throws, or that does not load, is listed as
 not captured with the reason, in the terminal and in the report, and is neither changed nor unchanged.
+In a web Storybook, one that throws only on the base is changed: Storybook's error screen is its picture before.
 storydiff waits up to 15 seconds for a story to render, its play function included, then up to 30 seconds
 for what it loads, and up to 15 more when it has not rendered by then. One that is still not ready is
 captured as it is, with a warning that says why. A story that only polls is not waited for that long.
@@ -757,10 +758,12 @@ Each changed story needs **at least one approval and no rejection from a code ow
   you approve, and do not rely on the `storydiff` status alone.
 
 Added and removed stories never block, but a web pull request without any story fails the job. A
-story that throws or cannot be captured, on the PR or on its base, sets the status to `error`. That
-blocks, and no review covers it: fix the cause or re-run the job.
-A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
-skip it by adding its name to `--ignore-story-names`.
+story that throws on the PR, or that cannot be captured on the PR or on its base (it takes too long, or
+its page crashes), sets the status to `error`. That blocks, and no review covers it: fix the cause or
+re-run the job. A story that throws only on the base is a change to approve, with Storybook's error
+screen as its picture before.
+A pull request cannot fix a story that can never be captured on its base: fix it on the base branch first,
+or skip it by adding its name to `--ignore-story-names`.
 
 ## Accessibility
 
