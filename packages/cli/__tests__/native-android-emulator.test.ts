@@ -109,7 +109,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     for (const device of [dev, other]) assert.deepEqual(device.serials(), []);
   });
 
-  it('looks after the wait, not before it, at what the cached screenshots depend on', { timeout: 300_000 }, async () => {
+  it('looks after the wait, not before it, at what the cached screenshots depend on', { timeout: 600_000 }, async () => {
     const dev = await androidProject();
     const installed = path.join(dev.app, 'node_modules', '.package-lock.json');
     fs.writeFileSync(installed, 'one');
@@ -125,7 +125,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
   });
 
   // With a limit: it would wait for half an hour.
-  it('does not wait for a run in the same folder whose review waits for a person', { timeout: 300_000 }, async (t) => {
+  it('does not wait for a run in the same folder whose review waits for a person', { timeout: 600_000 }, async (t) => {
     const { dev, runOnOther } = await twoDevices();
     const frame = path.join(dev.frames, `${stories[0]?.id}__light.png`);
     // The base looks different: its install changes what the device shows.

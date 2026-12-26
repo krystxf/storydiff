@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -16,7 +17,9 @@ import type { FakeScenario } from './fixture/fake-expo.ts';
 import { gitIn, isRunning, root, runEffect, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
-const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
+// Without its types: a run starts it about a hundred times, and Node would remove them each time.
+const fakeExpo = path.join(tmp, 'fake-expo.mjs');
+fs.writeFileSync(fakeExpo, stripTypeScriptTypes(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'fake-expo.ts'), 'utf8')));
 const bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin);
 /** A program that fake-expo.ts plays. */
