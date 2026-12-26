@@ -107,9 +107,10 @@ That's it. On each push the action screenshots every story (light + dark) for th
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
 
-The action supports one Storybook or app per repository: a second one shares the `storydiff` status and
-the comment, and hides the changes of the first. For an app, see
-[iOS, Android and React Native](#ios-android-and-react-native).
+For an app, see [iOS, Android and React Native](#ios-android-and-react-native). A pull request has one
+report, one comment and one `storydiff` status: a second job with this action would replace those of the
+first. For a Storybook and an app, or several of them, let the jobs
+[share one report](#several-jobs-one-report).
 
 > **On main, coming in v3.** The HTML report below and the [accessibility checks](#accessibility)
 > are in the action on `main`, not in `@v2`: there, the comment and the status
@@ -204,10 +205,101 @@ steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
-- **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
+- **The emulator** is a Pixel 7 with Android 15 (API level 35). The Linux runner needs KVM, as GitHub's have.
 - **More arguments for the build** go into `env` of the step: `STORYDIFF_XCODEBUILD_ARGS` and
   `STORYDIFF_GRADLE_ARGS`.
 - **When the capture fails**, the run has its logs as an artifact, `storydiff-logs-…`.
+
+### Several jobs, one report
+
+Take the screenshots of each platform in a job of its own (`mode: capture`), and let one job after them
+make the report, the comment and the status (`mode: report`). This is the workflow of the
+[Quickstart](#quickstart) with these jobs instead, for a web Storybook, and a React Native app on both
+systems:
+
+```yaml
+jobs:
+  capture:
+    if: github.event_name == 'pull_request' # a review needs only the job below
+    strategy:
+      fail-fast: false # when one platform fails, the others go on
+      matrix:
+        include:
+          - platform: web
+            runner: ubuntu-latest
+            folder: apps/web
+            args: --build-command "pnpm build-storybook"
+          - platform: react-native # on an iPhone simulator
+            runner: macos-15-intel
+            folder: apps/native
+          - platform: react-native # on an Android emulator
+            runner: ubuntu-latest
+            folder: apps/native
+    name: ${{ matrix.platform }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read # and no more: this job runs the code of the pull request
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: krystxf/storydiff@main
+        with:
+          mode: capture
+          platform: ${{ matrix.platform }}
+          working-directory: ${{ matrix.folder }}
+          args: --base-install "pnpm install --frozen-lockfile" ${{ matrix.args }}
+
+  storydiff:
+    needs: [capture] # every job with `mode: capture`, and the jobs that those need
+    # The condition of the Quickstart, after a capture job that failed or was skipped too.
+    if: >
+      !cancelled() && (github.event_name == 'pull_request' ||
+      (github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
+       (contains(github.event.comment.body, 'storydiff-review:') ||
+        contains(github.event.changes.body.from, 'storydiff-review:'))))
+    runs-on: ubuntu-latest
+    permissions: # as in the Quickstart
+      contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
+    steps: # no checkout: it needs nothing of yours
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: krystxf/storydiff@main
+        with:
+          mode: report
+          needs: ${{ toJSON(needs) }} # how the capture jobs ended
+```
+
+- **A SwiftUI or a Compose app** is one more job with the steps above, `mode: capture` and the same `if` and
+  `permissions`. Add its name to `needs` of the last job.
+- **In the report**, the stories of each platform are in a folder with its name, such as `react-native`.
+- **Two Storybooks** are two rows of the matrix. When both have a story with the same id, there is no report
+  until one of them has a [`titlePrefix`](https://storybook.js.org/docs/configure#with-a-configuration-object).
+- **`needs` of the last job** names every capture job, and none of those has `continue-on-error`. The last job
+  cannot see a job that is missing there, or a failure that `continue-on-error` hides: stories would be missing
+  while the status is green.
+- **A reusable workflow** with capture jobs is called once, with a matrix in it. Two calls leave parts with the
+  same name, and that is an error.
+- **When a capture job is skipped**, for example by an `if` that looks at the changed files, its stories are
+  not in the report and the status can still be green, so `storydiff` can be a required check. When all of
+  them are skipped, the report is empty and the status green. A job that looks at the changed files belongs
+  in `needs` of the last job too: when it fails, GitHub skips the capture jobs, and that must not be green.
+- **When a capture job fails**, the status is `error` and there is no report. _Re-run failed jobs_ is enough:
+  the screenshots of the other jobs are kept for 30 days. If your repository deletes artifacts sooner,
+  re-run all jobs after that time, or the report can miss a platform. After _Re-run all jobs_ the old status
+  stays until the last job starts.
 
 ## Local preview
 
@@ -824,9 +916,9 @@ Each changed story needs **at least one approval and no rejection from a code ow
 
 Added and removed stories never block, but a web pull request without any story fails the job. A
 story that throws on the PR, or that cannot be captured on the PR or on its base (it takes too long, or
-its page crashes), sets the status to `error`. That blocks, and no review covers it: fix the cause or
-re-run the job. A story that throws only on the base is a change to approve, with Storybook's error
-screen as its picture before.
+its page crashes), sets the status to `error`. That blocks, and no review covers it: fix the cause, or
+re-run the job that takes the screenshots. A story that throws only on the base is a change to approve, with
+Storybook's error screen as its picture before.
 A pull request cannot fix a story that can never be captured on its base: fix it on the base branch first,
 or skip it by adding its name to `--ignore-story-names`.
 
@@ -889,12 +981,14 @@ reason) say so rather than showing zero issues.
 
 ## Inputs
 
-| Input               | Default               | Description                                                             |
-| ------------------- | --------------------- | ----------------------------------------------------------------------- |
-| `platform`          | `web`                 | `web`, `react-native`, `ios` or `android`.                              |
-| `working-directory` | `.`                   | Folder of the Storybook or the app, such as `apps/web`.                 |
-| `args`              |                       | Options of the CLI, written as in a shell.                              |
-| `github-token`      | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read. |
+| Input               | Default               | Description                                                                      |
+| ------------------- | --------------------- | -------------------------------------------------------------------------------- |
+| `platform`          | `web`                 | `web`, `react-native`, `ios` or `android`.                                       |
+| `working-directory` | `.`                   | Folder of the Storybook or the app, such as `apps/web`.                          |
+| `args`              |                       | Options of the CLI, written as in a shell.                                       |
+| `mode`              |                       | `capture` or `report`: see [several jobs, one report](#several-jobs-one-report). |
+| `needs`             |                       | For `mode: report`: `${{ toJSON(needs) }}`.                                      |
+| `github-token`      | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read.          |
 
 `args` takes these options of the [CLI](#local-preview), with the same defaults: `--build-command`,
 `--static-dir`, `--themes`, `--ignore-story-names`, `--min-diff-pixels`, `--threshold`, `--no-a11y` and

@@ -15,6 +15,12 @@ inputs:
   args:
     description: 'Options of the storydiff CLI, written as in a shell: --build-command "pnpm build-storybook" --themes light. The README lists them.'
     default: ''
+  mode:
+    description: 'Empty: everything in one job. For several platforms in one report: capture in each job that takes screenshots, and report in one job after them. The README has the workflow.'
+    default: ''
+  needs:
+    description: 'For mode report: how the capture jobs ended, as toJSON(needs) of the workflow says it.'
+    default: ''
   github-token:
     description: 'Token with pull-requests:write, statuses:write, actions:read, contents:read. It also reads who edited a review, whether a reviewer has write access, and CODEOWNERS.'
     default: ${{ github.token }}
@@ -22,9 +28,16 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    - name: Check the mode
+      if: inputs.mode != '' && inputs.mode != 'capture' && inputs.mode != 'report'
+      shell: bash
+      run: |
+        echo "::error title=Storydiff::The input mode has to be capture (in a job that takes screenshots) or report (in the job after them). Leave it out to do everything in one job."
+        exit 1
+
     # ---- pull_request: build head + base, diff ----
     - name: Mark check as running
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture'
       shell: bash
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
@@ -37,6 +50,7 @@ runs:
       env:
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # postinstall skips; we install just chromium next
         PLATFORM: ${{ inputs.platform }}
+        MODE: ${{ inputs.mode }}
       # Only the CLI package's runtime dependencies (packages/cli), from the lockfile: not the
       # website's or the repository's tooling. They go to packages/cli/node_modules, where the
       # scripts find them.
@@ -44,7 +58,7 @@ runs:
         cd "${{ github.action_path }}/packages"
         if [ "$PLATFORM" = web ]; then
           bash native-core/scripts/install.sh --prod --filter storydiff-cli
-          cd cli && bash src/install-chromium.sh
+          if [ "$MODE" != report ]; then cd cli && bash src/install-chromium.sh; fi
         else # also what the capture scripts in actions/ import: native-core, and effect at the root
           bash native-core/scripts/install.sh --prod --filter storydiff-cli --filter @storydiff/native-core --filter storydiff-monorepo
         fi
@@ -53,12 +67,12 @@ runs:
     # it is too slow. On a Mac the CLI starts a virtual device of the runner itself.
     - name: Enable KVM
       id: kvm
-      if: github.event_name == 'pull_request' && runner.os == 'Linux' && contains(fromJSON('["react-native", "android"]'), inputs.platform)
+      if: github.event_name == 'pull_request' && inputs.mode != 'report' && runner.os == 'Linux' && contains(fromJSON('["react-native", "android"]'), inputs.platform)
       shell: bash
       run: '[ -w /dev/kvm ] || sudo chmod 666 /dev/kvm'
 
     - name: Screenshot & diff
-      if: github.event_name == 'pull_request' && steps.kvm.outcome == 'skipped'
+      if: github.event_name == 'pull_request' && inputs.mode != 'report' && steps.kvm.outcome == 'skipped'
       shell: bash
       env:
         STORYDIFF_ARGS: ${{ inputs.args }}
@@ -78,30 +92,71 @@ runs:
         STORYDIFF_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       with:
-        api-level: 34 # not 35: there the status bar can miss that the CLI pins it, and then the capture fails
+        api-level: 35
         target: google_apis
         arch: x86_64
         profile: pixel_7
-        avd-name: Pixel_7_API_34 # what the report calls the device
+        avd-name: Pixel_7_API_35 # what the report calls the device
         script: bash "${{ github.action_path }}/packages/cli/src/capture.sh"
 
     - name: Upload the logs of the failed capture
       if: (failure() || cancelled()) && github.event_name == 'pull_request' && inputs.platform != 'web'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: storydiff-logs-${{ inputs.platform }}-${{ runner.os }}
+        name: storydiff-logs-${{ inputs.platform }}-${{ runner.os }}-${{ github.job }}-${{ strategy.job-index }}
         path: |
           .storydiff/head
           .storydiff/base
         if-no-files-found: ignore
         overwrite: true
 
+    # ---- several jobs: each leaves its part, and the report job joins them ----
+    # GitHub lets two jobs use one name, and then the report job would get the part of one of them only. So the
+    # name has the number of this very job in it: a workflow that is called twice has the rest of it twice.
+    - name: Save the part of this job
+      if: github.event_name == 'pull_request' && inputs.mode == 'capture'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: storydiff-part-${{ inputs.platform }}-${{ runner.os }}-${{ github.job }}-${{ strategy.job-index }}-${{ job.check_run_id }}-${{ github.run_attempt }}
+        path: .storydiff/out
+        if-no-files-found: error
+        retention-days: 30 # as long as a run can be run again
+
+    - name: Remove what an older run left
+      if: github.event_name == 'pull_request' && inputs.mode == 'report'
+      shell: bash
+      run: rm -rf .storydiff
+
+    - name: Download the parts
+      if: github.event_name == 'pull_request' && inputs.mode == 'report'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: storydiff-part-*
+        path: .storydiff/parts
+
+    # A job without `mode: capture` makes a report of its own, which this one would replace.
+    - name: Look for another report
+      if: github.event_name == 'pull_request' && inputs.mode == 'report'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: storydiff-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        path: .storydiff/reports
+
+    - name: Join the parts
+      if: github.event_name == 'pull_request' && inputs.mode == 'report'
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ github.action_path }}/packages/cli/src/merge-reports.ts"
+
+    # ---- pull_request: the report, the comment and the status ----
     # A review names the look it is about; the job of a review gets report.json alone, so the look of
     # each changed story (a hash of its head screenshot) goes into it. Before the HTML report is built,
     # which takes the same looks. When nothing changed there is no HTML report, and the comment says so.
     - name: Record what each change looks like
       id: looks
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture'
       shell: bash
       env:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
@@ -113,7 +168,7 @@ runs:
     # first check the install against the runner's own store. Like the report, it never blocks the check.
     # Interim: this step goes once the action runs the storydiff-cli package, which ships the viewer.
     - name: Build the report viewer
-      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       run: |
@@ -131,7 +186,7 @@ runs:
     # The HTML report links to the comment and shows the reviews so far; the comment names the newest build
     # of the report. A failure here leaves a report that nobody can review in, and the comment says so.
     - name: Start the report comment
-      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       env:
@@ -145,7 +200,7 @@ runs:
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
     - name: Build HTML report
       id: html
-      if: github.event_name == 'pull_request' && steps.looks.outputs.has-changes != 'false'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture' && steps.looks.outputs.has-changes != 'false'
       continue-on-error: true
       shell: bash
       env:
@@ -178,8 +233,9 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/html-report.ts" --record-url "$ARTIFACT_URL"
 
+    # Also when the parts were not joined: a review must not find what another job, or this one before, has saved.
     - name: Save report for approval checks
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture' && (success() || inputs.mode == 'report')
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: storydiff-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
@@ -188,7 +244,7 @@ runs:
 
     - name: Comment & set status
       id: evaluate
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
@@ -204,7 +260,7 @@ runs:
     # Without this, a failed or cancelled run would leave the status pending forever.
     # Skipped once the report step has set a status itself: when it fails after that, its own reason stays.
     - name: Mark check as failed
-      if: (failure() || cancelled()) && github.event_name == 'pull_request' && steps.evaluate.outputs.status-set != 'true'
+      if: (failure() || cancelled()) && github.event_name == 'pull_request' && inputs.mode != 'capture' && steps.evaluate.outputs.status-set != 'true'
       shell: bash
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
@@ -215,7 +271,7 @@ runs:
     # Its outputs are for the two steps after it, which run only when there is a report.
     - name: Re-evaluate approvals
       id: review
-      if: github.event_name == 'issue_comment'
+      if: github.event_name == 'issue_comment' && inputs.mode != 'capture'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}

@@ -33,10 +33,13 @@ const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not a
 
 /** The changed stories as decide() asks for them. One without a look, or whose file is not known, has none
  *  that a review or CODEOWNERS could name. Only an iOS or an Android app never says which file a story is in. */
-const storiesOf = ({ items, platform }: CheckedReport): { key: string; look: string; file: string | null }[] => {
-  const unknown = platform === 'ios' || platform === 'android' ? null : '';
-  return items.filter((i) => i.status === 'changed').map((i) => ({ key: i.key, look: hasLook(i) ? i.look : '', file: i.file ?? unknown }));
-};
+const storiesOf = (report: CheckedReport): { key: string; look: string; file: string | null }[] =>
+  report.items
+    .filter((i) => i.status === 'changed')
+    .map(({ platform = report.platform, ...i }) => {
+      const unknown = platform === 'ios' || platform === 'android' ? null : '';
+      return { key: i.key, look: hasLook(i) ? i.look : '', file: i.file ?? unknown };
+    });
 
 /** What the changed stories are without any review. */
 export const unreviewed = (report: CheckedReport): PullDecision =>

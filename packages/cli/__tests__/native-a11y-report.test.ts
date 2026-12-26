@@ -397,6 +397,21 @@ describe('React Native accessibility results in the report', () => {
       assert.match(await page.locator('#a11y-sub').innerText(), /Not checked/);
     });
 
+    it('asks each story who checked it, in a report with web stories too', async () => {
+      const dir = path.dirname(checked.html);
+      const { a11y: _checked, ...app } = item('button--primary__iPhone-17e__light');
+      const { device: _device, ...web } = { ...app, id: 'web', key: 'web', a11y: { ...results(), newViolations: [], newNodes: 0 } };
+      const mixed = { ...checked.report, items: [app, web], a11yNote: 'Only web stories are checked.' };
+      fs.writeFileSync(path.join(dir, 'mixed.json'), JSON.stringify(mixed));
+      const file = path.join(dir, 'mixed.html');
+      ok(script('html-report.ts', ['--report', path.join(dir, 'mixed.json'), '--out', file], dir));
+      await open(file, `#${app.key}`);
+      assert.equal(await page.locator('#a11y-sub').textContent(), 'Not checked');
+      assert.match((await page.locator('#a11y-body').textContent()) ?? '', /Only web stories are checked\./);
+      await open(file, '#web');
+      assert.equal(await page.locator('#a11y-sub').textContent(), 'axe found no issues');
+    });
+
     it('logs no errors', () => {
       assert.deepEqual(errors, []);
     });

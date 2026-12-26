@@ -7,6 +7,7 @@ import type { Item, ReportData } from '../src/lib/model.ts';
 import { goToNextUnviewed, setFilter, setSearch, stepStory, switchToNext } from '../src/stores/navigation.ts';
 import { followLink, initViewer } from '../src/stores/report.ts';
 import { applyReview, requestReview, setReviewBackend } from '../src/stores/review.ts';
+import { formatRowSub, formatScope } from '../src/stores/selectors.ts';
 import { markViewed } from '../src/stores/viewed.ts';
 import { viewerStore } from '../src/stores/viewer.ts';
 import { setListOpen, setMode } from '../src/stores/viewSwitches.ts';
@@ -103,6 +104,21 @@ describe('with several devices', () => {
     assert.equal(get().key, 'B__Two__dark');
     stepStory(1);
     assert.equal(get().key, 'C__Two__light');
+  });
+
+  it('names devices only for a story that is on some, in a report with web stories too', () => {
+    const web = [capture('Web', 'dark', 'changed'), capture('Web', 'light', 'unchanged')];
+    const app = [on('App', 'One', 'changed'), on('App', 'Two', 'unchanged')];
+    const alone = on('Alone', 'Two', 'changed');
+    start([...web, ...app, alone]);
+    assert.deepEqual(
+      [web[0], app[0], alone].map((item) => item && [formatRowSub(get(), item).trim(), formatScope([item])]),
+      [
+        ['dark ·', 'dark theme'],
+        ['One · dark ·', 'dark theme on One'],
+        ['Two · dark ·', 'dark theme on Two'],
+      ],
+    );
   });
 });
 

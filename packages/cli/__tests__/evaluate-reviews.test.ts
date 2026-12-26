@@ -92,6 +92,14 @@ describe('evaluate.ts against the API', () => {
     }
     for (const platform of [undefined, 'web', 'react-native'] as const)
       assert.equal(await statusOf(platform, null), 'pending', `${platform}: a file that is merely missing`);
+    // A report of several jobs says it of each story.
+    for (const [platform, state] of [
+      ['ios', 'success'],
+      ['web', 'pending'],
+    ] as const) {
+      await evaluate(reportOf([item({ platform, file: null })]));
+      assert.equal(last()[0], state, `a story of ${platform}`);
+    }
     review('maintainer', entry(item({}), 'rejected'));
     assert.equal(await statusOf('ios', null), 'failure');
   });
