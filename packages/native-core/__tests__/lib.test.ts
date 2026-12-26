@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, test } from 'node:test';
@@ -214,6 +215,23 @@ test('android: what pins the screen is put back', () => {
     putBack();
     assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
   }
+});
+
+test('android: demo mode is asked for until the status bar has it, also when that misses the first write of what allows it', async () => {
+  // As on Android 15, whose status bar has just started: it does not see the first write, and after that only a new value.
+  const device = `
+    settings() { writes=$((writes + 1)); [ $writes -gt 1 ] && [ "$4" != "$last" ] && isAllowed=1; last=$4; }
+    am() { asked=$((asked + 1)); [ $asked -lt 5 ] || exit 1; [ -n "$isAllowed" ] && isDemo=true; }
+    dumpsys() { echo "isInDemoMode=\${isDemo:-false}"; }
+    sleep() { :; }`;
+  const loops: string[] = [];
+  const shell = (command: string) =>
+    Effect.sync(() => {
+      if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
+      return '';
+    });
+  await run(pinScreen(shell, () => {}));
+  assert.deepEqual(loops, ['isInDemoMode=true\n']);
 });
 
 test('android: a command that is stopped is run again, and one that fails keeps no other setting from being put back and is named', async (t) => {
