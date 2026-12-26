@@ -185,15 +185,6 @@ describe('HTML report viewer', () => {
       assert.equal(await page.locator('#capture-notice, #not-captured').count(), 0, 'nothing of it in a report without errors');
     });
 
-    it('shows the report while the wordmark font is still on its way', async () => {
-      const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-      await slow.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, () => {}); // never answers
-      await slow.goto(`file://${file}`, { waitUntil: 'commit' });
-      await slow.locator('.row').first().waitFor({ timeout: 1000 });
-      assert.equal(await slow.locator('#story-title').innerText(), 'UI / Button › Primary');
-      await slow.close();
-    });
-
     it('logs no errors', () => {
       assert.deepEqual(errors, []);
     });

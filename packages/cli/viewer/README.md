@@ -14,8 +14,8 @@ pnpm --filter storydiff-cli run build:viewer
 
 Vite builds `src/app/main.tsx` into `packages/cli/viewer-dist/`: `viewer.js` (one script, no chunks),
 `viewer.css` and `report.html` (the page, from `report.html` here). `packages/cli/src/report-page.ts`
-fills the page with them and the report's data, so a report stays one file with nothing to load but
-the wordmark font. The output has no hashes or timestamps, and it is not in git: `pnpm test` and
+fills the page with them and the report's data, so a report stays one file with nothing to load.
+The output has no hashes or timestamps, and it is not in git: `pnpm test` and
 `pnpm check` build it first, the npm package is published with a fresh build, and the GitHub Action,
 which runs the CLI from source, builds it on the runner.
 
