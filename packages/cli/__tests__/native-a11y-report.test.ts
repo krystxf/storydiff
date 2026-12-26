@@ -168,6 +168,17 @@ describe('React Native accessibility results in the report', () => {
     assert.doesNotMatch(html, /"a11yNote"/);
   });
 
+  it('tells the review the device of each capture', () => {
+    const dir = path.dirname(checked.html);
+    const args = ['--report', path.join(dir, 'report.json'), '--out', path.join(dir, 'review.html')];
+    ok(script('html-report.ts', args, dir, { STORYDIFF_REVIEW_TOKEN: 'token' }));
+    const { items } = JSON.parse(fs.readFileSync(path.join(dir, 'review.json'), 'utf8')) as { items: { id: string; device?: string }[] };
+    assert.deepEqual(items.map((i) => [i.id, i.device]).toSorted(), [
+      ['button--primary', device.name],
+      ['icon--close', device.name],
+    ]);
+  });
+
   it('says why a run that checked nothing has no results', () => {
     const note = "The app did not answer storydiff's accessibility probe.";
     const unchecked = report('unchecked', [{ id: 'button--primary', color: 0 }], [{ id: 'button--primary', color: 200 }], note);
@@ -181,8 +192,8 @@ describe('React Native accessibility results in the report', () => {
     let page: Page;
     const errors: string[] = [];
     const open = async (file: string, hash: string): Promise<void> => {
+      await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
       await page.goto(`file://${file}${hash}`);
-      await page.reload();
     };
     /** Where each box is on screen, relative to the screenshot it outlines, in screenshot pixels. */
     const boxesOnShot = (shot: string) =>
