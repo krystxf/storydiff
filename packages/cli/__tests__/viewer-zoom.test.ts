@@ -206,8 +206,7 @@ describe('HTML report viewer', () => {
       await openReport();
       await page.keyboard.press('f'); // hide the list: the pane is then wide enough for the 1280px story
       await page.keyboard.press('2'); // 1 up
-      await page.waitForTimeout(600);
-      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // slow machines need longer
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // the story has settled
       assert.equal(await text('#zoom-value'), '100%');
       assert.equal(await page.locator('#zoom-out').isDisabled(), true); // it fits: nothing below 100%
       const pane = page.locator('#stage .pane').first();
@@ -269,7 +268,7 @@ describe('HTML report viewer', () => {
 
     it('opens a story wider than the pane at Fit, and offers no zoom below it', async () => {
       await openReport('#button--primary__dark');
-      await page.waitForTimeout(600);
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // the story has settled
       assert.equal(await text('#zoom-value'), 'Fit'); // 1280px in a pane of about 640: whole, not a cropped corner
       assert.equal(await page.locator('#zoom-out').isDisabled(), true);
       assert.equal(await page.locator('#stage.pannable').count(), 0);

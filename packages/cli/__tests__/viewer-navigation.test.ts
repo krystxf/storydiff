@@ -176,6 +176,7 @@ describe('HTML report viewer', () => {
       await hold('v', 2);
       assert.equal(await text('#progress-text'), '1 of 9 viewed'); // marked once, not marked and taken back
       await hold('/', 3);
+      await page.locator('#search:focus').waitFor(); // it gets the focus in the next frame
       assert.equal(await page.locator('#search').inputValue(), ''); // focused, and nothing typed
       await page.keyboard.press('Escape');
       await hold('j', 3);
