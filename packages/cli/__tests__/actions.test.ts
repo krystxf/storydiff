@@ -224,17 +224,15 @@ describe('the GitHub Action', () => {
         assert.equal(ran('pull_request', 'Linux', 'web', 'success', mode)[0] === 'Check the mode', mode === 'merge', mode);
     });
 
-    it('find the packages that the platform needs', () => {
-      for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
+    it('install the package, and Chromium only where stories of the web are captured', () => {
+      for (const platform of ['web', 'ios', 'android', 'react-native']) {
         const step = stepScript('Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
         for (const MODE of ['', 'report']) {
           const env = { ...process.env, PLATFORM: platform, MODE };
           const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
           assert.equal(r.status, 0, r.stderr);
           assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
-          // What the capture scripts of the apps import.
-          assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
-          assert.equal(r.stdout.includes('install-chromium.sh'), !isNative && !MODE, `${platform} ${MODE}`);
+          assert.equal(r.stdout.includes('install-chromium.sh'), platform === 'web' && !MODE, `${platform} ${MODE}`);
         }
       }
     });

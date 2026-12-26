@@ -102,7 +102,7 @@ function simctl(args: string[]): void {
   if (args[0] === 'list' && args[1] === 'devices') return void process.stdout.write(read('devices.json'));
   if (args[0] === 'get_app_container') return void process.stdout.write(`${file('ExpoGo.app')}\n`);
   const [command, , ...rest] = args; // the second argument is the UDID
-  if (command === 'launch' || command === 'openurl') {
+  if (command === 'launch') {
     launch();
   } else if (command === 'ui' && rest[0] === 'appearance') {
     if (rest[1]) fs.writeFileSync(file('appearance'), rest[1]);

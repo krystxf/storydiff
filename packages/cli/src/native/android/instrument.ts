@@ -6,8 +6,8 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { runLogged, shellQuote as quote, type Progress } from '../../../packages/native-core/scripts/capture-common.ts';
-import { Failure, output, outputBytes } from '../../../packages/native-core/scripts/runtime.ts';
+import { Failure, output, outputBytes } from '../../runtime.ts';
+import { runLogged, shellQuote as quote, type Progress } from '../capture-common.ts';
 
 /** Where StoryCapture writes, relative to the app's data folder. */
 const DEVICE_DIR = 'files/storydiff';

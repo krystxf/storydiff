@@ -91,7 +91,7 @@ Tests run with `node --test`, not with the vitest of the guide: a test runs its 
 `Effect.runPromise`. It provides what it replaces, new for each test, and checks what came of it more
 than which calls were made:
 
-- commands: `fakeCommands` of `packages/native-core/__tests__/fake-commands.ts`, whose test is the
+- commands: `fakeCommands` of `packages/cli/__tests__/fake-commands.ts`, whose test is the
   example to follow;
 - time: `TestClock.layer()`. Fork the effect, `TestClock.adjust`, join it: no test waits for real;
 - files: a temporary directory and `nodeServices`. `FileSystem.layerNoop({ remove: … })` is for an

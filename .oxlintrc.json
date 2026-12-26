@@ -99,11 +99,7 @@
     {
       // status.ts, with what it imports, runs before anything is installed and when that failed. The rest
       // here has no use for a package.
-      "files": [
-        "packages/cli/src/{status,report-check}.ts",
-        "packages/native-core/scripts/{platforms,same-screen}.ts",
-        "packages/{cli/src,native-core/scripts}/errors.ts"
-      ],
+      "files": ["packages/cli/src/{status,report-check,errors}.ts", "packages/cli/src/native/react-native/same-screen.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -119,10 +115,7 @@
     {
       // Security: what decides if a pull request is approved runs with a token that can write. Effect is
       // the only code from npm there, so none from lib.ts (it imports pngjs) either.
-      "files": [
-        "packages/cli/src/{comment,evaluate,github,markdown,pull-review,report-comments,review-slot}.ts",
-        "packages/{cli/src,native-core/scripts}/runtime.ts"
-      ],
+      "files": ["packages/cli/src/{comment,evaluate,github,markdown,pull-review,report-comments,review-slot,runtime}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

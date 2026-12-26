@@ -61,15 +61,11 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the test step installs Chromium only
-        # The package, with what its viewer is built from, and native-core, whose scripts it
-        # compiles into dist/native.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo
+        # The package, with what its viewer is built from.
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...'
       - name: Type check
         if: steps.version.outputs.publish == 'true'
         run: pnpm run typecheck
-      - name: Test native-core
-        if: steps.version.outputs.publish == 'true'
-        run: pnpm --filter @storydiff/native-core test
       - name: Test the package
         if: steps.version.outputs.publish == 'true'
         working-directory: packages/cli

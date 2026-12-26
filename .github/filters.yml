@@ -7,16 +7,14 @@ shared: &shared
   - '.nvmrc'
   - 'scripts/**' # runs the tests
 
-# The npm package and what it is built from: the action runs its scripts, it compiles the
-# native capture scripts, and it ships the report viewer built from packages/cli/viewer.
+# The npm package and what it is built from: the action runs its scripts, and it ships the report
+# viewer built from packages/cli/viewer.
 cli:
   - *shared
   - 'packages/cli/**'
   - 'packages/cn/**'
   - 'packages/ui/**'
-  - 'packages/native-core/**'
   - 'packages/typescript-config/**' # their tsconfig.json files extend it
-  - 'actions/*/scripts/**'
   - 'action.yml'
   - 'README.md' # its tests also read the sample workflow there, and the version
   - '.release-please-manifest.json'
@@ -24,17 +22,6 @@ cli:
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
   - 'turbo.json'
-
-# The capture scripts for iOS, Android and React Native and what they share.
-native:
-  - *shared
-  - 'packages/native-core/**'
-  - 'packages/typescript-config/**' # their tsconfig.json files extend it
-  - 'actions/**'
-  - 'packages/cli/src/**' # the React Native capture imports from here
-  - 'package.json'
-  - 'pnpm-lock.yaml'
-  - 'pnpm-workspace.yaml'
 
 # The Swift package that an iOS app adds.
 swift:

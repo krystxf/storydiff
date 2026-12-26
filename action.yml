@@ -56,12 +56,8 @@ runs:
       # scripts find them.
       run: |
         cd "${{ github.action_path }}/packages"
-        if [ "$PLATFORM" = web ]; then
-          bash cli/src/install.sh --prod --filter storydiff-cli
-          if [ "$MODE" != report ]; then cd cli && bash src/install-chromium.sh; fi
-        else # also what the capture scripts in actions/ import: native-core, and effect at the root
-          bash cli/src/install.sh --prod --filter storydiff-cli --filter @storydiff/native-core --filter storydiff-monorepo
-        fi
+        bash cli/src/install.sh --prod --filter storydiff-cli
+        if [ "$PLATFORM" = web ] && [ "$MODE" != report ]; then cd cli && bash src/install-chromium.sh; fi
 
     # Android stories need an emulator. A Linux runner has none, and lets only root use KVM, without which
     # it is too slow. On a Mac the CLI starts a virtual device of the runner itself.

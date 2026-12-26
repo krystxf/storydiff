@@ -187,10 +187,6 @@ overrides:
 importers:
 
   .:
-    dependencies:
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
     devDependencies:
       '@commitlint/cli':
         specifier: ^21.3.0
@@ -201,6 +197,9 @@ importers:
       '@effect/tsgo':
         specifier: 0.79.0
         version: 0.79.0
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       eslint:
         specifier: ^10.17.0
         version: 10.17.0(jiti@2.7.0)
@@ -444,31 +443,6 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
-
-  packages/native-core:
-    dependencies:
-      '@effect/platform-node-shared':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      pngjs:
-        specifier: ^7.0.0
-        version: 7.0.0
-    devDependencies:
-      '@storydiff/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@types/node':
-        specifier: ^22.20.8
-        version: 22.20.8
-      '@types/pngjs':
-        specifier: ^6.0.5
-        version: 6.0.5
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
 
   packages/typescript-config: {}
 

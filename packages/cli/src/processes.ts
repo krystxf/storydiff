@@ -83,9 +83,12 @@ export const runChild = Effect.fnUntraced(
 
 const ext = path.extname(import.meta.filename); // .ts from a checkout, .js from the npm package
 
+/** The file of one of the storydiff scripts, e.g. `native/ios/capture`. */
+export const scriptFile = (name: string): string => path.join(import.meta.dirname, name + ext);
+
 /** Run one of the storydiff scripts; false if it failed. */
 export const runScript = (settings: ForCommands, name: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}) =>
-  runChild(settings, process.execPath, [path.join(import.meta.dirname, name + ext), ...args], { env: { ...settings.env, ...extraEnv } });
+  runChild(settings, process.execPath, [scriptFile(name), ...args], { env: { ...settings.env, ...extraEnv } });
 
 /** Open a file or a page in the browser. Every failure is ignored. */
 export const openInBrowser = Effect.fnUntraced(

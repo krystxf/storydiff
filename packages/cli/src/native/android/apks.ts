@@ -6,9 +6,9 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { androidSdk, variantApks } from '../../../packages/native-core/scripts/android.ts';
-import { runLogged, shellQuote as quote, type Progress } from '../../../packages/native-core/scripts/capture-common.ts';
-import { Failure, output } from '../../../packages/native-core/scripts/runtime.ts';
+import { Failure, output } from '../../runtime.ts';
+import { runLogged, shellQuote as quote, type Progress } from '../capture-common.ts';
+import { androidSdk, variantApks } from './adb.ts';
 
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;

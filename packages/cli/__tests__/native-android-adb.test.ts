@@ -2,102 +2,23 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it, test } from 'node:test';
+import { test } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../scripts/android.ts';
-import { ignoredStoryNames, listStories, manifestEntrySchema, parseJson, safe, splitArgs, storybookIndexSchema } from '../scripts/lib.ts';
-import type { Failure } from '../scripts/runtime.ts';
-import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
-import { run, tempDir } from './helpers.ts';
-
-test('splitArgs: splits like a POSIX shell without expanding', () => {
-  assert.deepEqual(splitArgs(''), []);
-  assert.deepEqual(splitArgs("  -skipMacroValidation 'OTHER_SWIFT_FLAGS=$(inherited) -D CI'  "), [
-    '-skipMacroValidation',
-    'OTHER_SWIFT_FLAGS=$(inherited) -D CI',
-  ]);
-  assert.deepEqual(splitArgs('--stacktrace -Dorg.gradle.jvmargs="-Xmx4g -Dx=\\"y\\"" a\\ b'), [
-    '--stacktrace',
-    '-Dorg.gradle.jvmargs=-Xmx4g -Dx="y"',
-    'a b',
-  ]);
-  assert.deepEqual(splitArgs(`"" ''`), ['', '']);
-  assert.throws(() => splitArgs("CODE_SIGNING_ALLOWED='NO"), /Unterminated ' quote/);
-});
-
-test('safe: file and URL safe slugs', () => {
-  assert.equal(safe('ios__ui-button--primary__dark'), 'ios__ui-button--primary__dark');
-  assert.equal(safe('UI/Button › Primary'), 'UI-Button---Primary');
-});
-
-test('listStories: stories only, without ignored names', () => {
-  const index = {
-    entries: {
-      a: { type: 'story', id: 'ui-button--primary', title: 'UI/Button', name: 'Primary' },
-      b: { type: 'docs', id: 'ui-button--docs', title: 'UI/Button', name: 'Docs' },
-      c: { type: 'story', id: 'ui-button--all-variants', title: 'UI/Button', name: 'All Variants' },
-    },
-  };
-  assert.deepEqual(
-    listStories(index, ignoredStoryNames({})).map((s) => s.id),
-    ['ui-button--primary'],
-  );
-  assert.deepEqual(
-    listStories(index, ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: ' primary ,' })).map((s) => s.id),
-    ['ui-button--all-variants'],
-  );
-  assert.deepEqual(ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: '' }), []);
-});
-
-describe('parseJson', () => {
-  const story = { id: 'a--b', title: 'A', name: 'B' };
-  const failure = (read: Effect.Effect<object, Failure>) => Effect.runSync(Effect.flip(read)).message;
-
-  it('gives what fits the schema, without the fields it does not name', () => {
-    const entry = { ...story, platform: 'ios', theme: 'light', file: null, error: 'boom' };
-    assert.deepEqual(Effect.runSync(parseJson(manifestEntrySchema, JSON.stringify({ ...entry, new: 1 }), 'm')), entry);
-    const index = { entries: { 'a--b': { ...story, type: 'story', importPath: './A.stories.tsx' } } };
-    assert.deepEqual(Effect.runSync(parseJson(storybookIndexSchema, JSON.stringify({ v: 5, ...index }), 'i')), index);
-  });
-
-  it('names what does not fit, and where', () => {
-    assert.match(failure(parseJson(manifestEntrySchema, '{"id":', 'm.json')), /^m\.json is not valid JSON \(/);
-    assert.match(failure(parseJson(manifestEntrySchema, JSON.stringify(story), 'm.json')), /^m\.json cannot be read: [^]*\["platform"\]/);
-    assert.match(failure(parseJson(storybookIndexSchema, '{}', 'The index')), /^The index cannot be read: [^]*\["entries"\]/);
-  });
-});
-
-test('simulators: iOS runtimes newest first, unavailable devices dropped', () => {
-  const devices = {
-    'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [{ udid: 'a', name: 'iPhone 16', state: 'Shutdown' }],
-    'com.apple.CoreSimulator.SimRuntime.iOS-27-1': [
-      { udid: 'b', name: 'iPhone Duo', state: 'Shutdown' },
-      { udid: 'c', name: 'iPhone 17', state: 'Shutdown', isAvailable: false },
-    ],
-    'com.apple.CoreSimulator.SimRuntime.iOS-18-10': [{ udid: 'd', name: 'iPad', state: 'Booted' }],
-    'com.apple.CoreSimulator.SimRuntime.watchOS-11-0': [{ udid: 'e', name: 'Watch', state: 'Shutdown' }],
-  };
-  assert.deepEqual(
-    iosSimulators(devices).map((d) => d.udid),
-    ['b', 'd', 'a'],
-  );
-  assert.deepEqual(version('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), [18, 2]);
-  assert.deepEqual(version('27.2'), [27, 2]);
-  assert.equal(runtimeName('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), 'iOS 18.2');
-});
+import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../src/native/android/adb.ts';
+import { runEffect, tempDir } from './helpers.ts';
 
 test('android: ready devices from adb devices, adb from the SDK or PATH', async () => {
   const out =
     'List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\nR58M\tunauthorized\n10.0.0.2:5555   device product:x\n\n';
   assert.deepEqual(readyDevices(out), ['emulator-5554', '10.0.0.2:5555']);
   assert.deepEqual(readyDevices('List of devices attached\n'), []);
-  assert.equal(await run(adbExecutable({ ANDROID_HOME: '/nonexistent' })), 'adb');
-  assert.equal(await run(adbExecutable({})), 'adb');
+  assert.equal(await runEffect(adbExecutable({ ANDROID_HOME: '/nonexistent' })), 'adb');
+  assert.equal(await runEffect(adbExecutable({})), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
 });
 
@@ -163,7 +84,7 @@ const askForDemoMode = async (device: string): Promise<string[]> => {
       if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
       return '';
     });
-  await run(pinScreen(shell, 'emulator-5554', () => {}));
+  await runEffect(pinScreen(shell, 'emulator-5554', () => {}));
   return loops;
 };
 
@@ -239,7 +160,7 @@ test('android: a device that hangs while its settings are read is not waited for
 });
 
 test('android: the APKs of a variant, with any number of flavor dimensions', async () => {
-  const root = tempDir();
+  const root = tempDir('storydiff-apks-');
   const build = (dir: string, variantName: string, apk: string): string => {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
     fs.writeFileSync(path.join(root, dir, apk), '');
@@ -249,13 +170,13 @@ test('android: the APKs of a variant, with any number of flavor dimensions', asy
   const debug = build('debug', 'debug', 'app-debug.apk');
   const app = build('freeProd/debug', 'freeProdDebug', 'app-free-prod-debug.apk');
   const tests = build('androidTest/freeProd/debug', 'freeProdDebugAndroidTest', 'app-free-prod-debug-androidTest.apk');
-  assert.deepEqual(await run(variantApks(root, 'debug')), [debug]);
-  assert.deepEqual(await run(variantApks(root, 'freeProdDebug')), [app]);
-  assert.deepEqual(await run(variantApks(root, 'freeProdDebugAndroidTest')), [tests]);
-  assert.deepEqual(await run(variantApks(root, 'release')), []);
-  assert.deepEqual(await run(variantApks(path.join(root, 'missing'), 'debug')), []);
+  assert.deepEqual(await runEffect(variantApks(root, 'debug')), [debug]);
+  assert.deepEqual(await runEffect(variantApks(root, 'freeProdDebug')), [app]);
+  assert.deepEqual(await runEffect(variantApks(root, 'freeProdDebugAndroidTest')), [tests]);
+  assert.deepEqual(await runEffect(variantApks(root, 'release')), []);
+  assert.deepEqual(await runEffect(variantApks(path.join(root, 'missing'), 'debug')), []);
 
   fs.writeFileSync(path.join(root, 'debug/output-metadata.json'), '{"variantName":"debug","elements":[{}]}');
-  const error = await run(Effect.flip(variantApks(root, 'debug')));
-  assert.match(error.message, /output-metadata\.json cannot be read: [^]*\["outputFile"\]/);
+  const error = await runEffect(Effect.flip(variantApks(root, 'debug')));
+  assert.match(error.message, /output-metadata\.json: [^]*\["outputFile"\]/);
 });

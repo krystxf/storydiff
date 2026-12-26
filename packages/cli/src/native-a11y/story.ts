@@ -1,5 +1,5 @@
 // The accessibility checks of a capture pass, story by story: what the React Native capture script
-// (actions/react-native/scripts/stories.ts) calls after each screenshot. It asks the app for the
+// (src/native/react-native/stories.ts) calls after each screenshot. It asks the app for the
 // story's element tree (collect.ts), checks the tree against the screenshot (check.ts), cuts that to
 // the story, and keeps track of why there are no results when the checks cannot run, so the CLI and
 // the report can say so instead of showing "no issues".
