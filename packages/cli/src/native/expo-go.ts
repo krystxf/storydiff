@@ -39,7 +39,7 @@ export const expoSdk = Effect.fnUntraced(function* (appDir: string) {
 });
 
 /** The version of the Expo Go on the simulator, or null when there is none. */
-const installedVersion = Effect.fnUntraced(
+export const installedVersion = Effect.fnUntraced(
   function* (udid: string) {
     const app = (yield* simctl('get_app_container', udid, BUNDLE_ID)).trim();
     return (yield* output('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Info.plist')])).trim();
