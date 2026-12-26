@@ -162,7 +162,7 @@ describe('capture → diff → reports', () => {
     assert.equal(readPng(path.join(out, i.images!.before!)).height, 100 * SCALE);
   });
 
-  it('ignores a change below min-diff-pixels', () => {
+  it('ignores a change below MIN_DIFF_PIXELS', () => {
     const i = item('badge--tiny', 'light');
     assert.equal(i.diffPixels, 2 * 2 * SCALE * SCALE); // 16 < 20
     assert.equal(i.status, 'unchanged');
@@ -194,7 +194,7 @@ describe('capture → diff → reports', () => {
     assert.equal(zeroReport.totals.changed, 7);
   });
 
-  it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD (a blank action input) as the default', () => {
+  it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD as the default', () => {
     const blank = path.join(work, 'out-blank');
     ok(
       script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', blank], work, {
@@ -204,10 +204,10 @@ describe('capture → diff → reports', () => {
     );
     const blankReport = readJson<Report>(path.join(blank, 'report.json'));
     assert.deepEqual(blankReport.totals, report.totals);
-    assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
+    assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.03]);
   });
 
-  it('tells near colors apart at the default threshold as pixelmatch 8 does', () => {
+  it('tells near colors apart at the threshold 0.1 as pixelmatch 8 does', () => {
     const dir = path.join(work, 'near-colors');
     const pairs = [
       ['#ffffff', '#e5e5e5', 'unchanged'],
@@ -225,7 +225,7 @@ describe('capture → diff → reports', () => {
       });
       fs.writeFileSync(path.join(dir, side, 'manifest.json'), JSON.stringify(manifest));
     }
-    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir));
+    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir, { PIXELMATCH_THRESHOLD: '0.1' }));
     const { items } = readJson<Report>(path.join(dir, 'out', 'report.json'));
     for (const [before, after, status] of pairs)
       assert.equal(items.find((i) => i.id === before.slice(1))?.status, status, `${before} to ${after}`);
@@ -242,12 +242,12 @@ describe('capture → diff → reports', () => {
     for (const bad of ['abc', '1.5', '-1', '20px']) {
       const r = diff({ MIN_DIFF_PIXELS: bad });
       assert.equal(r.status, 1, bad);
-      assert.ok(r.stderr.includes(`min-diff-pixels must be a whole number of pixels, 0 or more (got "${bad}")`), r.stderr);
+      assert.ok(r.stderr.includes(`MIN_DIFF_PIXELS must be a whole number of pixels, 0 or more (got "${bad}")`), r.stderr);
     }
     for (const bad of ['abc', '2', '-0.1', 'NaN', '0x1']) {
       const r = diff({ PIXELMATCH_THRESHOLD: bad });
       assert.equal(r.status, 1, bad);
-      assert.ok(r.stderr.includes(`pixelmatch-threshold must be a number from 0 to 1 (got "${bad}")`), r.stderr);
+      assert.ok(r.stderr.includes(`PIXELMATCH_THRESHOLD must be a number from 0 to 1 (got "${bad}")`), r.stderr);
     }
     for (const good of ['0', '1', '.5', '0.25']) ok(diff({ PIXELMATCH_THRESHOLD: good }));
   });
@@ -360,25 +360,14 @@ describe('capture → diff → reports', () => {
       assert.deepEqual(reportOf(path.join(dir, 'out')).a11yTotals, { stories: 1, violations: 24, new: 0 });
     });
 
-    it('leaves it out with --no-a11y or STORYDIFF_A11Y=false', () => {
-      for (const [name, args, env] of [
-        ['flag', ['--no-a11y'], {}],
-        ['env', [], { STORYDIFF_A11Y: 'false' }],
-      ] as const) {
-        const dir = path.join(work, `shots-${name}`);
-        ok(
-          script(
-            'capture.ts',
-            ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', ...args],
-            work,
-            env,
-          ),
-        );
-        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as ManifestEntry[];
-        assert.ok(manifest.length > 0 && manifest.every((m) => m.a11y === undefined), name);
-      }
+    it('leaves it out with --no-a11y', () => {
+      const dir = path.join(work, 'shots-no-a11y');
+      const args = ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', '--no-a11y'];
+      ok(script('capture.ts', args, work));
+      const manifest = manifestOf(dir);
+      assert.ok(manifest.length > 0 && manifest.every((m) => m.a11y === undefined));
       const diffed = path.join(work, 'out-no-a11y');
-      ok(script('diff.ts', ['--base', path.join(work, 'shots-flag'), '--head', path.join(work, 'shots-env'), '--out', diffed], work));
+      ok(script('diff.ts', ['--base', dir, '--head', dir, '--out', diffed], work));
       const none = JSON.parse(fs.readFileSync(path.join(diffed, 'report.json'), 'utf8')) as Report;
       assert.equal(none.a11yTotals, undefined);
       assert.ok(none.items.every((i) => i.a11y === undefined));

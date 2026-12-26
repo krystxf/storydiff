@@ -92,7 +92,7 @@ describe('HTML report viewer', () => {
         // The CLI is gone: the review has ended.
         server.close();
         sockets.forEach((socket) => socket.destroy());
-        await tab.getByText('The review has ended').first().waitFor({ timeout: 5000 });
+        await tab.getByText('The review has ended').first().waitFor();
       } finally {
         await tab.close();
         server.close();

@@ -2,7 +2,7 @@
 //
 //   node diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]
 //
-// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
+// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03); empty means the default
 //      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and for stories on a device which ones and
 //                         why they have no accessibility results)
@@ -217,10 +217,10 @@ const compareStory = Effect.fnUntraced(function* (
   }
   // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
   // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
-  // story with accessibility issues, to outline them on, or that threw, whose error screen no snapshot has.
+  // story with accessibility issues, to outline them on.
   const snapshots = yield* snapshotsOf(dirs, item.key, undefined, h);
   let images: { images?: { after: string } } = {};
-  if (!snapshots.snapshots && (shouldKeepUnchanged || h.error || h.a11y?.violations.length)) {
+  if (!snapshots.snapshots && (shouldKeepUnchanged || h.a11y?.violations.length)) {
     const after = `${item.key}.after.png`;
     images = { images: { after } };
     yield* fs.copyFile(headFile, path.join(dirs.out, after));
@@ -235,8 +235,8 @@ const compareCaptures = Effect.gen(function* () {
   );
   const { base: baseDir, head: headDir, out: outDir } = args;
   if (!baseDir || !headDir || !outDir) return yield* new Failure({ message: USAGE });
-  const minPixels = yield* attempt(() => minDiffPixelsOf(process.env.MIN_DIFF_PIXELS));
-  const threshold = yield* attempt(() => thresholdOf(process.env.PIXELMATCH_THRESHOLD));
+  const minPixels = yield* attempt(() => minDiffPixelsOf(process.env.MIN_DIFF_PIXELS, 'MIN_DIFF_PIXELS'));
+  const threshold = yield* attempt(() => thresholdOf(process.env.PIXELMATCH_THRESHOLD, 'PIXELMATCH_THRESHOLD'));
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
   const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
@@ -246,7 +246,7 @@ const compareCaptures = Effect.gen(function* () {
   // Every story would count as removed, which blocks nothing. The CLI stops before this.
   if (!headManifest.length)
     return yield* new Failure({
-      message: 'No stories found in the pull request: check the `stories` globs in .storybook/main and ignore-story-names.',
+      message: 'No stories found in the pull request: check the `stories` globs in .storybook/main and --ignore-story-names.',
     });
   const head = capturesOf(headManifest);
   const keys = [...new Set([...base.captured.keys(), ...head.captured.keys(), ...base.failed.keys(), ...head.failed.keys()])].sort();
@@ -259,7 +259,8 @@ const compareCaptures = Effect.gen(function* () {
     const failed = fh ?? fb;
     const b = base.captured.get(k);
     const h = head.captured.get(k);
-    if (failed) errors.push(captureError(failed, fb && fh ? 'both' : fb ? 'base' : 'head'));
+    // The base's screenshot can be of the error screen of a story that threw.
+    if (failed) errors.push(captureError(failed, !fh ? 'base' : fb || b?.error ? 'both' : 'head'));
     else if (b && h) items.push(yield* compareStory(dirs, { minPixels, threshold }, shouldKeepUnchanged, b, h));
     else if (b) items.push(yield* removedStory(dirs, b));
     else if (h) items.push(yield* addedStory(dirs, h));
