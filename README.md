@@ -287,8 +287,9 @@ jobs:
 - **In the report**, the stories of each platform are in a folder with its name, such as `react-native`.
 - **Two Storybooks** are two rows of the matrix. When both have a story with the same id, there is no report
   until one of them has a [`titlePrefix`](https://storybook.js.org/docs/configure#with-a-configuration-object).
-- **`needs` of the last job** names every capture job, and none of those has `continue-on-error`. Of any other
-  failure the last job knows nothing: stories would be missing while the status is green.
+- **`needs` of the last job** names every capture job, and none of those has `continue-on-error`. The last job
+  cannot see a job that is missing there, or a failure that `continue-on-error` hides: stories would be missing
+  while the status is green.
 - **A reusable workflow** with capture jobs is called once, with a matrix in it. Two calls leave parts with the
   same name, and that is an error.
 - **When a capture job is skipped**, for example by an `if` that looks at the changed files, its stories are
