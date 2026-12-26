@@ -96,7 +96,8 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
       return saved;
     }),
     getAppearance: Effect.map(simctl('ui', udid, 'appearance'), (said) => said.trim()),
-    setAppearance: (theme) => simctl('ui', udid, 'appearance', theme),
+    // Out of reach of the signal that stops the capture: it can come while the appearance is put back.
+    setAppearance: (theme) => output('xcrun', ['simctl', 'ui', udid, 'appearance', theme], { detached: true }),
     statusBarHeight: Effect.succeed(0),
   };
   return driver;

@@ -257,7 +257,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(!r.selected.includes(last.id) && !r.stderr.includes(last.id), 'the last story was not tried');
   });
 
-  it('cleans up when stopped', async () => {
+  it('cleans up when stopped, whenever a signal comes', async () => {
     const dev = await fakeDevice({ crash: 'never' });
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark'); // the simulator's own
     const r = await runNode({
@@ -266,14 +266,14 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       env: dev.env,
       detached: true,
       onSpawn({ pid = 0 }) {
+        // storydiff's one signal goes to the commands that the script runs too, and can come while it cleans up.
         const poll = setInterval(() => {
-          if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
-          clearInterval(poll);
-          process.kill(-pid, 'SIGINT'); // as storydiff does: to the commands that the script runs too
-        }, 50);
+          if (!isRunning(-pid)) clearInterval(poll);
+          else if (fs.existsSync(path.join(dev.state, 'selections'))) process.kill(-pid, 'SIGTERM'); // it is capturing
+        }, 20);
       },
     });
-    assert.equal(r.status, 130, log(r));
+    assert.equal(r.status, 143, log(r));
     assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
     assert.ok(await isMetroGone(dev), 'Metro and its channel server are stopped');
   });
