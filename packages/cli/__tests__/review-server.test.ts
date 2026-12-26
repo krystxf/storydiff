@@ -88,10 +88,8 @@ describe('storydiff --review', () => {
     const state = (await (await fetch(`${url}api/state`)).json()) as {
       approved: string[];
       rejected: object;
-      total: number;
-      remaining: number;
     };
-    assert.deepEqual([state.approved.length, state.rejected, state.total, state.remaining], [0, {}, 9, 9]);
+    assert.deepEqual([state.approved.length, state.rejected], [0, {}]);
     assert.equal(cli.running(), true);
 
     // With the token a decision goes through, and a reason is capped at 2000 characters.

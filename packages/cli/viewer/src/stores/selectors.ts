@@ -176,9 +176,9 @@ export const hasUndecided = (state: ViewerState): boolean =>
 
 /** Stories show rendered wherever there is a snapshot; one whose snapshot failed stays on the screenshots. */
 const isRendered = (state: ViewerState, item: Item | null): boolean => !!item && hasSnapshots(item, state.mode);
-/** A story runs live where it has an id to open it by and a snapshot to size it by (most stories). */
+/** A story runs live where it has a snapshot to size it by (most stories). */
 export const canGoLive = (state: ViewerState, item: Item | null): boolean =>
-  !!getModel().meta.live && !!item?.id && isRendered(state, item) && (item.status !== 'removed' || !!getModel().meta.live?.base);
+  !!getModel().meta.live && !!item && isRendered(state, item) && (item.status !== 'removed' || !!getModel().meta.live?.base);
 export const isLive = (state: ViewerState, item: Item | null): boolean => state.isLiveOn && canGoLive(state, item);
 export const hasDiff = (item: Item | null): boolean => item?.status === 'changed' && !!item.images?.diff;
 /** The overlays are drawn from the screenshots' diff. A live story is another origin, so this page cannot
