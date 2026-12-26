@@ -40,14 +40,19 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
-    # compares the results with known values (packages/cli/__tests__/*.test.ts).
-    name: e2e (web, ${{ matrix.shard }}/3)
+    # compares the results with known values (packages/cli/__tests__/*.test.ts). Also on macOS, where
+    # most people run the CLI: fonts render differently, the browser and the terminal are opened and
+    # focused through macOS, and paths are case-insensitive.
+    name: e2e (${{ matrix.runner }}, ${{ matrix.shard }}/3)
     strategy:
       fail-fast: false # show the failures of every shard
       matrix:
         shard: [1, 2, 3]
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+        # A draft gets no Mac. The others get an Intel one: it is slower, but of macos-latest GitHub often
+        # has none, and drops the job after 15 minutes.
+        runner: ${{ fromJSON(github.event.pull_request.draft && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-15-intel"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
@@ -77,45 +82,18 @@ jobs:
       - run: '[ "${{ needs.e2e-shards.result }}" = success ]'
 
   e2e-macos:
-    needs: changes
+    needs: [changes, e2e-shards]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
-    # The same suite on macOS, where most people run the CLI: fonts render differently, the
-    # browser and the terminal are opened and focused through macOS, and paths are
-    # case-insensitive. Its own job, so the required check above keeps its name.
+    # Required by this name too. A draft fails it: skipping the job would count as passed, also in the
+    # time between "ready for review" and the start of the real run.
     name: e2e (web, macos)
-    # GitHub gives few macOS machines at once. So on main one runs and one waits; the last to enter
-    # the queue replaces the one waiting, and that is not always the newest push. So the job tests
-    # the newest main, and its result can show on an older commit than the one it tested.
-    # Every pull request has a group of its own: another one must not cancel its required check.
-    concurrency:
-      group: e2e-macos-${{ github.ref }}
-    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-latest' }}
-    # Counts from when a machine takes the job, not while it waits for one. The suite needs 20 to 29.
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      # A draft fails here, on Linux. Skipping the job would count as passed, also in the time between
-      # "ready for review" and the start of the real run.
       - name: Wait until the pull request is ready for review
         if: github.event.pull_request.draft
         run: echo "::error::A draft gets no macOS machine. Mark it as ready for review to run this job."; exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'push' && 'main' || '' }} # empty: the pull request
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install deps
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo
-      - name: Install Chromium
-        working-directory: packages/cli # where playwright is installed
-        run: bash src/install-chromium.sh
-      - name: Test
-        run: pnpm test
+      - run: '[ "${{ needs.e2e-shards.result }}" = success ]'
 
   swift:
     needs: changes
