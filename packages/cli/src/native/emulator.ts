@@ -161,7 +161,7 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     // "Physical density: 420", then "Override density: 320" when someone changed it.
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
     screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer, chosen].join('\n'),
-    pin: pinScreen(shell, log).pipe(
+    pin: pinScreen(shell, serial, log).pipe(
       Effect.timeoutOrElse({
         duration: phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`,
         orElse: () =>

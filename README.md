@@ -189,7 +189,7 @@ steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   arm64 Macs.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
-- **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
+- **The emulator** is a Pixel 7 with Android 15 (API level 35). The Linux runner needs KVM, as GitHub's have.
 - **More arguments for the build** go into `env` of the step: `STORYDIFF_XCODEBUILD_ARGS` and
   `STORYDIFF_GRADLE_ARGS`.
 - **When the capture fails**, the run has its logs as an artifact, `storydiff-logs-…`.
@@ -793,8 +793,10 @@ bundling and Expo Go starting; a screenshot takes about half a second.
 - **The emulator** is started without a window, with software rendering and without a snapshot, and is
   stopped at the end. One that runs already is used as it is, and keeps running.
 - **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
-  Wi-Fi, no mobile signal, no notifications), and animations and error dialogs are turned off. All of
-  it, and the appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
+  Wi-Fi, no mobile signal, no notifications), the gesture bar at the bottom is hidden (an emulator with
+  three buttons there keeps only the back button), and animations and error dialogs are turned off. All of
+  it, and the appearance, is put back. If storydiff is killed, the bar stays hidden until its next run or a
+  cold boot of the emulator.
 - **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
   every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
   each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
@@ -823,6 +825,8 @@ React Native stories and for those of an [Android app](#ios-and-android-apps).
   the data of a newer one: see "Your app on the device" [below](#ios-and-android-apps).
 - **The status bar** has to know Android's demo mode, or its clock would be in the screenshots. storydiff
   says so when a phone's does not.
+- **The gesture bar stays**, and is in the screenshots that show the whole screen: when it is hidden the
+  phone has no home gesture, and a run that is killed would leave it like that until a restart.
 - **The base screenshots** are taken anew when the phone's text size, bold text, language, clock format,
   wallpaper color or navigation bar has changed, and after an update of its Android or of Expo Go.
 

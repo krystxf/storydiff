@@ -40,13 +40,18 @@ const demo = (command: string): string => `am broadcast -a com.android.systemui.
 /** Prints something when the status bar is in demo mode, from Android 12 on. */
 export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep isInDemoMode=true';
 
+/** Only an emulator loses its gesture bar: a phone whose run was killed would have no home gesture until it restarts. */
+const isEmulator = (serial: string): boolean => serial.startsWith('emulator-');
+/** Without `home` and `recents` there is no gesture bar, and `none` brings it back. An Android that refuses keeps the bar. */
+const disable = (what: string): string => `cmd statusbar send-disable-flag ${what} || true`;
+
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
  * dialogs, and a status bar with a fixed clock (9:41), full battery and Wi-Fi, no mobile signal and
- * no notifications.
+ * no notifications. On an emulator also without the gesture bar.
  * From Android 12 on it does not end before the status bar runs: the caller sets the limit.
  */
-export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
+export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, serial: string, log: (message: string) => void) {
   // No crash or "isn't responding" dialogs, which a slow start of the status bar can bring too. On a slow
   // CI emulator the launcher can stop responding while Metro bundles, and its dialog then dims every later
   // screenshot. With dialogs hidden, Android kills the stuck app instead.
@@ -83,6 +88,8 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
   yield* shell(demo('network -e wifi show -e level 4'));
   yield* shell(demo('network -e mobile hide'));
   yield* shell(demo('notifications -e visible false'));
+  // The round ends of the gesture bar are not the same pixels each time.
+  if (isEmulator(serial)) yield* shell(disable('home recents'));
 });
 
 /**
@@ -102,6 +109,7 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, adb: string, serial: 
   const byHand = (commands: string[]): string => `${program} -s ${serial} shell "${commands.join('; ')}"`;
   const read = Effect.gen(function* () {
     const putBack = [demo('exit')];
+    if (isEmulator(serial)) putBack.push(disable('none'));
     for (const key of keys) {
       const value = yield* shell(`settings get global ${key}`);
       putBack.push(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);

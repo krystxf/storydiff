@@ -22,7 +22,7 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
       r.stderr,
       /If storydiff is killed .*\n {2}\S+\/platform-tools\/adb -s R\w+ shell "am broadcast .*; cmd uimode night \w+"\n/,
     );
-    assert.doesNotMatch(dev.read('adb'), /pm clear|pm grant|uninstall|emu kill/);
+    assert.doesNotMatch(dev.read('adb'), /pm clear|pm grant|uninstall|emu kill|cmd statusbar/);
     assert.match(dev.read('adb'), /am force-stop host\.exp\.exponent/);
     const manifests = dev
       .read('manifests')
