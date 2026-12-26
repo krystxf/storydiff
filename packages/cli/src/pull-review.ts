@@ -3,8 +3,8 @@
 
 import * as Effect from 'effect/Effect';
 
-import type { GhComment, GitHub } from './github.ts';
-import type { CheckedItem } from './report-check.ts';
+import type { GitHub, PostedComment } from './github.ts';
+import type { CheckedItem, CheckedReport } from './report-check.ts';
 import { decide, loginsToCheck, type Decision, type ReviewComment } from './review-decision.ts';
 
 type PullComment = ReviewComment & { url: string; avatar: string; profile: string };
@@ -32,29 +32,33 @@ export const canApprove = (permission: string | undefined): boolean => permissio
 const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not accessible by)/;
 
 /** The changed stories as decide() asks for them. One without a look, or whose file is not known, has none
- *  that a review or CODEOWNERS could name. */
-const storiesOf = (items: CheckedItem[]): { key: string; look: string; file: string }[] =>
-  items.filter((i) => i.status === 'changed').map((i) => ({ key: i.key, look: hasLook(i) ? i.look : '', file: i.file ?? '' }));
+ *  that a review or CODEOWNERS could name. Only an iOS or an Android app never says which file a story is in. */
+const storiesOf = ({ items, platform }: CheckedReport): { key: string; look: string; file: string | null }[] => {
+  const unknown = platform === 'ios' || platform === 'android' ? null : '';
+  return items.filter((i) => i.status === 'changed').map((i) => ({ key: i.key, look: hasLook(i) ? i.look : '', file: i.file ?? unknown }));
+};
 
 /** What the changed stories are without any review. */
-export const unreviewed = (items: CheckedItem[]): PullDecision =>
-  decide({ stories: storiesOf(items), comments: [], codeowners: undefined, canWrite: new Map() });
+export const unreviewed = (report: CheckedReport): PullDecision =>
+  decide({ stories: storiesOf(report), comments: [], codeowners: undefined, canWrite: new Map() });
 
 /**
  * What the comments decide. Any failure ends the run, but one: with a token that may not ask who has
  * access, nobody's word counts.
  */
-export const reviewPullRequest = Effect.fnUntraced(function* (gh: GitHub, items: CheckedItem[], comments: GhComment[], baseRef: string) {
-  const stories = storiesOf(items);
+export const reviewPullRequest = Effect.fnUntraced(function* (
+  gh: GitHub,
+  report: CheckedReport,
+  comments: PostedComment[],
+  baseRef: string,
+) {
+  const stories = storiesOf(report);
   const codeowners = yield* gh.codeowners(baseRef);
-  // After the comments: one that is not in here was deleted in between.
-  const editors = yield* gh.fetchEditors;
-  const written = comments.flatMap(({ user, html_url }): PullComment[] => {
-    const edit = editors.get(html_url);
-    if (!user || !edit) return [];
-    const { editor, body, writtenAt } = edit; // from one answer: an edit in between must not give an old text a new time
+  const written = comments.flatMap(({ user, html_url, editor, body, postedAt, writtenAt }): PullComment[] => {
+    if (!user) return [];
     const { login, avatar_url: avatar, html_url: profile } = user;
-    return [{ login, ...(editor && { editor }), body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
+    const edited = editor && { editor, postedAt: Date.parse(postedAt) };
+    return [{ login, ...edited, body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
   });
   const canWrite = new Map<string, boolean>();
   for (const login of loginsToCheck({ stories, comments: written, codeowners })) {

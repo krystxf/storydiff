@@ -101,8 +101,8 @@ function mount(story: Node | Node[]): object {
   return instance;
 }
 
-async function elementsOf(story: Node | Node[], platform = 'ios'): Promise<NativeElement[]> {
-  const tree = await collect(mount(story), 'test--story', platform);
+async function elementsOf(story: Node | Node[]): Promise<NativeElement[]> {
+  const tree = await collect(mount(story), 'test--story');
   assert.deepEqual(tree.window, { width: 390, height: 844 });
   return tree.elements;
 }
@@ -120,7 +120,7 @@ const Pressable = ({ children }: { children?: unknown }) => children;
 
 describe('native-a11y probe: the fiber walk', () => {
   it('reports the view that Storybook draws the story in', async () => {
-    const tree = await collect(mount(h('RCTText', {}, 'Hi')), 'test--story', 'ios');
+    const tree = await collect(mount(h('RCTText', {}, 'Hi')), 'test--story');
     assert.deepEqual(tree.area, SAFE_AREA);
   });
 
@@ -141,6 +141,19 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.equal(t.mixedColors, undefined);
   });
 
+  it('reads a color written as a number, 0xRRGGBBAA', async () => {
+    const [t] = await elementsOf(h('RCTText', { style: { color: 0x00_cc_cc_ff, backgroundColor: 0xff_ff_ff_80 } }, 'Hi'));
+    assert.ok(t?.kind === 'text');
+    assert.deepEqual([t.color, t.backgroundColor], ['#00ccccff', '#ffffff80']);
+  });
+
+  it('does not know the background of text on a system color, whatever is behind that', async () => {
+    const card = { style: { backgroundColor: { semantic: ['systemBackground'] } } };
+    const [t] = await elementsOf(h('RCTView', { style: { backgroundColor: '#fff' } }, h('RCTView', card, h('RCTText', {}, 'Hello'))));
+    assert.ok(t?.kind === 'text');
+    assert.equal(t.backgroundColor, undefined);
+  });
+
   it("checks text at React Native's default 14 pt when no style sets a size, and at its smallest span", async () => {
     const sizes = async (story: Node) => (await elementsOf(story)).map((e) => e.kind === 'text' && e.fontSize);
     assert.deepEqual(await sizes(h('RCTView', { style: { fontSize: 30 } }, h('RCTText', {}, 'Plain'))), [14]);
@@ -155,6 +168,22 @@ describe('native-a11y probe: the fiber walk', () => {
       [18],
       'an empty span',
     );
+  });
+
+  it('checks nested text at the size and weight of its span that is the least large text', async () => {
+    const span = (style: object, words: string) => h('RCTVirtualText', { style }, words);
+    const fontOf = async (style: object, ...children: (Node | string)[]) => {
+      const [t] = await elementsOf(h('RCTText', { style }, ...children));
+      return t?.kind === 'text' && [t.fontSize, t.fontWeight];
+    };
+    assert.deepEqual(await fontOf({}, ' ', span({ fontSize: 30 }, 'Title')), [30, undefined], 'the parent draws nothing');
+    assert.deepEqual(await fontOf({ fontSize: 20, fontWeight: 700 }, 'Bold ', span({ fontWeight: '400' }, 'regular')), [20, '400']);
+    assert.deepEqual(await fontOf({ fontSize: 20 }, span({ fontWeight: 'bold' }, 'Bold')), [20, 'bold']);
+    // Both are large text: 20 pt regular, which is not, is in neither.
+    assert.deepEqual(await fontOf({ fontSize: 20, fontWeight: 'bold' }, 'Bold ', span({ fontSize: 30, fontWeight: 'normal' }, 'big')), [
+      20,
+      'bold',
+    ]);
   });
 
   it('notes nested spans with colors of their own, and multiplies opacity down the tree', async () => {
@@ -259,7 +288,7 @@ describe('native-a11y probe: the fiber walk', () => {
         h('RCTPullToRefreshControl', { frame: { x: 0, y: 0, width: 390, height: 60 } }),
         h(() => null, {}, h('RCTScrollContentView', { frame: { x: 0, y: 0, width: 390, height: content } }, 'rows')),
       );
-    const scrollOf = async (...story: Node[]) => (await collect(mount(story), 'test--story', 'ios')).scroll;
+    const scrollOf = async (...story: Node[]) => (await collect(mount(story), 'test--story')).scroll;
     assert.deepEqual(await scrollOf(list(100, 900), h('RCTView', {}, list(600, 2000)), list(700, 700, { horizontal: true })), {
       height: 600,
       content: 2000,
@@ -282,9 +311,9 @@ describe('native-a11y probe: the fiber walk', () => {
     Object.assign(globalThis, { nativeFabricUIManager });
     t.after(() => Reflect.deleteProperty(globalThis, 'nativeFabricUIManager'));
     const story = mount(h('RCTText', {}, 'Hi'));
-    await collect(story, 'test--story', 'ios');
+    await collect(story, 'test--story');
     assert.deepEqual(set, [], 'a story is left alone until then');
-    await collect(story, 'test--story', 'ios', { height: 2000, shift: -300 });
+    await collect(story, 'test--story', { height: 2000, shift: -300 });
     assert.deepEqual(set, [SAFE_AREA, { minHeight: 2000, transform: [{ translateY: -300 }] }]);
   });
 
@@ -300,9 +329,9 @@ describe('native-a11y probe: the fiber walk', () => {
 const scrolling = { onResponderGrant: press, onResponderRelease: press, onResponderReject: press, onStartShouldSetResponder: press };
 /** A blank 3x screenshot of the app's window, for the checks that do not look at pixels. */
 const blank = { width: 390 * 3, height: 844 * 3, data: new Uint8Array(390 * 3 * 844 * 3 * 4).fill(255) };
-const check = async (story: Node | Node[], platform = 'ios') => {
-  const tree: NativeTree = await collect(mount(story), 'test--story', platform);
-  return checkNativeA11y(tree, blank, { scale: 3 });
+const check = async (story: Node | Node[], platformTarget?: 'ios' | 'android') => {
+  const tree: NativeTree = await collect(mount(story), 'test--story');
+  return checkNativeA11y(tree, blank, { scale: 3, platformTarget });
 };
 /** The rules each result list has; contrast left out (the blank screenshot has no text drawn on it). */
 const ruleIds = (r: { violations: { id: string }[]; incomplete: { id: string }[] }) => {

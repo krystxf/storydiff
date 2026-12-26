@@ -29,5 +29,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic # the open-source cache; the default one falls under Gradle's Terms of Use
+      - run: ./gradlew :storydiff:testDebugUnitTest --console=plain
       # What JitPack runs for a tag, so a broken release shows up here first.
       - run: ./gradlew :storydiff:publishToMavenLocal :storydiff-test:publishToMavenLocal --console=plain

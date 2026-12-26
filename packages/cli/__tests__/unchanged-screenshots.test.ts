@@ -9,9 +9,9 @@ import { before, describe, it } from 'node:test';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-import type { ReportData } from '../src/report-data.ts';
 import type { ManifestEntry, Report, ReportItem } from '../src/report.ts';
-import { ok, script, tempDir } from './helpers.ts';
+import { item, reportOf } from './evaluate.ts';
+import { dataOf, ok, readJson, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-unchanged-');
 
@@ -37,7 +37,7 @@ function captures(side: string, extra: { name: string; shade: number }[] = []): 
   };
   fs.writeFileSync(
     path.join(dir, 'web.snapshot.json'),
-    JSON.stringify({ html: '<p>web</p>', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 8, h: 8 }),
+    JSON.stringify({ html: '<p>web</p>', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 8, h: 8, page: { x: 0, y: 0, w: 1280, h: 720 } }),
   );
   const manifest = [
     entry('plain'),
@@ -91,11 +91,21 @@ describe('screenshots of unchanged stories', () => {
         STORYDIFF_REVIEW_TOKEN: 'token',
       }),
     );
-    const data = JSON.parse(/id="report-data"[^>]*>([^]*?)<\/script>/.exec(fs.readFileSync(html, 'utf8'))?.[1] ?? '') as ReportData;
+    const data = dataOf(fs.readFileSync(html, 'utf8'));
     const plain = data.items.find((i) => i.name === 'plain')!;
     assert.match(plain.images!.after!.src, /^data:image\/(png|webp);base64,/);
     assert.equal(plain.look, undefined);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(kept.out, 'review.json'), 'utf8')), { items: [] });
+  });
+
+  it('leaves a changed story without a look in the list to review, whose schema refuses it', () => {
+    const dir = path.join(tmp, 'no-look');
+    fs.mkdirSync(dir);
+    const report = path.join(dir, 'report.json');
+    fs.writeFileSync(report, JSON.stringify(reportOf([item({ images: undefined })])));
+    ok(script('html-report.ts', ['--report', report], tmp, { STORYDIFF_REVIEW_TOKEN: 'token' }));
+    const { key, id, title, name, theme } = item({});
+    assert.deepEqual(readJson(path.join(dir, 'review.json')), { items: [{ key, id, title, name, theme }] });
   });
 
   it('shows it on the stage alone: in the list, reachable with J and K, with nothing to compare', async () => {

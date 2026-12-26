@@ -251,6 +251,8 @@ function emulator(args: string[]): void {
 }
 
 function app(): void {
+  // As Metro does, with the port of this run.
+  fs.writeFileSync('.rnstorybook/storybook.requires.ts', `// ${process.env.STORYBOOK_WS_PORT}`);
   http
     .createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"},"extra":{"scopeKey":"@anonymous/app"}}'))
     .listen(Number(process.env.RCT_METRO_PORT), '127.0.0.1');
@@ -287,6 +289,7 @@ function app(): void {
 const [role, ...args] = process.argv.slice(2);
 if (role === 'app') app();
 else if (role === 'xcrun' && args[0] === 'simctl') simctl(args.slice(1));
+else if (role === 'xcrun' && args.at(-1) === '--show-sdk-version') say('26.5');
 else if (role === 'adb') adb(args);
 else if (role === 'emulator') emulator(args);
 else if (role === 'xcodebuild') xcodebuild(args);

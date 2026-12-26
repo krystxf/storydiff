@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import type { JsonResult } from '../src/run-result.ts';
 import {
   androidProject,
   assertPutBack,
@@ -20,7 +21,6 @@ import {
   SERIAL,
   signalWhen,
   storydiff,
-  type AppResult,
 } from './fake-device.ts';
 import { descendants, gitIn, isRunning } from './helpers.ts';
 
@@ -32,8 +32,8 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     becomeApp(dev, ANDROID_APP);
     const r = await storydiff(dev, ['--json']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as AppResult;
-    assert.deepEqual([json.platform, json.devices.map((d) => d.name)], ['android', [AVD]]);
+    const json = JSON.parse(r.stdout) as JsonResult;
+    assert.deepEqual([json.platform, json.devices?.map((d) => d.name)], ['android', [AVD]]);
     assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
     assert.match(r.stderr, /Using the Android emulator Pixel_9_API_36/);
     assert.deepEqual(
@@ -48,6 +48,36 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     assert.equal(clean.status, 0, log(clean));
     assert.equal(dev.read('adb').match(/^uninstall com\.app$/gm)?.length, 2, 'before each side, when asked for');
     assert.doesNotMatch(dev.read('adb'), /logcat -c/, 'the log of the other apps');
+  });
+
+  it('shows every story as added, in a folder that the base does not have', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const app = path.join(dev.app, 'new');
+    for (const name of ['gradlew', 'app', 'shot.png']) fs.cpSync(path.join(dev.app, name), path.join(app, name), { recursive: true });
+    const r = await storydiff({ ...dev, app }, ['--json']);
+    assert.equal(r.status, 0, log(r));
+    const { totals, warnings } = JSON.parse(r.stdout) as JsonResult;
+    assert.deepEqual(totals, { changed: 0, added: 1, removed: 0, unchanged: 0 });
+    assert.match(
+      warnings.join(),
+      /^new\/ does not exist at [0-9a-f]{7}, so there is nothing to compare with: every story shows as added\.$/,
+    );
+    assert.equal(buildsOf(dev).length, 1, 'there is no base to build');
+  });
+
+  it('says that the base has no stories, also when it is in the cache', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, { ...ANDROID_APP, 'app/src/Stories.kt': '' });
+    fs.writeFileSync(path.join(dev.app, 'app/src/Stories.kt'), ANDROID_APP['app/src/Stories.kt']);
+    for (const isCached of [false, true]) {
+      const r = await storydiff(dev, ['--json']);
+      assert.equal(r.status, 0, log(r));
+      assert.equal(r.stderr.includes('Reusing the cached screenshots'), isCached, log(r));
+      const { totals, warnings } = JSON.parse(r.stdout) as JsonResult;
+      assert.deepEqual(totals, { changed: 0, added: 1, removed: 0, unchanged: 0 });
+      assert.match(warnings.join(), /^[0-9a-f]{7} has no stories: all of yours show as added\./);
+    }
   });
 
   it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {

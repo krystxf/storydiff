@@ -36,7 +36,7 @@ export type ChannelLike = {
 };
 
 /** Walk the story's tree and measure the elements the checks need, after laying the story out as `stretch` says. */
-export async function collect(instance: unknown, storyId: string, platform: string, stretch?: Stretch): Promise<NativeTree> {
+export async function collect(instance: unknown, storyId: string, stretch?: Stretch): Promise<NativeTree> {
   const probe = currentFiberOf(instance);
   const view = hostAbove(probe);
   // Its flex: 1 makes it as high as the screen, and a minHeight wins over that.
@@ -55,7 +55,6 @@ export async function collect(instance: unknown, storyId: string, platform: stri
   });
   return {
     source: 'rn-fiber-probe',
-    platform,
     storyId,
     ...(window && { window: { width: window.width, height: window.height } }),
     ...(area && { area }),
@@ -68,7 +67,7 @@ export async function collect(instance: unknown, storyId: string, platform: stri
  * The decorator. Mount it once in `.rnstorybook/preview.tsx`. It answers REQUEST_EVENT with
  * RESULT_EVENT `{ requestId, storyId, tree | error }` for the story that is on screen.
  */
-export function storydiffA11y<Rendered>(opts: { React: ReactLike<Rendered>; getChannel: () => ChannelLike; platform?: string }) {
+export function storydiffA11y<Rendered>(opts: { React: ReactLike<Rendered>; getChannel: () => ChannelLike }) {
   const { React } = opts;
   let mounted: { instance: unknown; storyId: string } | null = null;
   let isListening = false;
@@ -89,7 +88,7 @@ export function storydiffA11y<Rendered>(opts: { React: ReactLike<Rendered>; getC
         if (!mounted) throw new Error('no story is mounted');
         const [height, shift] = [numberOf(read(req, 'height')), numberOf(read(req, 'shift'))];
         const stretch = height !== undefined && shift !== undefined ? { height, shift } : undefined;
-        const tree = await collect(mounted.instance, mounted.storyId, opts.platform ?? '', stretch);
+        const tree = await collect(mounted.instance, mounted.storyId, stretch);
         // Through JSON first: the channel's serializer would send undefined as "_undefined_".
         const plain: unknown = JSON.parse(JSON.stringify(tree));
         channel.emit(RESULT_EVENT, { ...reply, tree: plain });

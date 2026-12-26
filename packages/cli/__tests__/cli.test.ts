@@ -21,6 +21,7 @@ import {
   gitIn,
   ok,
   readJson,
+  reportOf,
   root,
   run,
   script,
@@ -174,6 +175,37 @@ describe('storydiff CLI', () => {
       fs.readdirSync(out).filter((f) => /report\.html|review/.test(f)),
       [],
     );
+  });
+
+  it('writes report.json and the PNGs only with --no-html', () => {
+    const { report, reportJson } = JSON.parse(ok(cli('--no-html', '--json')).stdout) as { report?: string; reportJson: string };
+    assert.equal(report, undefined);
+    const files = fs.readdirSync(path.dirname(reportJson));
+    assert.deepEqual(
+      files.filter((f) => /\.(html|webp)$/.test(f)),
+      [],
+    );
+    const images = readJson<Report>(reportJson).items.flatMap((i) => Object.values(i.images ?? {}));
+    assert.deepEqual(images.toSorted(), files.filter((f) => f.endsWith('.png')).toSorted());
+    assert.equal(cli('--no-html', '--fail-on-changes').status, 1);
+  });
+
+  it('gives its own result when another run puts its report in place at the same moment', () => {
+    const otherRun = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      import fs from 'node:fs';
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        rename(from, to);
+        const file = to + '/report.json';
+        if (!to.endsWith('out') || !fs.existsSync(file)) return;
+        const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+        fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), totals }));
+      };`)}`;
+    const args = ['--build-command', 'node build.ts', '--no-open', '--fail-on-changes'];
+    const r = script('cli.ts', args, app, { NODE_OPTIONS: otherRun });
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    assert.equal(reportOf(path.join(app, '.storydiff', 'out')).totals.changed, 0); // the other run's
   });
 
   it('exits 1 with --fail-on-changes when stories changed', () => {
@@ -433,9 +465,12 @@ describe('npm package', () => {
       for (const asset of ['report.html', 'viewer.css', 'viewer.js'])
         assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review', 'server.js')), 'review/server.js');
-      // The React Native capture, compiled from the action's sources (tsconfig.native.json).
+      // The native captures, compiled from the actions' sources (tsconfig.native.json).
       for (const shared of [
+        'actions/ios/scripts/capture.js',
+        'actions/android/scripts/capture.js',
         'actions/react-native/scripts/capture.js',
+        'packages/native-core/scripts/android.js',
         'packages/native-core/scripts/simulators.js',
         'packages/native-core/scripts/lib.js',
         'packages/native-core/scripts/same-screen.js',

@@ -12,7 +12,7 @@
 //      about one pixel wide may never reach the declared color; thicker ones do.
 // "Give up" is an `undetermined` result with the reason, never a guess.
 
-import { distance, type Rgb } from './color.ts';
+import { channel, distance, type Rgb } from './color.ts';
 import type { PixelRect } from './types.ts';
 
 export type { PixelRect };
@@ -29,8 +29,6 @@ export type ColorMeasurement =
       status: 'measured';
       fg: Rgb;
       bg: Rgb;
-      textPixels: number;
-      backgroundShare: number;
       /** The median width of the glyphs' core, in screenshot pixels (see strokeWidth). */
       strokeWidth: number;
     }
@@ -58,19 +56,15 @@ function median(values: number[]): number {
   return s[Math.floor(s.length / 2)] ?? 0;
 }
 
-const toLinear = (c: number) => {
-  const s = c / 255;
-  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-};
 const toSrgb = (l: number) => 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
 
 /** Points on the bg→fg blend, both as sRGB-space and as linear-light mixing. */
-function blendCurve(bg: Rgb, fg: Rgb, steps = 48): Rgb[] {
+export function blendCurve(bg: Rgb, fg: Rgb, steps = 48): Rgb[] {
   const out: Rgb[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     out.push({ r: bg.r + (fg.r - bg.r) * t, g: bg.g + (fg.g - bg.g) * t, b: bg.b + (fg.b - bg.b) * t });
-    const lin = (a: number, b: number) => toSrgb(toLinear(a) + (toLinear(b) - toLinear(a)) * t);
+    const lin = (a: number, b: number) => toSrgb(channel(a) + (channel(b) - channel(a)) * t);
     out.push({ r: lin(bg.r, fg.r), g: lin(bg.g, fg.g), b: lin(bg.b, fg.b) });
   }
   return out;
@@ -157,7 +151,15 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
 
   // 3. Everything else must be a blend of the two.
   const curve = blendCurve(bg, fg);
-  const off = text.filter((t) => offBlend(t.c, curve) > OFF_BLEND).length;
+  // Thousands of pixels share a few hundred colors: each color is compared with the curve once.
+  const known = new Map<number, boolean>();
+  const isOff = (c: Rgb): boolean => {
+    const k = key(c);
+    const is = known.get(k) ?? offBlend(c, curve) > OFF_BLEND;
+    known.set(k, is);
+    return is;
+  };
+  const off = text.filter((t) => isOff(t.c)).length;
   if (off / text.length > MAX_OFF_BLEND_SHARE) {
     return {
       status: 'undetermined',
@@ -166,7 +168,7 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
       bg,
     };
   }
-  return { status: 'measured', fg, bg, textPixels: text.length, backgroundShare: share, strokeWidth: strokeWidth(core, r) };
+  return { status: 'measured', fg, bg, strokeWidth: strokeWidth(core, r) };
 }
 
 /**

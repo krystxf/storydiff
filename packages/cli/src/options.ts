@@ -2,12 +2,13 @@
 // not become a value or be ignored.
 
 // Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
-const FLAGS = new Set([
+const FLAGS = [
   'help',
   'version',
   'no-cache',
   'clear-cache',
   'no-open',
+  'no-html',
   'no-a11y',
   'fail-on-changes',
   'review',
@@ -15,9 +16,9 @@ const FLAGS = new Set([
   'json',
   'no-focus',
   'no-unchanged-screenshots',
-]);
+] as const;
 // Options that take one (the next argument, or --name=value).
-const VALUED = new Set([
+const VALUED = [
   'base',
   'platform',
   'build-command',
@@ -41,7 +42,11 @@ const VALUED = new Set([
   'module',
   'variant',
   'test',
-]);
+] as const;
+type Flag = (typeof FLAGS)[number];
+export type Valued = (typeof VALUED)[number];
+const isFlag = (name: string): name is Flag => FLAGS.some((flag) => flag === name);
+const isValued = (name: string): name is Valued => VALUED.some((valued) => valued === name);
 /** Those for which an empty value says something: nothing to skip, or the default. */
 const CAN_BE_EMPTY = new Set(['ignore-story-names', 'min-diff-pixels', 'threshold', 'base-install']);
 /** The longest time a timer can wait (2^31 - 1 ms), in minutes: a longer one would end at once. */
@@ -49,7 +54,7 @@ const MAX_TIMEOUT = 35_791;
 
 export type Options = {
   /** By name. A flag that is off (`--json=false`) is left out. */
-  args: Record<string, string | boolean>;
+  args: Partial<Record<Flag, true> & Record<Valued, string>>;
   /** The branch, tag or commit to compare with, from the argument or --base. */
   ref: string | undefined;
 };
@@ -89,8 +94,8 @@ export function parseOptions(argv: string[]): Options {
       continue;
     }
     const [, name, inline] = /^--([^=]+)(?:=([^]*))?$/.exec(given) ?? [];
-    if (!name || !(FLAGS.has(name) || VALUED.has(name))) throw unknownOption(given.replace(/=.*/s, ''));
-    if (FLAGS.has(name)) {
+    if (!name || !(isFlag(name) || isValued(name))) throw unknownOption(given.replace(/=.*/s, ''));
+    if (isFlag(name)) {
       if (inline !== undefined && inline !== 'true' && inline !== 'false')
         throw new Error(`--${name} is on or off: --${name}, --${name}=true or --${name}=false (got ${JSON.stringify(inline)}).`);
       if (inline === 'false') delete args[name];
@@ -106,19 +111,20 @@ export function parseOptions(argv: string[]): Options {
   }
   if (args.help || args.version) return { args, ref: undefined };
 
-  if (typeof args.base === 'string') refs.push(args.base);
+  if (args.base !== undefined) refs.push(args.base);
   if (new Set(refs).size > 1) {
-    const all = refs.map((ref, n) => (typeof args.base === 'string' && n === refs.length - 1 ? `--base ${ref}` : ref));
+    const all = refs.map((ref, n) => (args.base !== undefined && n === refs.length - 1 ? `--base ${ref}` : ref));
     throw new Error(`expected one branch, got: ${all.join(' ')}.`);
   }
-  for (const name of ['port', 'timeout', 'cache-limit'])
-    if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) throw new Error(`--${name} needs a number.`);
+  for (const name of ['port', 'timeout', 'cache-limit'] as const)
+    if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(args[name])) throw new Error(`--${name} needs a number.`);
   // Both say what the exit code means: a review whose changes are all approved is a success, and --fail-on-changes would fail it.
   if (args.review && args['fail-on-changes'])
     throw new Error(
       '--review and --fail-on-changes cannot be used together: with --review the exit code says whether the changes were approved (0) or not (1). Leave one out.',
     );
-  for (const name of ['port', 'timeout', 'no-focus'])
+  if (args.review && args['no-html']) throw new Error('--review shows the HTML report, so --no-html cannot be used with it.');
+  for (const name of ['port', 'timeout', 'no-focus'] as const)
     if (args[name] !== undefined && !args.review) throw new Error(`--${name} only applies to --review.`);
   if (Number(args.timeout ?? 0) > MAX_TIMEOUT)
     throw new Error(`--timeout can be ${MAX_TIMEOUT} minutes at most (about 24 days). Leave it out to wait for ever.`);

@@ -31,12 +31,13 @@ const device = (state: 'Booted' | 'Shutdown'): Device => ({
   booted: state === 'Booted',
 });
 
-/** A fake simctl: records each call; the subcommands that `fail` names fail, and print what it has for them. */
-function fakeSimctl(fail: Record<string, string> = {}) {
+/** A fake simctl: records each call; the subcommands that `fail` names fail, and print what it has for them. `hangs` never ends. */
+function fakeSimctl(fail: Record<string, string> = {}, hangs = '') {
   const calls: string[] = [];
   const commands = fakeCommands((command, simctl, ...args) => {
     assert.deepEqual([command, simctl], ['xcrun', 'simctl']);
     calls.push(args.join(' '));
+    if (args[0] === hangs) return Effect.never;
     const stderr = fail[args[0] ?? ''];
     return stderr === undefined ? {} : { stderr, code: 1 };
   });
@@ -64,12 +65,9 @@ describe('the list of simulators', () => {
 
   it('gives the scale of a screen, and 3 when simctl prints something else', async () => {
     const type = 'iPhone-17';
-    const devices = { 'iOS-26-5': [{ udid: UDID, name: 'iPhone 17', state: 'Booted', deviceTypeIdentifier: type }] };
     const scale = (devicetypes: unknown) => {
-      const commands = fakeCommands((command, _simctl, _list, what) =>
-        command === 'plutil' ? { stdout: '2' } : { stdout: JSON.stringify(what === 'devices' ? { devices } : { devicetypes }) },
-      );
-      return deviceScale(UDID).pipe(Effect.provide(commands), Effect.runPromise);
+      const commands = fakeCommands((command) => ({ stdout: command === 'plutil' ? '2' : JSON.stringify({ devicetypes }) }));
+      return deviceScale(type).pipe(Effect.provide(commands), Effect.runPromise);
     };
     assert.equal(await scale([{ identifier: type, bundlePath: '/iPhone 17.simdevicetype' }]), 2);
     assert.equal(await scale([{ identifier: type }]), 3);
@@ -119,6 +117,19 @@ describe('the simulator, prepared and put back', () => {
     const running = fakeSimctl({ bootstatus: 'interrupted' });
     await assert.rejects(prepared(device('Booted'), running));
     assert.ok(!running.calls.some((c) => c.startsWith('shutdown')));
+  });
+
+  it('gives up on a simulator that does not finish booting, and shuts it down', async () => {
+    const simctl = fakeSimctl({}, 'bootstatus');
+    await Effect.gen(function* () {
+      const preparing = yield* prepareDevice(device('Shutdown'), sims, () => {}).pipe(Effect.scoped, Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust('19 minutes');
+      assert.equal(preparing.pollUnsafe(), undefined, 'it still waits');
+      yield* TestClock.adjust('1 minute');
+      const { message } = yield* Fiber.join(preparing);
+      assert.equal(message, 'The simulator iPhone 17 (iOS 26.5) did not boot within 20 minutes.');
+    }).pipe(Effect.provide([simctl.commands, TestClock.layer()]), Effect.runPromise);
+    assert.deepEqual(simctl.calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, `shutdown ${UDID}`]);
   });
 
   it('leaves running a simulator someone else booted in the meantime', async () => {

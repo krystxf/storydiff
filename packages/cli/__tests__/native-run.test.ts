@@ -51,7 +51,8 @@ describe('the note on accessibility', () => {
     const noteOf = (name: string, status: string) => runEffect(nativeA11yNote(project(name, { 'a11y.json': status }), false));
     assert.equal(await noteOf('a11y-checked', '{"checked":true}'), undefined);
     assert.equal(await noteOf('a11y-reason', '{"checked":false,"reason":"No decorator."}'), 'No decorator.');
-    assert.equal(await noteOf('a11y-wrong', '{"checked":"yes"}'), 'The capture did not say whether the accessibility checks ran.');
+    for (const wrong of ['{"checked":"yes"}', '{"checked":false}', '{}'])
+      assert.equal(await noteOf('a11y-wrong', wrong), 'The capture did not say whether the accessibility checks ran.', wrong);
   });
 });
 

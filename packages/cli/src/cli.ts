@@ -18,7 +18,7 @@ import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { git, mainCheckout } from './git.ts';
 import { readVersion } from './lib.ts';
 import { makeReport } from './make-report.ts';
-import { because, fail, warn } from './messages.ts';
+import { because, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
 import { openInBrowser } from './processes.ts';
@@ -68,6 +68,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           repository together; the least recently used go first. Default: 1000
   --clear-cache           Remove the base screenshots that are kept, and exit.
   --no-open               Do not open the report in the browser.
+  --no-html               Write report.json, the PNG screenshots and the snapshots, without the HTML
+                          report. Not with --review.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
                           captured. Not with --review.
   --review                Review the changes before you open a pull request (or in a git hook):
@@ -149,8 +151,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const approvalsFile = args.review ? yield* prepareReview(args.port, repoRoot) : '';
 
   const missing = yield* missingAtBase(base, place.prefix, platform);
-  if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
-  else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
+  if (missing) warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
   yield* removeLeftTrees;
@@ -161,10 +162,10 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     if (outdated) warn(warnings, outdated);
   }
 
-  const sides = { place, base, folders };
+  const sides = { place, base, folders, isBaseMissing: missing !== null };
   /** The devices the stories were captured on, and why they have no accessibility results (on a device). */
   let captured: Pick<Report, 'devices' | 'a11yNote'> = {};
-  if (platform === 'web') yield* captureWebSides(settings, { ...sides, isBaseMissing: missing !== null }, warnings);
+  if (platform === 'web') yield* captureWebSides(settings, sides, warnings);
   else captured = yield* captureNativeSides(settings, sides, warnings);
 
   const made = yield* makeReport(settings, sides, captured);
@@ -177,15 +178,15 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   printTotals(report, base.shortBase);
 
   // The comparison is done and kept: only the page is missing.
-  if (!isWritten) {
+  if (!isWritten && !args['no-html']) {
     const isLarger = !args['no-unchanged-screenshots'] && report.items.some((i) => i.status === 'unchanged' && i.images);
     const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
     warn(warnings, `Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
     return finish(1);
   }
   if (!args.review) {
-    console.log(`Report: ${reportHtml}`);
-    if (!args['no-open']) yield* openInBrowser(reportHtml);
+    console.log(`Report: ${isWritten ? reportHtml : reportJson}`);
+    if (isWritten && !args['no-open']) yield* openInBrowser(reportHtml);
     // A story that could not be compared may have changed: it fails the check too.
     const { totals, errors = [] } = report;
     const isDifferent = totals.changed + totals.added + totals.removed + errors.length > 0;

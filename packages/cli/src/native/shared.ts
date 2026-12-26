@@ -34,15 +34,15 @@ export type Simulator = {
 
 /** What packages/native-core/scripts/simulators exports (its types cannot be imported: it is outside this package). */
 export type SimulatorsModule = {
-  version(s: string): number[];
-  compareVersions(a: number[], b: number[]): number;
-  runtimeName(runtime: string): string;
-  iosSimulators(devices: SimctlDevices['devices']): Simulator[];
+  version: (s: string) => number[];
+  compareVersions: (a: number[], b: number[]) => number;
+  runtimeName: (runtime: string) => string;
+  iosSimulators: (devices: SimctlDevices['devices']) => Simulator[];
   STATUS_BAR_OVERRIDE: readonly string[];
 };
 
 /** What packages/native-core/scripts/android exports for a device that has booted. */
-type AndroidModule = {
+export type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
   pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
   keepScreen: <E, R>(

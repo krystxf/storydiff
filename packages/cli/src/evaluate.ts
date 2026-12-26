@@ -21,7 +21,7 @@
 //                                     already it writes them only when the newest one does not have them
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
-//      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
+//      HEAD_SHA (commit the status attaches to; required, but for a dry run)
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT,
 //      GITHUB_OUTPUT, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
@@ -42,6 +42,7 @@ import { FileSystem } from 'effect/FileSystem';
 import { renderComment } from './comment.ts';
 import { github, type GhComment, type GitHub } from './github.ts';
 import { artifactUrl, readLatestBuild, type LatestBuild } from './latest-build.ts';
+import { num } from './markdown.ts';
 import { hasLook, reviewPullRequest, unreviewed } from './pull-review.ts';
 import { isRecord, parseReport, type CheckedReport } from './report-check.ts';
 import { HEADING, MARKER, reportComments, upsert } from './report-comments.ts';
@@ -51,7 +52,7 @@ import { API } from './status.ts';
 
 const reportPath = process.env.REPORT || '.storydiff/out/report.json';
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
+const headSha = process.env.HEAD_SHA || '';
 // DRY_RUN avoids the network: nothing is reviewed then.
 const isDryRun = Boolean(process.env.DRY_RUN);
 
@@ -76,12 +77,16 @@ function addLooks(report: CheckedReport, dir: string): number {
   return added;
 }
 
+/** Whether there is anything to look at in an HTML report: a story that differs or failed, or a new accessibility issue. */
+const hasChanges = ({ items, errors, a11yTotals }: CheckedReport): boolean =>
+  items.some(({ status }) => status !== 'unchanged') || Boolean(errors?.length) || (isRecord(a11yTotals) && num(a11yTotals.new) > 0);
+
 const readReport = Effect.gen(function* () {
   const json = yield* (yield* FileSystem).readFileString(reportPath);
   return yield* attempt(() => parseReport(json));
 });
 
-/** Add the looks to the report file (--record-looks). */
+/** Add the looks to the report file, and tell the next steps when nothing changed (--record-looks). */
 const recordLooks = Effect.gen(function* () {
   // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
   const report = yield* readReport.pipe(
@@ -89,7 +94,10 @@ const recordLooks = Effect.gen(function* () {
   );
   if (!report) return;
   const added = yield* attempt(() => addLooks(report, path.dirname(reportPath)));
-  yield* (yield* FileSystem).writeFileString(reportPath, JSON.stringify(report, null, 2));
+  const files = yield* FileSystem;
+  yield* files.writeFileString(reportPath, JSON.stringify(report, null, 2));
+  if (process.env.GITHUB_OUTPUT)
+    yield* files.writeFileString(process.env.GITHUB_OUTPUT, `has-changes=${hasChanges(report)}\n`, { flag: 'a' });
   console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
 });
 
@@ -103,7 +111,7 @@ const review = Effect.fnUntraced(function* (gh: GitHub, report: CheckedReport) {
   const own = reportComments(comments, me);
   const { baseRef, isPrivate } = yield* gh.pullRequest;
   const others = comments.filter((c) => !own.includes(c));
-  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
+  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report, others, baseRef) };
 });
 
 /** The build of the report's own HTML report; undefined when it has none, or an older version made it. */
@@ -136,33 +144,26 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
       `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
     );
   }
-  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(gh, report);
-  const latestBuild = newestBuild(pull, report, own);
+  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report) } : yield* review(gh, report);
+  const latestBuild = hasChanges(report) ? newestBuild(pull, report, own) : undefined;
   if (latestBuild) report.htmlReportUrl = latestBuild.url;
-  const { bodies, state, description } = yield* attempt(() =>
+  const { body, state, description } = yield* attempt(() =>
     renderComment(report, {
       decision,
       headSha,
-      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
       isFork: Boolean(process.env.STORYDIFF_FORK),
       latestBuild,
       runsUrl,
-      imgUrl: (f) => {
-        const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
-        if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-        return f;
-      },
     }),
   );
 
   if (isDryRun) {
-    console.log(bodies.join('\n\n===== next comment =====\n\n'));
+    console.log(body);
     console.log(`\n---\nstatus=${state} · ${description}`);
     return;
   }
 
-  const htmlUrl = yield* upsert(gh, bodies, own, me);
+  const htmlUrl = yield* upsert(gh, body, own, me);
   yield* gh.setStatus(state, description, htmlUrl || `${server}/${repo}/pull/${pr}`);
 });
 
@@ -171,6 +172,10 @@ const start = Effect.fnUntraced(function* (pull: Pull) {
   if (isDryRun) return;
   const { gh, repo, pr } = pull;
   const report = yield* readReport;
+  if (!hasChanges(report)) {
+    console.log('nothing changed, so there is no HTML report');
+    return;
+  }
   const { own, decision: decided, isPrivate } = yield* review(gh, report);
   const decision = forReport(decided);
   const said = createHash('sha256').update(JSON.stringify(decision)).digest('hex').slice(0, 16);
@@ -204,11 +209,13 @@ const main = Effect.gen(function* () {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const pr = process.env.PR_NUMBER;
-  if (!token || !repo || !pr) return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER' });
+  if (!token || !repo || !pr || !(headSha || isDryRun)) {
+    return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER / HEAD_SHA' });
+  }
 
   // Someone whose word does not count can add to the comment, but the status is not theirs: their run is at the
   // same time as others, and an older answer must not replace a newer one.
-  const gh = github({ token, repo, pr, headSha: process.env.STORYDIFF_KEEP_STATUS ? '' : headSha });
+  const gh = github({ token, repo, pr, headSha: process.env.STORYDIFF_KEEP_STATUS ? undefined : headSha });
   const pull: Pull = { gh, repo, pr, runsUrl: `${server}/${repo}/actions/runs/` };
 
   // The run goes on after a failure of this step, and the last step sets the status.

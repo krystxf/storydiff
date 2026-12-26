@@ -41,8 +41,6 @@ const controlFields = {
   name: Schema.String,
   nativeChildren: optional.strings,
   role: optional.string,
-  hint: optional.string,
-  state: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   hitSlop: Schema.optionalKey(
     Schema.Struct({ top: optional.number, left: optional.number, bottom: optional.number, right: optional.number }),
   ),
@@ -65,7 +63,6 @@ const elementSchema: Schema.ConstraintDecoder<NativeElement> = Schema.Union([
 ]);
 const treeSchema = Schema.Struct({
   source: Schema.Literal('rn-fiber-probe'),
-  platform: Schema.String,
   storyId: Schema.String,
   window: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
   area: Schema.optionalKey(frameSchema),

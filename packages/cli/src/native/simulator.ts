@@ -17,6 +17,8 @@ import type { AppSettings } from './app.ts';
 import { simctlDevicesSchema, type SimctlDevices, type Simulator, type SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
+/** A cold boot takes up to about 10 minutes, on a slow Intel Mac: one that takes longer than this is stuck. */
+const BOOT_MINUTES = 20;
 
 export type Device = {
   name: string;
@@ -24,6 +26,8 @@ export type Device = {
   /** "iOS 26.5" */
   os: string;
   runtime: string;
+  /** The model, e.g. com.apple.CoreSimulator.SimDeviceType.iPhone-17: a simulator can have any name. */
+  deviceTypeIdentifier?: string;
   booted: boolean;
 };
 
@@ -50,20 +54,33 @@ const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.devic
  * error lists the iPhones there are. Without one, it is the iPhone 18 Pro Max; when that is not
  * installed, the newest Pro Max, else the newest iPhone, with a warning that names it. Of several
  * simulators with the same name, the one on the newest runtime is used, and of two there the booted one.
+ * With `sdk`, the iOS SDK that an app is built with, those on a newer runtime do not count: simctl lists
+ * them, but xcodebuild cannot test on them.
  */
-export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string): ResolvedDevice {
-  const all = sims.iosSimulators(list.devices); // newest runtime first
+export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string, sdk?: string): ResolvedDevice {
+  const isTooNew = (d: Simulator): boolean => sdk !== undefined && sims.compareVersions(sims.version(d.runtime), sims.version(sdk)) > 0;
+  const listed = sims.iosSimulators(list.devices); // newest runtime first
+  const all = listed.filter((d) => !isTooNew(d));
   const iphones = all.filter(isIphone);
   const describe = (d: Simulator): Device => ({
     name: d.name,
     udid: d.udid,
     os: sims.runtimeName(d.runtime),
     runtime: d.runtime,
+    deviceTypeIdentifier: d.deviceTypeIdentifier,
     booted: d.state === 'Booted',
   });
-  const available = (): string => [...new Set(iphones.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
+  const names = (ds: Simulator[]): string => [...new Set(ds.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
+  const tooNew = names(listed.filter((d) => isIphone(d) && isTooNew(d)));
+  const leftOut = tooNew && `\nThe selected Xcode builds for iOS ${sdk} at most, so it cannot use:\n${tooNew}`;
+  const available = (): string => names(iphones) + leftOut;
+  const isMissing = leftOut ? 'cannot be used' : 'is not installed';
+  // simctl creates it on the newest runtime, which is one that Xcode cannot use when some are left out.
+  const orCreate = (what: string, n: string): string => (leftOut ? '.' : `, or create ${what}: ${createCommand(n)}`);
   if (!iphones.length) {
-    throw new Error(`No iPhone simulator is installed. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS`);
+    throw new Error(
+      `No iPhone simulator ${leftOut ? 'can be used' : 'is installed'}. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS${leftOut}`,
+    );
   }
 
   const osVersion = os?.trim().replace(/^iOS\s*/i, '');
@@ -97,12 +114,13 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     const elsewhere = iphones.filter((d) => d.name.toLowerCase() === name.toLowerCase());
     if (elsewhere.length) {
       throw new Error(
-        `"${name}" is not installed with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. Change or drop --os.`,
+        `"${name}" ${isMissing} with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. ` +
+          `Change or drop --os.${leftOut}`,
       );
     }
     throw new Error(
-      `No iPhone simulator is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. The iPhones here:\n${available()}\n` +
-        `Pass one of them with --device, or create it: ${createCommand(name)}`,
+      `No iPhone simulator ${leftOut ? 'that can be used ' : ''}is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. ` +
+        `The iPhones here:\n${names(iphones)}\nPass one of them with --device${orCreate('it', name)}${leftOut}`,
     );
   }
 
@@ -120,8 +138,8 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     warning: defaultElsewhere.length
       ? `${DEFAULT_DEVICE} is not installed with iOS ${osVersion} (it has ${defaultElsewhere.join(', ')}): using ${device.name} (${device.os}). ` +
         `Choose one with --device "<name>", or drop --os to use ${DEFAULT_DEVICE}.`
-      : `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
-        `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}`,
+      : `${DEFAULT_DEVICE} ${isMissing}: using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>"${orCreate('the default', DEFAULT_DEVICE)}${leftOut}`,
   };
 }
 
@@ -143,7 +161,7 @@ export type CaptureSettings = (ReactNativeSettings | AppSettings) & {
   baseInstall: string;
   /** The submodules that are empty in the working tree: they are for the base too. */
   emptySubmodules: string[];
-  /** Android: what else decides the pixels (ReadyEmulator). An iPhone's name and iOS version say it all. */
+  /** What else decides the pixels: of an iPhone its model, of an Android device see ReadyEmulator. */
   screen: string;
   /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
   dependencies: string | null;
@@ -166,7 +184,8 @@ function storydiffVersion(): string {
 /**
  * The folder name of the cached base screenshots, `<sha>-<themes>-<platform>-<device>-<os>-<hash8>`: they
  * are only good for the same commit, themes, device and OS, and the hash covers what else changes
- * them: the settings and storydiff's version.
+ * them: the settings, storydiff's version, and the whole name of the device, which the folder's name
+ * has only the plain characters of.
  */
 export function nativeCacheName(
   shortSha: string,
@@ -174,7 +193,9 @@ export function nativeCacheName(
   device: Pick<Device, 'name' | 'os'> & { platform: 'ios' | 'android'; settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
-  const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
+  const settings = Object.entries({ ...device.settings, device: device.name, storydiff: storydiffVersion() }).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 8);
   return `${shortSha}-${slug(themes)}-${device.platform}-${slug(device.name)}-${slug(device.os)}-${hash}`;
 }
@@ -200,20 +221,18 @@ export const listDevices = Effect.fnUntraced(function* () {
   return yield* decodeJson('xcrun simctl list devices', list, simctlDevicesSchema);
 });
 
+/** The newest iOS that the selected Xcode builds for, e.g. "26.5". */
+export const simulatorSdk = Effect.map(output('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version']), (version) => version.trim());
+
 const deviceTypesSchema = Schema.Struct({
   devicetypes: Schema.Array(Schema.Struct({ identifier: Schema.String, bundlePath: Schema.String })),
 });
 
 /** Pixels per point of the device's screen (3 on current iPhones), from its device type. */
 export const deviceScale = Effect.fnUntraced(
-  function* (udid: string) {
-    const list = yield* simctl('list', 'devices', '--json');
+  function* (type: string) {
     const types = yield* simctl('list', 'devicetypes', '--json');
-    const { devices } = yield* decodeJson('xcrun simctl list devices', list, simctlDevicesSchema);
     const { devicetypes } = yield* decodeJson('xcrun simctl list devicetypes', types, deviceTypesSchema);
-    const type = Object.values(devices)
-      .flat()
-      .find((d) => d.udid === udid)?.deviceTypeIdentifier;
     const bundle = devicetypes.find((t) => t.identifier === type)?.bundlePath;
     const scale = Number(
       yield* output('plutil', [
@@ -268,7 +287,10 @@ export const prepareDevice = Effect.fnUntraced(function* (
       () => Effect.sync(() => (isTheirs = true)),
     );
   }
-  yield* simctl('bootstatus', device.udid, '-b');
+  yield* Effect.timeoutOrElse(simctl('bootstatus', device.udid, '-b'), {
+    duration: `${BOOT_MINUTES} minutes`,
+    orElse: () => new Failure({ message: `The simulator ${device.name} (${device.os}) did not boot within ${BOOT_MINUTES} minutes.` }),
+  });
   yield* Effect.addFinalizer(() => putBack('status_bar', device.udid, 'clear'));
   yield* simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
 });

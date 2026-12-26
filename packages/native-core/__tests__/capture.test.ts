@@ -9,16 +9,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
 import * as TestClock from 'effect/testing/TestClock';
 
-import {
-  checkManifest,
-  clearOutputs,
-  findStoryImport,
-  parseThemes,
-  progress,
-  runLogged,
-  shellQuote,
-  stringArg,
-} from '../scripts/capture-common.ts';
+import { checkManifest, clearOutputs, findStoryImport, parseThemes, progress, runLogged, shellQuote } from '../scripts/capture-common.ts';
 import { fakeCommands } from './fake-commands.ts';
 import { SCRIPTS, png, run, tempDir, writeCapture } from './helpers.ts';
 
@@ -30,10 +21,7 @@ test('parseThemes: light and dark only, default both', () => {
   assert.throws(() => parseThemes(', ,'), /Unsupported themes/);
 });
 
-test('stringArg and shellQuote', () => {
-  assert.equal(stringArg({ a: ' x ', b: '' }, 'a'), 'x');
-  assert.equal(stringArg({ a: ' x ', b: '' }, 'b'), '');
-  assert.equal(stringArg({}, 'c'), '');
+test('shellQuote', () => {
   assert.equal(shellQuote('platform=iOS'), 'platform=iOS');
   assert.equal(shellQuote("it's here"), `'it'\\''s here'`);
 });
@@ -151,13 +139,14 @@ test('runLogged: says that a command which prints nothing still runs, and keeps 
     return yield* Fiber.join(running);
   }).pipe(Effect.provide([commands, TestClock.layer()]), run);
   assert.equal(code, 3);
-  assert.deepEqual(said, [
+  // Its output and its errors are two streams: either can come first.
+  assert.deepEqual(said.toSorted(), [
     '  [2m00s] still building… (0 lines of output so far)',
     '  [4m00s] still building… (0 lines of output so far)',
     '  [5m00s] compiled',
     '  [5m00s] no license',
   ]);
-  assert.equal(fs.readFileSync(logFile, 'utf8'), 'compiled \n\u001B[31mno license\u001B[0m\r\n');
+  assert.deepEqual(fs.readFileSync(logFile, 'utf8').split('\n').toSorted(), ['', '\u001B[31mno license\u001B[0m\r', 'compiled ']);
 });
 
 test('capture-head-and-base.sh: head, then base, then the checkout is restored', () => {
@@ -199,6 +188,14 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   res = capture({ FAIL_ON: 'base' });
   assert.notEqual(res.status, 0);
   assert.equal(git('rev-parse', 'HEAD'), head);
+
+  // What an earlier step patched is in the head alone.
+  assert.doesNotMatch(res.stdout, /::warning/);
+  fs.writeFileSync(path.join(repo, 'version.txt'), 'patched');
+  res = capture();
+  assert.match(res.stdout, /^::warning .*: version\.txt $/m);
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/head/seen'), 'utf8'), 'arg:patched\n');
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
 
   res = capture({ STORYDIFF_BASE_SHA: '' });
   assert.equal(res.status, 1);

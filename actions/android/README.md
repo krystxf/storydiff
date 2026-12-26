@@ -169,7 +169,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 7. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 8. Optionally, require the **`storydiff-android`** status in branch protection.
 
-**Monorepos:** point `working-directory` at the folder with `gradlew`, for example `working-directory: apps/android`. A base commit that has no stories yet records none, so every story shows up as added.
+**Monorepos:** point `working-directory` at the folder with `gradlew`, for example `working-directory: apps/android`. A base commit that has no stories yet records none, so every story shows up as added. The action supports one app per repository: a second one shares the `storydiff-android` status and the comment, and hides the changes of the first.
 
 ## Inputs
 
@@ -231,6 +231,8 @@ approve changes Components/HintRow › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **The status belongs to the commit:** two open pull requests with the same head commit share it, and
+  the run that ends last decides for both. Open the second one from a branch with a commit of its own.
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff-android` status becomes `error` with the reason, also when it was green before, if the
     saved report cannot be found, fetched, unpacked or read (for example because another version of the
