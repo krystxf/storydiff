@@ -166,7 +166,7 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
       ? `Approve or reject in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
       : 'This commit has no report to review in: push again to get one.';
   const onBase = errors.some((e) => e.side !== 'head')
-    ? ' One that always fails on the base can be skipped with `ignore-story-names`.'
+    ? ' One that always fails on the base can be skipped with `--ignore-story-names`.'
     : '';
   const boxes = (maxListed: number): string =>
     [

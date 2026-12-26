@@ -248,7 +248,7 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(r.description, '2 screenshots could not be taken');
     assert.match(r.body, /, on this PR and its base: /);
     assert.match(r.body, /, on the base: /);
-    assert.match(r.body, /One that always fails on the base can be skipped with `ignore-story-names`\./);
+    assert.match(r.body, /One that always fails on the base can be skipped with `--ignore-story-names`\./);
 
     // An approval covers changes, not a capture that failed.
     const changed = { ...reportOf([item({})]), errors: [error()] };

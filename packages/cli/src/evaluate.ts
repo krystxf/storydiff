@@ -9,7 +9,7 @@
 // report.json. It counts as long as the story looks like that.
 //
 // A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
-// it. The capture already stops the job then, so no report is made: this is the second guard.
+// it.
 // A report that report-check.ts cannot read, or an error of GitHub's API, sets the status to error,
 // whatever it was before. Only when that call fails too does the old status stay.
 //

@@ -19,7 +19,7 @@ export const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effec
 
 /**
  * Both sides come from one machine and one browser, so unchanged stories match exactly, and a low
- * tolerance is safe. At pixelmatch's own 0.1 (still the web action's default) a box that goes from
+ * tolerance is safe. At pixelmatch's own 0.1 a box that goes from
  * white to #e5e5e5, or an outline button that loses its round corners, is unchanged.
  */
 const DEFAULT_THRESHOLD = 0.03;
