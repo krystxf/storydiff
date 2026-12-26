@@ -21,6 +21,7 @@ import { messageOf } from '../errors.ts';
 import { lockOut } from '../folder-lock.ts';
 import { readVersion } from '../lib.ts';
 import { attempt, Failure, output } from '../runtime.ts';
+import type { DevicePlatform } from './capture-common.ts';
 import { simctl } from './simctl.ts';
 
 const BUNDLE_ID = 'host.exp.Exponent';
@@ -87,7 +88,7 @@ const get = <A>(
   );
 
 const offline =
-  (sdk: number, platform: 'ios' | 'android') =>
+  (sdk: number, platform: DevicePlatform) =>
   (why: Failure): Failure =>
     new Failure({
       message:
@@ -110,7 +111,7 @@ const versionsSchema = Schema.Struct({
 });
 
 /** Where Expo has the newest Expo Go for the SDK. */
-const expoGoUrl = Effect.fnUntraced(function* (sdk: number, platform: 'ios' | 'android') {
+const expoGoUrl = Effect.fnUntraced(function* (sdk: number, platform: DevicePlatform) {
   const url = yield* get('api.expo.dev', 'https://api.expo.dev/v2/versions/latest', '30 seconds', (res) => res.json).pipe(
     Effect.flatMap((versions) =>
       attempt(() => Schema.decodeUnknownSync(versionsSchema)(versions).data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`]),

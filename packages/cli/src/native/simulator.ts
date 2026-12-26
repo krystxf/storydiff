@@ -14,6 +14,7 @@ import { decodeJson } from '../lib.ts';
 import { takeLock } from '../lock.ts';
 import { Failure, output } from '../runtime.ts';
 import type { AppSettings } from './app.ts';
+import type { DevicePlatform } from './capture-common.ts';
 import {
   compareVersions,
   iosSimulators,
@@ -200,7 +201,7 @@ function storydiffVersion(): string {
 export function nativeCacheName(
   shortSha: string,
   themes: string,
-  device: Pick<Device, 'name' | 'os'> & { platform: 'ios' | 'android'; settings: CaptureSettings },
+  device: Pick<Device, 'name' | 'os'> & { platform: DevicePlatform; settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
   const settings = Object.entries({ ...device.settings, device: device.name, storydiff: storydiffVersion() }).sort(([a], [b]) =>

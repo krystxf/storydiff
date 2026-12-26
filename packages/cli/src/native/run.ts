@@ -14,6 +14,7 @@ import type { Options, Valued } from '../options.ts';
 import { scriptFile } from '../processes.ts';
 import { attempt } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
+import type { DevicePlatform } from './capture-common.ts';
 import { findSdk } from './emulator.ts';
 import { STUCK_SCREEN_FILE } from './react-native/same-screen.ts';
 
@@ -96,7 +97,7 @@ export type CaptureRun = {
   appDir: string;
   out: string;
   /** Its UDID or adb serial, and the screenshot pixels per point. */
-  device: { platform: 'ios' | 'android'; udid: string; scale: number; isPhone: boolean };
+  device: { platform: DevicePlatform; udid: string; scale: number; isPhone: boolean };
   themes: string;
   options: NativeOptions;
   env: NodeJS.ProcessEnv;

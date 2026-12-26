@@ -7,6 +7,7 @@ import * as Result from 'effect/Result';
 import { safe } from '../lib.ts';
 import type { Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
+import type { DevicePlatform } from './capture-common.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
 import { ensureExpoGo, ensureExpoGoOnAndroid, installedVersion } from './expo-go.ts';
 import {
@@ -24,7 +25,7 @@ export type ChosenDevice = ({ platform: 'ios' } & Device) | { platform: 'android
 const idOf = (device: ChosenDevice): string => (device.platform === 'ios' ? device.udid : (device.phone ?? device.name));
 
 /** A device that is ready for the capture. */
-export type ReadyDevice = { platform: 'ios' | 'android'; name: string; isPhone: boolean } & ReadyEmulator;
+export type ReadyDevice = { platform: DevicePlatform; name: string; isPhone: boolean } & ReadyEmulator;
 
 type Choice = {
   device: ChosenDevice;
