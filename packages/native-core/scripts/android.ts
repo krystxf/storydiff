@@ -54,8 +54,8 @@ export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemU
 
 /** Only an emulator loses its gesture bar: a phone whose run was killed would have no home gesture until it restarts. */
 const isEmulator = (serial: string): boolean => serial.startsWith('emulator-');
-/** Without `home` and `recents` there is no gesture bar. `none` is disabled: it is back. */
-const disable = (what: string): string => `cmd statusbar send-disable-flag ${what}`;
+/** Without `home` and `recents` there is no gesture bar, and `none` brings it back. An Android that refuses keeps the bar. */
+const disable = (what: string): string => `cmd statusbar send-disable-flag ${what} || true`;
 
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
@@ -100,8 +100,8 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
   yield* shell(demo('network -e wifi show -e level 4'));
   yield* shell(demo('network -e mobile hide'));
   yield* shell(demo('notifications -e visible false'));
-  // Its round ends are not the same pixels each time. Where it cannot be hidden, a screenshot with it is better than none.
-  if (isEmulator(serial)) yield* Effect.ignore(shell(disable('home recents')));
+  // The round ends of the gesture bar are not the same pixels each time.
+  if (isEmulator(serial)) yield* shell(disable('home recents'));
 });
 
 /**
