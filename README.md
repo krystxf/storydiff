@@ -427,152 +427,6 @@ Every run replaces them. `DerivedData/` has the build of an iOS app, which stays
 storydiff only ever empties folders it made itself. When `--out` names a folder that has a `head/` or
 `out/` of yours (`--out .` in a Next.js app, say), or one inside the cache, it stops before the build.
 
-### React Native stories
-
-In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
-the same command captures the stories on an iPhone simulator or an Android emulator instead of in
-Chromium:
-
-```sh
-cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
-npx storydiff-cli                # on the iPhone 18 Pro Max simulator
-npx storydiff-cli --device "iPhone 17"
-npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
-npx storydiff-cli --device "iPhone 17,iPhone 16,Pixel_9_API_36"   # on several, in one report
-npx storydiff-cli --review --json
-```
-
-The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
-`--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
-Android SDK with its Emulator and a virtual device), an app that runs in
-Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
-requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
-
-| Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
-| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                                                     |
-| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. Several with commas between them. See [Which device](#which-device). |
-| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                                                      |
-| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                                                               |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                                                                 |
-| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                                                            |
-
-#### Which device
-
-The name says whether it is an iPhone or an Android device. If both have the same name, the iPhone is
-used; the serial (`emulator-5554`) then names the Android one.
-
-- **Without `--device`** it is the iPhone 18 Pro Max on macOS. When that is not installed, it is the
-  newest Pro Max, else the newest iPhone, and a warning says which. On Linux and Windows, which have no
-  iPhone simulators, it is the Android emulator that runs, else the first virtual device.
-- **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
-  have. storydiff never creates, wipes or deletes one.
-- **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
-  its time, and one that cannot be used stops the run when its turn comes. The base is checked out once,
-  and its screenshots are cached for each device. The report has one row per story, with a device switch
-  next to the theme switch (or press <kbd>P</kbd>), and one decision covers the story on all of them.
-  `--os` is not for a list with an Android device: name the iPhone by its UDID there.
-- **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
-  `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
-- **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
-  Studio puts it (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`).
-
-How a run goes (what is different on Android is [below](#on-an-android-emulator)):
-
-1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
-   and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
-   download cache when it is there (otherwise about 160 MB are downloaded once).
-2. Metro starts in your working tree with `STORYBOOK_ENABLED=true`, Expo Go opens the bundle, and
-   every story is selected through Storybook's channel server and screenshotted once two frames
-   match, in each appearance (`--themes`, `light` and `dark` only).
-3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
-   symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
-   are cached per commit, themes, device and iOS version, and used again only while these are the
-   same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
-   `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
-   (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
-   the repository, its Expo SDK, and the versions of Expo Go and storydiff. Nothing else is noticed,
-   such as an `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
-4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
-   that storydiff booted is shut down. One that was running already keeps running.
-
-What differs from web:
-
-- **Only screenshots.** There is no rendered story and no live story in the report, so the compare
-  view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
-  report's first line names each device and its version, and images are sized by the device's
-  scale (3 on current iPhones).
-- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
-  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
-  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
-  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
-  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
-  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
-  store a report per run, leave them out.
-- **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
-  [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
-  contrast, accessible names and touch target size, with the issues outlined on the screenshot.
-  Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
-  reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
-  place of `a11y`.
-- **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
-  that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
-  and below the story are cut off, but for 32 to 64 points. So a change of only that empty space beyond
-  them does not show. A story that draws nothing keeps the whole height between the bars, and one with
-  `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
-  2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
-  the decorator shows every story as changed, once.
-- **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
-  lays the story out that high, so that its header, tab bar and sticky titles are in the picture
-  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on
-  the screen when it scrolls in a view of a fixed height, has a `Modal` open, would be higher than
-  20,000 pixels, gets more rows while it is photographed, or keeps clear of the status bar itself (with
-  the insets of its own `SafeAreaProvider`, or `contentInsetAdjustmentBehavior="automatic"`).
-
-Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
-10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
-simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
-bundling and Expo Go starting; a screenshot takes about half a second.
-
-#### On an Android emulator
-
-- **The virtual device** needs Android 12 or newer.
-- **The emulator** is started without a window, with software rendering and without a snapshot, and is
-  stopped at the end. One that runs already is used as it is, and keeps running.
-- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
-  signal, no notifications), and animations and error dialogs are turned off. All of it, and the
-  appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
-- **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
-  every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
-  each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
-  would open the bundle it has instead of the new one: a login or project list in it is lost.
-- **The base screenshots** are used again only on the same virtual device, system image, screen size,
-  density and renderer. An emulator you started with your graphics card has another renderer than one
-  storydiff starts, so its base is taken anew.
-- **In `--json`** the `udid` of the device is its adb serial, and `scale` is its density over 160
-  (2.625 on a Pixel 7).
-
-#### On an Android phone
-
-Allow USB debugging on it (Android 12 or newer), connect it, and name it: `--device R58M123`. It works for
-React Native stories and for those of an [Android app](#ios-and-android-apps).
-
-- **Keep it unlocked, connected and charging, and do not use it** during the run: whatever is on the screen
-  would be in a screenshot of React Native stories.
-- **Its settings** are changed for the run and put back as for an emulator: the status bar, animations, the
-  appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,
-  storydiff prints the command that puts them back. It prints the same command at the start, for a run that
-  is killed.
-- **Expo Go keeps its data.** The one for the app's Expo SDK is installed when the phone has none. storydiff
-  does not replace another version, as that would delete the data: it says so and stops. The app of each
-  side gets an empty storage of its own, so your own project's is not touched.
-- **An Android app that is on the phone** is replaced by the build of each side, and an older build can damage
-  the data of a newer one: see "Your app on the device" [below](#ios-and-android-apps).
-- **The status bar** has to know Android's demo mode, or its clock would be in the screenshots. storydiff
-  says so when a phone's does not.
-- **The base screenshots** are taken anew when the phone's text size, bold text, language, clock format,
-  wallpaper color or navigation bar has changed, and after an update of its Android or of Expo Go.
-
 ### iOS and Android apps
 
 The same command compares the stories of a SwiftUI or a Jetpack Compose app. They are written with
@@ -841,6 +695,152 @@ exec npx storydiff-cli HEAD --review --build-command "npm run build-storybook"
 With [Husky](https://typicode.github.io/husky/) put the `npx` line in `.husky/pre-push` or
 `.husky/pre-commit`. A rejection makes the hook fail, so `git commit` or `git push` stops and the
 reasons are printed where the agent or you can read them. Skip a hook once with `--no-verify`.
+
+## React Native stories
+
+In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
+the [CLI](#local-preview) captures the stories on an iPhone simulator or an Android emulator instead of in
+Chromium, and so does [the action](#ios-android-and-react-native):
+
+```sh
+cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
+npx storydiff-cli                # on the iPhone 18 Pro Max simulator
+npx storydiff-cli --device "iPhone 17"
+npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
+npx storydiff-cli --device "iPhone 17,iPhone 16,Pixel_9_API_36"   # on several, in one report
+npx storydiff-cli --review --json
+```
+
+The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
+`--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
+Android SDK with its Emulator and a virtual device), an app that runs in
+Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
+requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
+
+| Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                                                     |
+| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. Several with commas between them. See [Which device](#which-device). |
+| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                                                      |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                                                               |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                                                                 |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                                                            |
+
+### Which device
+
+The name says whether it is an iPhone or an Android device. If both have the same name, the iPhone is
+used; the serial (`emulator-5554`) then names the Android one.
+
+- **Without `--device`** it is the iPhone 18 Pro Max on macOS. When that is not installed, it is the
+  newest Pro Max, else the newest iPhone, and a warning says which. On Linux and Windows, which have no
+  iPhone simulators, it is the Android emulator that runs, else the first virtual device.
+- **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
+  have. storydiff never creates, wipes or deletes one.
+- **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
+  its time, and one that cannot be used stops the run when its turn comes. The base is checked out once,
+  and its screenshots are cached for each device. The report has one row per story, with a device switch
+  next to the theme switch (or press <kbd>P</kbd>), and one decision covers the story on all of them.
+  `--os` is not for a list with an Android device: name the iPhone by its UDID there.
+- **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
+  `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
+- **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
+  Studio puts it (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`).
+
+How a run goes (what is different on Android is [below](#on-an-android-emulator)):
+
+1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
+   and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
+   download cache when it is there (otherwise about 160 MB are downloaded once).
+2. Metro starts in your working tree with `STORYBOOK_ENABLED=true`, Expo Go opens the bundle, and
+   every story is selected through Storybook's channel server and screenshotted once two frames
+   match, in each appearance (`--themes`, `light` and `dark` only).
+3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
+   symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
+   are cached per commit, themes, device and iOS version, and used again only while these are the
+   same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
+   `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
+   (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
+   the repository, its Expo SDK, and the versions of Expo Go and storydiff. Nothing else is noticed,
+   such as an `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
+4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
+   that storydiff booted is shut down. One that was running already keeps running.
+
+What differs from web:
+
+- **Only screenshots.** There is no rendered story and no live story in the report, so the compare
+  view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
+  report's first line names each device and its version, and images are sized by the device's
+  scale (3 on current iPhones).
+- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
+  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
+  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
+  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
+  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
+  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
+  store a report per run, leave them out.
+- **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
+  [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
+  contrast, accessible names and touch target size, with the issues outlined on the screenshot.
+  Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
+  reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
+  place of `a11y`.
+- **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
+  that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
+  and below the story are cut off, but for 32 to 64 points. So a change of only that empty space beyond
+  them does not show. A story that draws nothing keeps the whole height between the bars, and one with
+  `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
+  2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
+  the decorator shows every story as changed, once.
+- **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
+  lays the story out that high, so that its header, tab bar and sticky titles are in the picture
+  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on
+  the screen when it scrolls in a view of a fixed height, has a `Modal` open, would be higher than
+  20,000 pixels, gets more rows while it is photographed, or keeps clear of the status bar itself (with
+  the insets of its own `SafeAreaProvider`, or `contentInsetAdjustmentBehavior="automatic"`).
+
+Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
+10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
+simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
+bundling and Expo Go starting; a screenshot takes about half a second.
+
+### On an Android emulator
+
+- **The virtual device** needs Android 12 or newer.
+- **The emulator** is started without a window, with software rendering and without a snapshot, and is
+  stopped at the end. One that runs already is used as it is, and keeps running.
+- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
+  signal, no notifications), and animations and error dialogs are turned off. All of it, and the
+  appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
+- **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
+  every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
+  each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
+  would open the bundle it has instead of the new one: a login or project list in it is lost.
+- **The base screenshots** are used again only on the same virtual device, system image, screen size,
+  density and renderer. An emulator you started with your graphics card has another renderer than one
+  storydiff starts, so its base is taken anew.
+- **In `--json`** the `udid` of the device is its adb serial, and `scale` is its density over 160
+  (2.625 on a Pixel 7).
+
+### On an Android phone
+
+Allow USB debugging on it (Android 12 or newer), connect it, and name it: `--device R58M123`. It works for
+React Native stories and for those of an [Android app](#ios-and-android-apps).
+
+- **Keep it unlocked, connected and charging, and do not use it** during the run: whatever is on the screen
+  would be in a screenshot of React Native stories.
+- **Its settings** are changed for the run and put back as for an emulator: the status bar, animations, the
+  appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,
+  storydiff prints the command that puts them back. It prints the same command at the start, for a run that
+  is killed.
+- **Expo Go keeps its data.** The one for the app's Expo SDK is installed when the phone has none. storydiff
+  does not replace another version, as that would delete the data: it says so and stops. The app of each
+  side gets an empty storage of its own, so your own project's is not touched.
+- **An Android app that is on the phone** is replaced by the build of each side, and an older build can damage
+  the data of a newer one: see "Your app on the device" [below](#ios-and-android-apps).
+- **The status bar** has to know Android's demo mode, or its clock would be in the screenshots. storydiff
+  says so when a phone's does not.
+- **The base screenshots** are taken anew when the phone's text size, bold text, language, clock format,
+  wallpaper color or navigation bar has changed, and after an update of its Android or of Expo Go.
 
 ## Approving / revoking
 
