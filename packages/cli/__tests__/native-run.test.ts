@@ -57,11 +57,8 @@ describe('the note on accessibility', () => {
 });
 
 describe('sharedFile', () => {
-  it('finds a file outside of the package', () => {
-    assert.equal(
-      sharedFile('actions/react-native/scripts/capture'),
-      path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts'),
-    );
-    assert.throws(() => sharedFile('actions/react-native/scripts/nothing'), /storydiff is incomplete/);
+  it('finds a capture script', () => {
+    assert.equal(sharedFile('react-native/capture'), path.resolve(import.meta.dirname, '../src/native/react-native/capture.ts'));
+    assert.throws(() => sharedFile('react-native/nothing'), /storydiff is incomplete/);
   });
 });

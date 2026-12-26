@@ -28,20 +28,12 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
-import {
-  checkManifest,
-  clearOutputs,
-  findStoryImport,
-  lastLines,
-  parseThemes,
-  progress,
-  stopWithParent,
-} from '../../../packages/native-core/scripts/capture-common.ts';
-import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
-import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { messageOf } from '../../errors.ts';
+import { attempt, Failure, runMain } from '../../runtime.ts';
+import { checkManifest, clearOutputs, findStoryImport, lastLines, parseThemes, progress, stopWithParent } from '../capture-common.ts';
+import { scriptArgs, splitArgs } from '../lib.ts';
 import { buildApks, findApks } from './apks.ts';
+import { adbExecutable } from './device.ts';
 import { copyScreenshots, installApks, runTest, testRunner } from './instrument.ts';
 
 const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';

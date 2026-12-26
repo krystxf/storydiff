@@ -21,7 +21,7 @@ export const captureApp = Effect.fnUntraced(function* (
   const { env, native, themes } = settings;
   const { scheme, project, module, variant, test } = native.app;
   yield* resetFolder(out);
-  const script = yield* attempt(() => sharedFile(`actions/${platform}/scripts/capture`));
+  const script = yield* attempt(() => sharedFile(`${platform}/capture`));
   const sdk = platform === 'android' && (yield* findSdk());
   const options = sdk
     ? { module, variant }

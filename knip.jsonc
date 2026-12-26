@@ -4,14 +4,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // #react/* is where packages/ui/components.json tells shadcn's CLI to put a component.
-  // runtime.ts is the same file in the CLI and in native-core, and each uses only a part of it.
-  "ignoreIssues": { "packages/ui/package.json": ["subpaths"], "packages/{cli/src,native-core/scripts}/runtime.ts": ["exports", "types"] },
+  "ignoreIssues": { "packages/ui/package.json": ["subpaths"] },
   "workspaces": {
     ".": {
-      // The CLI runs these by path. A package.json there only marks them as ES modules, so they are
-      // files of the root.
-      "entry": ["actions/*/scripts/capture.ts"],
-      "project": ["actions/*/scripts/**/*.ts"],
       // The git hooks run lint-staged and commitlint. They are plain hooks, not husky's, so knip's
       // husky plugin is turned on by hand to read them.
       "husky": { "config": [".husky/pre-commit", ".husky/commit-msg"] },
@@ -34,7 +29,8 @@
       // what npm does not install with the CLI, such as the viewer's React.
       "entry": [
         "src/cli.ts!",
-        "src/native-a11y/{probe,story}.ts!", // story.ts: the React Native capture, built to dist/native, imports it
+        "src/native-a11y/probe.ts!",
+        "src/native/{*/capture,simctl,android/device}.ts!", // the CLI runs or loads them by path
         "src/{status,capture,diff,merge-reports,html-report,evaluate,review-slot}.ts!",
         "__tests__/**/*.test.ts",
         "__tests__/fixture/build.ts",
@@ -45,11 +41,6 @@
       "ignoreDependencies": ["sharp!"], // optional: the report is made without it
     },
     "packages/cli/__tests__/react": {},
-    "packages/native-core": {
-      // The CLI loads simulators.ts and android.ts by path.
-      "entry": ["scripts/{simulators,android}.ts", "__tests__/*.test.ts"],
-      "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
-    },
     "packages/typescript-config": {},
     "packages/ui": {
       // The entries are the package's exports, and the stories, which apps/storybook loads.

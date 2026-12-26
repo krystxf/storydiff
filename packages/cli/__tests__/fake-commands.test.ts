@@ -8,7 +8,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Schedule from 'effect/Schedule';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { output, outputBytes } from '../scripts/runtime.ts';
+import { output, outputBytes } from '../src/runtime.ts';
 import { fakeCommands } from './fake-commands.ts';
 
 const booted = output('adb', ['shell', 'getprop', 'sys.boot_completed']).pipe(

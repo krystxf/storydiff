@@ -1,7 +1,5 @@
-// The code of the native flow outside this package: the capture scripts (actions/*/scripts/capture)
-// and the helpers for simulators and emulators (packages/native-core/scripts/{simulators,android}).
-// They are not copied here. From a checkout they are used where they are; the npm package's build
-// compiles them into dist/native (tsconfig.native.json), laid out as in the repository.
+// The files of this folder that the native flow finds by path: the capture scripts, and the helpers
+// for simulators and emulators.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +30,7 @@ export type Simulator = {
   runtime: string;
 } & SimDevice;
 
-/** What packages/native-core/scripts/simulators exports (its types cannot be imported: it is outside this package). */
+/** What simctl.ts exports. */
 export type SimulatorsModule = {
   version: (s: string) => number[];
   compareVersions: (a: number[], b: number[]) => number;
@@ -41,7 +39,7 @@ export type SimulatorsModule = {
   STATUS_BAR_OVERRIDE: readonly string[];
 };
 
-/** What packages/native-core/scripts/android exports for a device that has booted. */
+/** What android/device.ts exports for a device that has booted. */
 export type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
   pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
@@ -53,15 +51,9 @@ export type AndroidModule = {
   DEMO_MODE: string;
 };
 
-/** The repository root from a checkout (src/native), dist/native in the npm package. */
-function sharedRoot(): string {
-  const here = import.meta.dirname;
-  return path.extname(import.meta.filename) === '.ts' ? path.resolve(here, '../../../..') : here;
-}
-
-/** The file of a shared module, e.g. `actions/react-native/scripts/capture`: TypeScript from a checkout, compiled in the npm package. */
+/** The file of a shared module, e.g. `react-native/capture`: TypeScript from a checkout, compiled in the npm package. */
 export function sharedFile(module: string): string {
-  const file = path.join(sharedRoot(), module) + path.extname(import.meta.filename);
+  const file = path.join(import.meta.dirname, module) + path.extname(import.meta.filename);
   if (!fs.existsSync(file)) throw new Error(`storydiff is incomplete: ${file} is missing. Reinstall storydiff-cli.`);
   return file;
 }
@@ -82,5 +74,5 @@ export const load = <Module>(name: string, isModule: (module: unknown) => module
     },
     catch: (cause) => new Failure({ message: messageOf(cause), cause }),
   });
-export const loadSimulators = load('packages/native-core/scripts/simulators', isSimulators);
-export const loadAndroid = load('packages/native-core/scripts/android', isAndroid);
+export const loadSimulators = load('simctl', isSimulators);
+export const loadAndroid = load('android/device', isAndroid);

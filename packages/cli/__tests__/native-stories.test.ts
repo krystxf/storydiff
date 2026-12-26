@@ -1,4 +1,4 @@
-// The stories of a React Native capture pass (actions/react-native/scripts/stories.ts) on a fake
+// The stories of a React Native capture pass (src/native/react-native/stories.ts) on a fake
 // device, with a fake of the checks, which ask the app where the story on screen is. A whole pass
 // with an app that says nothing is in packages/cli/__tests__/native-capture.test.ts.
 
@@ -15,8 +15,8 @@ import { WebSocketConstructor } from 'effect/socket/Socket';
 import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
-import { captureStories } from '../../../actions/react-native/scripts/stories.ts';
-import { png, run, tempDir } from './helpers.ts';
+import { captureStories } from '../src/native/react-native/stories.ts';
+import { png, run, tempDir } from './native-helpers.ts';
 
 type A11y = Parameters<typeof captureStories>[1]['a11y'];
 

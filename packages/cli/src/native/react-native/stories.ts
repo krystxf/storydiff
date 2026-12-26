@@ -7,9 +7,10 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
-import type { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
-import { storyFiles } from '../../../packages/cli/src/story-file.ts';
-import type { parseThemes, Theme } from '../../../packages/native-core/scripts/capture-common.ts';
+import type { nativeA11yRun } from '../../native-a11y/story.ts';
+import { attempt, Failure } from '../../runtime.ts';
+import { storyFiles } from '../../story-file.ts';
+import type { parseThemes, Theme } from '../capture-common.ts';
 import {
   decodePng,
   encodePng,
@@ -20,19 +21,12 @@ import {
   type Platform,
   type Story,
   type StorybookIndex,
-} from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
-import {
-  appearanceUnchanged,
-  sameScreenCheck,
-  storyList,
-  stuckScreenMessage,
-  STUCK_SCREEN_FILE,
-} from '../../../packages/native-core/scripts/same-screen.ts';
+} from '../lib.ts';
 import { MAX_RECOVERIES, storybookApp, type App } from './app.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
 import type { Metro } from './metro.ts';
+import { appearanceUnchanged, sameScreenCheck, storyList, stuckScreenMessage, STUCK_SCREEN_FILE } from './same-screen.ts';
 import { frameKey, isSameFrame, storyScreenshot } from './screen.ts';
 
 /**

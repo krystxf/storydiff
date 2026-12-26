@@ -18,7 +18,7 @@ research is kept below the first sections, because it is why the checks are buil
    `RCTMultilineTextInputView`, `AndroidTextInput`) are not either: TextInput adds Pressability
    to focus on press.
 
-2. **In capture** (`actions/react-native/scripts/capture.ts`), `story.ts` asks right after each
+2. **In capture** (`src/native/react-native/capture.ts`), `story.ts` asks right after each
    screenshot has settled (`collect.ts` is the WebSocket client), `check.ts` checks the tree against
    the screenshot, and that is then cut to the rows the story draws in. When the story scrolls,
    `story.ts` first asks the app to lay it out as high as its content, photographs it in parts as the

@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { safeId as nativeSafeId } from '../../native-core/scripts/story-key.ts';
 import { safeId, storyKey } from '../src/lib.ts';
+import { safeId as nativeSafeId } from '../src/native/story-key.ts';
 import { buildStorybook, corner, manifestOf, ok, reportOf, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-story-ids-');
@@ -34,7 +34,7 @@ describe('story ids that are not filename-safe', () => {
     assert.notEqual(safeId(`${long}b`), safeId(`${long}c`));
   });
 
-  it('names them the same in native-core, which has its own copy of safeId()', () => {
+  it('names them the same in story-key.ts, which has its own copy of safeId()', () => {
     // The React Native capture names files with the copy, the CLI's diff with this one.
     const ids = [
       'button--primary',

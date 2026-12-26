@@ -49,16 +49,16 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schedule from 'effect/Schedule';
 import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
-import { freePort } from '../../../packages/cli/src/free-port.ts';
-import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
-import { lastLines, parseThemes, stopWithParent } from '../../../packages/native-core/scripts/capture-common.ts';
-import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
-import { isPlatform, parseJson, scriptArgs, storybookIndexSchema, type Platform } from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
-import { STUCK_SCREEN_FILE } from '../../../packages/native-core/scripts/same-screen.ts';
+import { messageOf } from '../../errors.ts';
+import { freePort } from '../../free-port.ts';
+import { nativeA11yRun } from '../../native-a11y/story.ts';
+import { attempt, Failure, runMain } from '../../runtime.ts';
+import { lastLines, parseThemes, stopWithParent } from '../capture-common.ts';
+import { isPlatform, parseJson, scriptArgs, storybookIndexSchema, type Platform } from '../lib.ts';
 import { storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
 import { MetroExited, portInUse, startMetro } from './metro.ts';
+import { STUCK_SCREEN_FILE } from './same-screen.ts';
 import { captureStories } from './stories.ts';
 
 const USAGE =

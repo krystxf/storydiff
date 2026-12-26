@@ -5,8 +5,8 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { progress, runLogged, shellQuote as quote, type Progress } from '../../../packages/native-core/scripts/capture-common.ts';
-import { Failure } from '../../../packages/native-core/scripts/runtime.ts';
+import { Failure } from '../../runtime.ts';
+import { progress, runLogged, shellQuote as quote, type Progress } from '../capture-common.ts';
 
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;

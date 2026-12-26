@@ -5,9 +5,9 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import { PNG } from 'pngjs';
 
-import { messageOf } from './errors.ts';
+import { messageOf } from '../errors.ts';
+import { attempt, Failure } from '../runtime.ts';
 import { PLATFORMS } from './platforms.ts';
-import { attempt, Failure } from './runtime.ts';
 
 export * from './platforms.ts';
 export * from './story-key.ts';

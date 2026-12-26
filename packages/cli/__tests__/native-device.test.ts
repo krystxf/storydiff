@@ -13,9 +13,7 @@ import { before, describe, it } from 'node:test';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
-import * as realAndroid from '../../native-core/scripts/android.ts';
-import * as realSimulators from '../../native-core/scripts/simulators.ts';
+import * as realAndroid from '../src/native/android/device.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
 import {
   isAndroid,
@@ -26,7 +24,9 @@ import {
   type SimctlDevices,
   type SimulatorsModule,
 } from '../src/native/shared.ts';
+import * as realSimulators from '../src/native/simctl.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
+import { fakeCommands } from './fake-commands.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
 
@@ -66,7 +66,7 @@ describe('a shared module', () => {
       path.join(dir, 'android.ts'),
       'export const readyDevices = 1, pinScreen = () => {}, keepScreen = () => {}, DEMO_MODE = "";',
     );
-    const name = path.relative(path.resolve(import.meta.dirname, '../../..'), path.join(dir, 'android'));
+    const name = path.relative(path.join(import.meta.dirname, '../src/native'), path.join(dir, 'android'));
     await assert.rejects(runEffect(load(name, isAndroid)), /storydiff is incomplete: .* is of another version\. Reinstall storydiff-cli\./);
   });
 });

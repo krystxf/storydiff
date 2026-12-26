@@ -1,8 +1,5 @@
 // How a script of storydiff runs as an Effect program: what it can use, how it fails, how a signal
 // stops it, and how it runs another command.
-//
-// packages/cli/src and packages/native-core/scripts have the same file: neither package depends on the
-// other. A test fails when they differ.
 
 // Not @effect/platform-node, which is the same for these and brings a Redis client along.
 import * as NodeChildProcessSpawner from '@effect/platform-node-shared/NodeChildProcessSpawner';

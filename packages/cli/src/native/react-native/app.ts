@@ -9,9 +9,9 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 
-import type { Theme } from '../../../packages/native-core/scripts/capture-common.ts';
-import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
-import type { Story } from '../../../packages/native-core/scripts/lib.ts';
+import { messageOf } from '../../errors.ts';
+import type { Theme } from '../capture-common.ts';
+import type { Story } from '../lib.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
 import { portInUse, type Metro } from './metro.ts';

@@ -10,7 +10,7 @@ import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schedule from 'effect/Schedule';
 
-import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure } from '../../runtime.ts';
 
 export const portInUse = (port: number): Effect.Effect<boolean> =>
   Effect.callback((resume) => {

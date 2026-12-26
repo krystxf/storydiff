@@ -11,9 +11,9 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
-import { isTheme, type Theme } from '../../../packages/native-core/scripts/capture-common.ts';
-import { output, outputBytes, type CommandFailed, type NodeServices } from '../../../packages/native-core/scripts/runtime.ts';
+import { output, outputBytes, type CommandFailed, type NodeServices } from '../../runtime.ts';
+import { adbExecutable } from '../android/device.ts';
+import { isTheme, type Theme } from '../capture-common.ts';
 
 type OnDevice<A> = Effect.Effect<A, CommandFailed | PlatformError, NodeServices>;
 

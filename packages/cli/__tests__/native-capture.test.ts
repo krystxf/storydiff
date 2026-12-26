@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-unsafe-assignment */
-// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, against a
+// The React Native capture script (src/native/react-native/capture.ts) for one pass, against a
 // fake Expo app on a fake simulator (fake-device.ts). The CLI around it is in native-ios.test.ts and
 // the native-android-*.test.ts files.
 
@@ -15,7 +15,7 @@ import { captureNative, nativeCaptureFailure, nativeOptions } from '../src/nativ
 import { fakeDevice, log, runNode, story, STORIES, type FakeDevice, type Scenario } from './fake-device.ts';
 import { isRunning, runEffect, type Result } from './helpers.ts';
 
-const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
+const capture = path.resolve(import.meta.dirname, '../src/native/react-native/capture.ts');
 
 type Pass = Result & {
   out: string;

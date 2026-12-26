@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { tempDir } from './helpers.ts';
+import { tempDir } from './native-helpers.ts';
 
 const ENTRY = { title: 'UI/Button', name: 'Primary', theme: 'light', file: 'button--primary__light.png' };
 const manifest = (platform: string): string => JSON.stringify([{ id: 'button--primary', ...ENTRY, platform }]);
@@ -22,7 +22,7 @@ function write(file: string, text: string | Buffer, mode = 0o644): void {
 }
 
 function run(platform: 'ios' | 'android', app: App, args: string[], env: NodeJS.ProcessEnv) {
-  const script = path.join(import.meta.dirname, `../../../actions/${platform}/scripts/capture.ts`);
+  const script = path.join(import.meta.dirname, `../src/native/${platform}/capture.ts`);
   const res = spawnSync(
     process.execPath,
     ['--disable-warning=ExperimentalWarning', script, '--app-dir', app.dir, '--out', app.out, '--themes', 'light', ...args],
@@ -147,7 +147,7 @@ echo 'Testing failed:'; echo '	App.swift: no such module'; echo '** TEST FAILED 
   it('stops xcodebuild when it is stopped', async () => {
     const app = iosApp(`trap 'echo stopped > "$0.log"; exit 1' TERM
 echo 'Testing started'; while :; do sleep 0.1; done`);
-    const script = path.join(import.meta.dirname, '../../../actions/ios/scripts/capture.ts');
+    const script = path.join(import.meta.dirname, '../src/native/ios/capture.ts');
     const args = ['--app-dir', app.dir, '--out', app.out, '--device-id', 'UDID', '--scheme', 'App'];
     const capturing = spawn(process.execPath, [script, ...args], { env: { PATH: app.bin }, stdio: ['ignore', 'pipe', 'ignore'] });
     for await (const chunk of capturing.stdout.setEncoding('utf8')) {

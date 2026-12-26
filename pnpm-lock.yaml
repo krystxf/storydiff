@@ -445,31 +445,6 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
 
-  packages/native-core:
-    dependencies:
-      '@effect/platform-node-shared':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      pngjs:
-        specifier: ^7.0.0
-        version: 7.0.0
-    devDependencies:
-      '@storydiff/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@types/node':
-        specifier: ^22.20.8
-        version: 22.20.8
-      '@types/pngjs':
-        specifier: ^6.0.5
-        version: 6.0.5
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
   packages/typescript-config: {}
 
   packages/ui:

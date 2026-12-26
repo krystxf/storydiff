@@ -7,7 +7,7 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import type { Scope } from 'effect/Scope';
 
-import { parseJson } from './lib.ts';
+import { parseJson } from '../lib.ts';
 
 /** The Android SDK folder (ANDROID_HOME, else ANDROID_SDK_ROOT), or '' when neither is set. */
 export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {

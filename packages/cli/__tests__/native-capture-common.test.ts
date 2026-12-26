@@ -8,9 +8,17 @@ import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { checkManifest, clearOutputs, findStoryImport, parseThemes, progress, runLogged, shellQuote } from '../scripts/capture-common.ts';
+import {
+  checkManifest,
+  clearOutputs,
+  findStoryImport,
+  parseThemes,
+  progress,
+  runLogged,
+  shellQuote,
+} from '../src/native/capture-common.ts';
 import { fakeCommands } from './fake-commands.ts';
-import { run, tempDir } from './helpers.ts';
+import { run, tempDir } from './native-helpers.ts';
 
 test('parseThemes: light and dark only, default both', () => {
   assert.deepEqual(parseThemes(undefined), ['light', 'dark']);

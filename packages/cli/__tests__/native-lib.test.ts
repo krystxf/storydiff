@@ -9,11 +9,27 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../scripts/android.ts';
-import { ignoredStoryNames, listStories, manifestEntrySchema, parseJson, safe, splitArgs, storybookIndexSchema } from '../scripts/lib.ts';
-import type { Failure } from '../scripts/runtime.ts';
-import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
-import { run, tempDir } from './helpers.ts';
+import {
+  DEMO_MODE,
+  ANIMATION_SCALES,
+  adbExecutable,
+  keepScreen,
+  pinScreen,
+  readyDevices,
+  variantApks,
+} from '../src/native/android/device.ts';
+import {
+  ignoredStoryNames,
+  listStories,
+  manifestEntrySchema,
+  parseJson,
+  safe,
+  splitArgs,
+  storybookIndexSchema,
+} from '../src/native/lib.ts';
+import { iosSimulators, runtimeName, version } from '../src/native/simctl.ts';
+import type { Failure } from '../src/runtime.ts';
+import { run, tempDir } from './native-helpers.ts';
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
   assert.deepEqual(splitArgs(''), []);

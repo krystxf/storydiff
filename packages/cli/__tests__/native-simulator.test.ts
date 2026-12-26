@@ -13,10 +13,10 @@ import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
 import { takeLock, type LockHeld } from '../src/lock.ts';
 import { deviceScale, listDevices, prepareDevice, type Device } from '../src/native/simulator.ts';
 import type { Failure } from '../src/runtime.ts';
+import { fakeCommands } from './fake-commands.ts';
 import { tempDir } from './helpers.ts';
 
 const sims = { STATUS_BAR_OVERRIDE: ['--time', '9:41'] };

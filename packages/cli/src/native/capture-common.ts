@@ -15,10 +15,10 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
-import { messageOf } from './errors.ts';
+import { messageOf } from '../errors.ts';
+import { STOP_TIMEOUT } from '../runtime.ts';
 import { manifestEntrySchema, type ManifestEntry } from './lib.ts';
 import { PLATFORM_LABEL, type Platform } from './platforms.ts';
-import { STOP_TIMEOUT } from './runtime.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 

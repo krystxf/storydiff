@@ -7,9 +7,9 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 
-import { nodeServices, type NodeServices } from '../scripts/runtime.ts';
+import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
-export function tempDir(prefix = 'native-core-'): string {
+export function tempDir(prefix = 'storydiff-native-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
