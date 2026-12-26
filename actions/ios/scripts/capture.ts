@@ -168,7 +168,7 @@ const capture = Effect.gen(function* () {
   );
 
   if (problems.length) {
-    const uploaded = process.env.GITHUB_ACTIONS ? ' (uploaded with the result bundle as the storydiff-ios-logs-… artifact)' : '';
+    const uploaded = process.env.GITHUB_ACTIONS ? ' (uploaded with the result bundle as an artifact of this run)' : '';
     return yield* new Failure({
       message: [
         ...problems.map((p) => `✗ ${p}`),
