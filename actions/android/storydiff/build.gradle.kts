@@ -28,6 +28,7 @@ dependencies {
     api("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.activity:activity-compose:1.12.4") // BackHandler in StoryBrowser
+    testImplementation("junit:junit:4.13.2")
 }
 
 publishing {

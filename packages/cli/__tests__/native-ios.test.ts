@@ -8,7 +8,8 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import type { Report } from '../src/report.ts';
-import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff, type AppResult } from './fake-device.ts';
+import type { JsonResult } from '../src/run-result.ts';
+import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff } from './fake-device.ts';
 import { gitIn, isRunning, type Result } from './helpers.ts';
 
 // A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
@@ -165,7 +166,7 @@ setInterval(() => {}, 1000);`,
       assert.equal(r.status, 1, log(r));
       assert.match(r.stderr, /Writing the HTML report failed/);
       assert.equal(r.stderr.includes('pass --no-unchanged-screenshots'), isHinted, r.stderr);
-      const json = JSON.parse(r.stdout) as { report?: string; reportJson: string; totals: Report['totals']; warnings: string[] };
+      const json = JSON.parse(r.stdout) as JsonResult;
       assert.equal(json.report, undefined);
       assert.equal(json.totals.unchanged, stories.length);
       assert.ok(fs.existsSync(json.reportJson));
@@ -186,7 +187,7 @@ setInterval(() => {}, 1000);`,
       r.stderr,
       /· 1 not captured\n\n! Not compared: 1 screenshot could not be taken\n {2}✗ Button › Primary \[iPhone 18 Pro Max light\]/,
     );
-    const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
+    const { errors } = JSON.parse(r.stdout) as JsonResult;
     assert.deepEqual(
       errors.map((e) => e.key),
       [`${gone}__iPhone-18-Pro-Max__light`],
@@ -202,8 +203,8 @@ describe('storydiff on an iOS app', { concurrency: true, skip: process.platform 
     becomeApp(dev, IOS_APP);
     const r = await storydiff(dev, ['--json', '--test', 'AppTests/Stories']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as AppResult;
-    assert.deepEqual([json.platform, json.devices.map((d) => d.name)], ['ios', ['iPhone 18 Pro Max']]);
+    const json = JSON.parse(r.stdout) as JsonResult;
+    assert.deepEqual([json.platform, json.devices?.map((d) => d.name)], ['ios', ['iPhone 18 Pro Max']]);
     assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
     assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility is checked only for web and React Native stories.' });
     const [head, base] = buildsOf(dev);

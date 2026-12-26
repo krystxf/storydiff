@@ -65,12 +65,9 @@ describe('the list of simulators', () => {
 
   it('gives the scale of a screen, and 3 when simctl prints something else', async () => {
     const type = 'iPhone-17';
-    const devices = { 'iOS-26-5': [{ udid: UDID, name: 'iPhone 17', state: 'Booted', deviceTypeIdentifier: type }] };
     const scale = (devicetypes: unknown) => {
-      const commands = fakeCommands((command, _simctl, _list, what) =>
-        command === 'plutil' ? { stdout: '2' } : { stdout: JSON.stringify(what === 'devices' ? { devices } : { devicetypes }) },
-      );
-      return deviceScale(UDID).pipe(Effect.provide(commands), Effect.runPromise);
+      const commands = fakeCommands((command) => ({ stdout: command === 'plutil' ? '2' : JSON.stringify({ devicetypes }) }));
+      return deviceScale(type).pipe(Effect.provide(commands), Effect.runPromise);
     };
     assert.equal(await scale([{ identifier: type, bundlePath: '/iPhone 17.simdevicetype' }]), 2);
     assert.equal(await scale([{ identifier: type }]), 3);

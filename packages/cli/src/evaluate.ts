@@ -111,7 +111,7 @@ const review = Effect.fnUntraced(function* (gh: GitHub, report: CheckedReport) {
   const own = reportComments(comments, me);
   const { baseRef, isPrivate } = yield* gh.pullRequest;
   const others = comments.filter((c) => !own.includes(c));
-  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
+  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report, others, baseRef) };
 });
 
 /** The build of the report's own HTML report; undefined when it has none, or an older version made it. */
@@ -144,7 +144,7 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
       `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
     );
   }
-  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(gh, report);
+  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report) } : yield* review(gh, report);
   const latestBuild = hasChanges(report) ? newestBuild(pull, report, own) : undefined;
   if (latestBuild) report.htmlReportUrl = latestBuild.url;
   const { body, state, description } = yield* attempt(() =>

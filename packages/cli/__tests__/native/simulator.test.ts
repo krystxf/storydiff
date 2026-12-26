@@ -18,7 +18,9 @@ import { describe, it } from 'node:test';
 
 import { loadSimulators } from '../../src/native/shared.ts';
 import { listDevices, resolveDevice, simulatorProblem } from '../../src/native/simulator.ts';
-import { runEffect, script, tempDir } from '../helpers.ts';
+import type { Report } from '../../src/report.ts';
+import type { JsonResult } from '../../src/run-result.ts';
+import { readJson, runEffect, script, tempDir } from '../helpers.ts';
 
 const appDir = process.env.STORYDIFF_RN_APP ? path.resolve(process.env.STORYDIFF_RN_APP) : '';
 const wanted = process.env.STORYDIFF_RN_DEVICE || undefined;
@@ -45,16 +47,6 @@ const hasProbe = ['tsx', 'ts', 'jsx', 'js'].some((ext) => {
   return fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('storydiff-cli/react-native');
 });
 
-type Run = {
-  platform: string;
-  devices: { name: string; os: string; scale: number }[];
-  totals: Record<'changed' | 'added' | 'removed' | 'unchanged', number>;
-  report: string;
-  reportJson: string;
-  accessibility?: { checked: boolean; reason: string };
-  a11y?: { stories: number; violations: number; new: number; issues: { rule: string; isNew: boolean; targets: string[] }[] };
-};
-
 const booted = async (): Promise<string[]> =>
   Object.values((await runEffect(listDevices())).devices)
     .flat()
@@ -72,25 +64,23 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
     before = await booted();
     const r = cli('--no-cache');
     assert.equal(r.status, 0, r.stderr);
-    const json = JSON.parse(r.stdout) as Run;
+    const json = JSON.parse(r.stdout) as JsonResult;
     assert.equal(json.platform, 'react-native');
-    for (const device of json.devices) {
+    for (const device of json.devices ?? []) {
       assert.match(device.os, /^iOS \d+/);
       assert.ok(device.scale >= 2);
     }
     const stories = Object.values(json.totals).reduce((a, b) => a + b, 0);
     assert.ok(stories > 0, 'no stories');
     assert.equal(json.totals.added + json.totals.removed, 0, r.stderr); // base and head list the same stories
-    assert.ok(fs.existsSync(json.report));
+    assert.ok(json.report && fs.existsSync(json.report));
     if (hasProbe) {
       // The app answered: results as for the web, storydiff's own rules, each element on the screenshot.
       assert.equal(json.accessibility, undefined, r.stderr);
       assert.ok(json.a11y, 'no accessibility results');
       assert.equal(json.a11y.new, 0, 'base and head are the same commit: nothing is new');
       for (const issue of json.a11y.issues) assert.match(issue.rule, /^native-/);
-      const report = JSON.parse(fs.readFileSync(json.reportJson, 'utf8')) as {
-        items: { a11y?: { violations: { nodes: { rect?: { x: number; y: number; width: number; height: number } }[] }[] } }[];
-      };
+      const report = readJson<Report>(json.reportJson);
       const rects = report.items.flatMap((i) => i.a11y?.violations.flatMap((v) => v.nodes.map((n) => n.rect)) ?? []);
       // Without a violation the check below would pass on nothing: the app must have one to box.
       assert.ok(rects.length > 0, 'no violation to check the boxes of: the app needs at least one accessibility issue');
@@ -110,7 +100,7 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
   it('says that nothing was checked with --no-a11y', () => {
     const r = cli('--no-a11y');
     assert.equal(r.status, 0, r.stderr);
-    const json = JSON.parse(r.stdout) as Run;
+    const json = JSON.parse(r.stdout) as JsonResult;
     assert.equal(json.a11y, undefined);
     assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility checks were turned off (--no-a11y).' });
   });

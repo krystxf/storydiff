@@ -187,11 +187,9 @@ function link(target: string, at: string): void {
   }
 }
 
-export type LinkedDependencies = {
+type LinkedDependencies = {
   /** Workspace packages (repository paths) that the base checkout's node_modules link to in the checkout. */
   workspace: string[];
-  /** Workspace packages linked in the working tree that the base commit does not have. */
-  missing: string[];
   /** Workspace packages whose entry point (main or module) is in the working tree but not in the
    *  checkout: built files, which the base build will not find. */
   unbuilt: { dir: string; entry: string }[];
@@ -212,7 +210,7 @@ export const linkDependencies = (place: Place, tree: string) => attempt(() => li
 
 function linkInstalled(place: Place, tree: string): LinkedDependencies {
   const repoReal = fs.realpathSync(place.repoRoot);
-  const result: LinkedDependencies = { workspace: [], missing: [], unbuilt: [] };
+  const result: LinkedDependencies = { workspace: [], unbuilt: [] };
   /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
   const workspacePackage = (real: string): string | null => {
     const rel = path.relative(repoReal, real);
@@ -247,8 +245,8 @@ function linkInstalled(place: Place, tree: string): LinkedDependencies {
               result.unbuilt.push({ dir: pkg, entry: entryFile });
             }
           }
-        } else if (fs.statSync(real).isDirectory() && !result.missing.includes(pkg)) result.missing.push(pkg);
-        return;
+        }
+        return; // no link to a package that the base does not have
       }
     } else if (path.basename(from) === '.bin' && entry.isFile()) {
       // pnpm's bin scripts find their package relative to where they are: from a copy, a

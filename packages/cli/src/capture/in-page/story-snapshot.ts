@@ -192,34 +192,39 @@ export async function snapshotStory({
 }: StoryArea & { timeout: number }): Promise<{ snapshot: Snapshot; late: string[] }> {
   const { toDataUrl, late } = fileLoader(timeout);
   const root = document.getElementById('storybook-root');
-  const source: Element = root ?? document.body;
-  // What the story portalled to the body is in the screenshot, so it is in the snapshot too.
-  const extras = portals.flatMap((n) => document.body.children[n] ?? []).filter((el) => el !== source);
+  // What the story portalled to the body is in the screenshot, so it is in the snapshot too, in the page's order:
+  // what is above the root moves it down.
+  const sources = root ? Array.from(document.body.children).filter((el, n) => el === root || portals.includes(n)) : [document.body];
   // Font files are most of a snapshot's weight, and Storybook ships its own for its interface.
   // Keep only the @font-face rules for families the story's elements actually ask for.
-  const usedFamilies = fontFamilies([source, ...extras]);
+  const usedFamilies = fontFamilies(sources);
   // Not awaited yet: all files share one time limit, so one that never comes must not hold up the others.
   const sheets = Promise.all(
     [...Array.from(document.styleSheets), ...document.adoptedStyleSheets].map((sheet) => sheetCss(sheet, usedFamilies, toDataUrl)),
   );
 
-  const sources = root ? [source, ...extras] : [source];
   const clones = sources.map((el) => el.cloneNode(true)).filter((el) => el instanceof Element);
   const live = sources.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
   const copy = clones.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
   await makeStatic(live, copy, toDataUrl);
   const css = (await sheets).flatMap((text) => (text?.trim() ? text : []));
 
-  const rect = source.getBoundingClientRect();
-  const isFallback = !root;
-  const size = root && area ? { w: area.width, h: area.height } : null;
+  // What the screenshot shows: a root without a size of its own is not captured alone, but as the whole page.
+  const { scrollWidth, scrollHeight } = document.documentElement;
+  const box = root?.getBoundingClientRect();
+  let shown = area ?? { x: 0, y: 0, width: scrollWidth, height: scrollHeight };
+  if (!area && box && box.width > 1 && box.height > 1) {
+    const [x, y] = [Math.floor(box.left + scrollX), Math.floor(box.top + scrollY)];
+    shown = { x, y, width: Math.ceil(box.right + scrollX) - x, height: Math.ceil(box.bottom + scrollY) - y };
+  }
   const snapshot = {
     html: clones.map((el) => (root ? el.outerHTML : el.innerHTML)).join(''),
     css,
     htmlAttrs: attrs(document.documentElement),
     bodyAttrs: attrs(document.body),
-    w: size ? size.w : Math.ceil(isFallback ? document.documentElement.scrollWidth : rect.width),
-    h: size ? size.h : Math.ceil(isFallback ? document.documentElement.scrollHeight : rect.height),
+    w: shown.width,
+    h: shown.height,
+    page: { x: shown.x, y: shown.y, w: innerWidth, h: innerHeight },
   };
   return { snapshot, late };
 }

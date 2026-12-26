@@ -29,7 +29,9 @@ const capture = (name: string, theme: string, status: Item['status'], extra: Par
   status,
   ...extra,
 });
-const SNAPSHOT: Item['snapshots'] = { after: { html: '', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 10, h: 10 } };
+const SNAPSHOT: Item['snapshots'] = {
+  after: { html: '', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 10, h: 10, page: { x: 0, y: 0, w: 10, h: 10 } },
+};
 const DATA: ReportData = {
   meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },
   totals: { changed: 2, added: 1, removed: 0, unchanged: 3 },

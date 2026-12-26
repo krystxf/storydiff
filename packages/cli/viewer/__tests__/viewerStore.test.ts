@@ -19,7 +19,7 @@ const capture = (name: string, theme: string, status: Item['status']): Item => (
   theme,
   status,
   ...(status !== 'unchanged' && { look: `${name}-${theme}` }),
-  snapshots: { after: { html: '', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 10, h: 10 } },
+  snapshots: { after: { html: '', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 10, h: 10, page: { x: 0, y: 0, w: 10, h: 10 } } },
 });
 const createData = (items: Item[]): ReportData => ({
   meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },

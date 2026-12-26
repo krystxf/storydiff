@@ -7,7 +7,15 @@ import { describe, it } from 'node:test';
 import { getSrcdoc } from '../src/features/stage/utils/snapshot.ts';
 import type { SnapshotRef } from '../src/lib/model.ts';
 
-const snapshot = (html: string): SnapshotRef => ({ html, css: ['a'], htmlAttrs: {}, bodyAttrs: {}, w: 100, h: 50 });
+const snapshot = (html: string): SnapshotRef => ({
+  html,
+  css: ['a'],
+  htmlAttrs: {},
+  bodyAttrs: {},
+  w: 100,
+  h: 50,
+  page: { x: 0, y: 0, w: 1280, h: 720 },
+});
 
 describe('snapshot pages', () => {
   it('is the story with its CSS and no script', () => {

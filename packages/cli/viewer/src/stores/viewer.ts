@@ -77,6 +77,8 @@ export type ViewerState = {
   review: ReviewView | null;
   /** The decisions that came with the link, until the reader drops them. Anyone can write a link. */
   carried: ReviewDraft | null;
+  /** The page is on its way to the newer report. The address then has the decisions, for Back. */
+  isLeaving: boolean;
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
@@ -131,6 +133,7 @@ export const createInitialState = (): ViewerState => ({
   canKeepViewed: true,
   review: null,
   carried: null,
+  isLeaving: false,
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,

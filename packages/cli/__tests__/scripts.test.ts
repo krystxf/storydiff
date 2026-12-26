@@ -15,6 +15,7 @@ import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
+import type { ReportData } from '../src/report-data.ts';
 import type { ManifestEntry, Snapshot, Report, ReportItem } from '../src/report.ts';
 import {
   BASE,
@@ -23,6 +24,7 @@ import {
   SCALE,
   buildStorybook,
   captureAndDiff,
+  dataOf,
   manifestOf,
   ok,
   readJson,
@@ -274,6 +276,20 @@ describe('capture → diff → reports', () => {
     assert.equal(item('legacy--old', 'light').status, 'removed');
   });
 
+  it('stops when the head has no story, and not when only the base has none', () => {
+    const empty = path.join(work, 'shots-none');
+    fs.mkdirSync(empty);
+    fs.writeFileSync(path.join(empty, 'manifest.json'), '[]');
+    const diff = (base: string, head: string) =>
+      script('diff.ts', ['--base', base, '--head', head, '--out', path.join(work, 'out-none')], work);
+    for (const base of ['shots-base', empty]) {
+      const r = diff(base, empty);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /No stories found in the pull request/);
+    }
+    ok(diff(empty, 'shots-head'));
+  });
+
   describe('accessibility', () => {
     const rules = (i: ReportItem): string[] => (i.a11y?.violations ?? []).map((r) => r.id);
 
@@ -374,24 +390,7 @@ describe('capture → diff → reports', () => {
   });
 
   describe('HTML report', () => {
-    type ReportData = {
-      meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
-      styles: Record<string, string>;
-      items: {
-        key: string;
-        look?: string;
-        title: string;
-        name: string;
-        status: string;
-        images?: Record<string, { src: string; w: number; h: number } | undefined>;
-        snapshots?: Record<string, { css: string[]; html: string; w: number; h: number } | undefined>;
-        a11y?: { violations: { id: string }[]; newViolations: string[] };
-      }[];
-      a11yTotals?: { stories: number; violations: number; new: number };
-    };
     const file = path.join(out, 'storydiff-report.html');
-    const dataOf = (html: string): ReportData =>
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as ReportData;
     let html: string;
     let data: ReportData;
 
@@ -484,14 +483,13 @@ describe('capture → diff → reports', () => {
 
     it('knows the pull request', () => {
       assert.deepEqual(
-        { ...data.meta, generated: undefined, scale: undefined },
+        { ...data.meta, generated: undefined },
         {
           label: '',
           prLabel: 'acme/app #7',
           prUrl: 'https://github.com/acme/app/pull/7',
           sha: 'abcdef1',
           generated: undefined,
-          scale: undefined,
         },
       );
     });
