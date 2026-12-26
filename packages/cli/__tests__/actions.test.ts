@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 import vm from 'node:vm';
 
 import { gitIn, root, tempDir } from './helpers.ts';
@@ -61,33 +61,46 @@ describe('the GitHub Actions', () => {
     return script;
   };
 
-  it('take the web screenshots with the CLI, in the process that GitHub stops, and with the options of the workflow', () => {
-    const app = fs.mkdtempSync(path.join(tmp, 'app-'));
-    const scripts = path.join(app, 'action', 'packages', 'cli', 'src');
-    fs.mkdirSync(scripts, { recursive: true });
-    fs.copyFileSync(path.join(root, 'src', 'capture.sh'), path.join(scripts, 'capture.sh'));
-    fs.writeFileSync(path.join(scripts, 'cli.ts'), 'console.log([process.pid, ...process.argv.slice(2)].join(`\\n`))');
+  describe('the step that takes the web screenshots', () => {
+    const app = path.join(tmp, 'app');
     const git = gitIn(app);
-    git('init', '-q');
-    git('commit', '-q', '--allow-empty', '-m', 'merge');
-    const merge = git('rev-parse', 'HEAD').stdout.trim();
-    const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
+    before(() => {
+      const scripts = path.join(app, 'action', 'packages', 'cli', 'src');
+      fs.mkdirSync(scripts, { recursive: true });
+      fs.copyFileSync(path.join(root, 'src', 'capture.sh'), path.join(scripts, 'capture.sh'));
+      fs.writeFileSync(path.join(scripts, 'cli.ts'), 'console.log([process.pid, ...process.argv.slice(2)].join(`\\n`))');
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'merge');
+    });
+    /** Runs the step with a CLI that only prints its options, and returns those. */
     const argsOf = (ARGS: string, GITHUB_SHA: string): string[] => {
+      const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
       const env = { ...process.env, ARGS, GITHUB_SHA, BASE_SHA: 'base-of-the-event' };
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', step], { cwd: app, encoding: 'utf8', env });
       assert.equal(r.status, 0, r.stderr);
       const [pid, ...args] = r.stdout.trimEnd().split('\n');
-      assert.equal(pid, String(r.pid));
+      assert.equal(pid, String(r.pid)); // GitHub stops this process, and no child of it
       return args;
     };
-    const own = (base: string): string[] => `--platform web --base ${base} --out .storydiff --no-open --no-cache --no-html`.split(' ');
-    // The base that GitHub merged the pull request into, which can be newer than the one of the event.
-    assert.deepEqual(argsOf('', merge), own('HEAD^1'));
-    // The workflow checked out something else than that merge.
-    const build = `cd "$PWD/web" && pnpm build`;
-    const args = argsOf(`--build-command '${build}'\n--themes light`, 'another');
-    // The CLI takes the last of two: no option of the workflow replaces one of the action.
-    assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
+
+    it('runs the CLI with the options of the workflow, and its own last', () => {
+      const own = (base: string): string[] => `--platform web --base ${base} --out .storydiff --no-open --no-cache --no-html`.split(' ');
+      // The base that GitHub merged the pull request into, which can be newer than the one of the event.
+      assert.deepEqual(argsOf('', git('rev-parse', 'HEAD').stdout.trim()), own('HEAD^1'));
+      // The workflow checked out something else than that merge.
+      const build = `cd "$PWD/web" && pnpm build`;
+      const args = argsOf(`--build-command '${build}'\n--themes light`, 'another');
+      // The CLI takes the last of two: no option of the workflow replaces one of the action.
+      assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
+    });
+
+    it('leaves no older report for the next steps when the CLI makes none', () => {
+      const report = path.join(app, '.storydiff', 'out', 'report.json');
+      fs.mkdirSync(path.dirname(report), { recursive: true });
+      fs.writeFileSync(report, '{}');
+      argsOf('--help', 'another');
+      assert.ok(!fs.existsSync(report));
+    });
   });
 
   it('copy all that the React Native capture imports out of the workspace', () => {
