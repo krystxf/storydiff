@@ -6,6 +6,7 @@
 import type { A11yNode } from '@storydiff/report-data';
 
 import type { Item } from '../../../lib/model.ts';
+import { getFrameDocument } from '../../../lib/stageDom.ts';
 
 const ATTRIBUTE = 'data-storydiff-a11y';
 const STYLE_ID = 'storydiff-a11y-style';
@@ -89,14 +90,6 @@ const unwrapSingle = (target: unknown): unknown => (Array.isArray(target) && tar
 export const formatTarget = (node: A11yNode): string => {
   const target = unwrapSingle(node.target);
   return (Array.isArray(target) ? target.flat() : [target]).join(' ');
-};
-
-const getFrameDocument = (frame: HTMLIFrameElement): Document | null => {
-  try {
-    return frame.contentDocument;
-  } catch {
-    return null;
-  }
 };
 
 const addStyle = (doc: Document): void => {

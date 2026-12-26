@@ -172,6 +172,8 @@ describe('evaluate.ts against the API', () => {
       item({ key: 'k3', look: undefined, images: { before: 'b.png', after: '../k1.after.png', diff: 'd.png' } }),
       item({ key: 'k4', look: undefined, status: 'added', images: { after: 'k1.after.png' } }),
       item({ key: 'k5', look: undefined, images: { before: 'b.png', after: 'link.png', diff: 'd.png' } }),
+      // The error for a name this long would print it, line breaks and all.
+      item({ key: 'k6', look: undefined, images: { before: 'b.png', after: `\n::error::${'x'.repeat(300)}`, diff: 'd.png' } }),
     ]);
     const file = path.join(dir, 'report.json');
     fs.writeFileSync(file, JSON.stringify(report));
@@ -182,7 +184,7 @@ describe('evaluate.ts against the API', () => {
     const expected = (key: string, bytes: string) => createHash('sha256').update(key).update('\0').update(bytes).digest('hex').slice(0, 16);
     assert.deepEqual(
       items.map((i) => i.look),
-      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined, undefined],
+      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined, undefined, undefined],
     );
   });
 });

@@ -45,6 +45,8 @@ function fakeSimctl(fail: Record<string, string> = {}, hangs = '') {
 }
 
 type FakeSimctl = ReturnType<typeof fakeSimctl>;
+/** What `simctl boot` says of a simulator that runs. */
+const RUNS = { boot: 'Unable to boot device in current state: Booted' };
 
 /** Prepare the device, run `use` while it is ready, and put it back. */
 const prepared = (of: Device, { commands }: FakeSimctl, use = (): void => {}, log: (message: string) => void = () => {}) =>
@@ -89,9 +91,20 @@ describe('the simulator, prepared and put back', () => {
   });
 
   it('leaves a simulator that was running as it was, but for the status bar', async () => {
+    const simctl = fakeSimctl(RUNS);
+    await prepared(device('Booted'), simctl);
+    assert.deepEqual(simctl.calls, [
+      `boot ${UDID}`,
+      `bootstatus ${UDID} -b`,
+      `status_bar ${UDID} override --time 9:41`,
+      `status_bar ${UDID} clear`,
+    ]);
+  });
+
+  it('shuts down one that stopped since it was listed, which it had to boot', async () => {
     const simctl = fakeSimctl();
     await prepared(device('Booted'), simctl);
-    assert.deepEqual(simctl.calls, [`bootstatus ${UDID} -b`, `status_bar ${UDID} override --time 9:41`, `status_bar ${UDID} clear`]);
+    assert.equal(simctl.calls.at(-1), `shutdown ${UDID}`);
   });
 
   it('puts back what it can when the simulator is gone already', async () => {
@@ -114,7 +127,7 @@ describe('the simulator, prepared and put back', () => {
     await assert.rejects(prepared(device('Shutdown'), cut));
     assert.deepEqual(cut.calls, [`boot ${UDID}`, `shutdown ${UDID}`]);
     // One that was running is left running.
-    const running = fakeSimctl({ bootstatus: 'interrupted' });
+    const running = fakeSimctl({ ...RUNS, bootstatus: 'interrupted' });
     await assert.rejects(prepared(device('Booted'), running));
     assert.ok(!running.calls.some((c) => c.startsWith('shutdown')));
   });
@@ -133,7 +146,7 @@ describe('the simulator, prepared and put back', () => {
   });
 
   it('leaves running a simulator someone else booted in the meantime', async () => {
-    const simctl = fakeSimctl({ boot: 'Unable to boot device in current state: Booted' });
+    const simctl = fakeSimctl(RUNS);
     await prepared(device('Shutdown'), simctl);
     assert.ok(!simctl.calls.some((c) => c.startsWith('shutdown')), simctl.calls.join('\n'));
   });
