@@ -29,9 +29,8 @@ describe('HTML report viewer', () => {
 
     describe('diff controls', () => {
       const open = async (hash: string): Promise<void> => {
-        await openReport(hash);
         await page.evaluate(() => localStorage.clear());
-        await page.reload();
+        await openReport(hash);
       };
 
       it('paints exactly the changed pixels over the new version, by default', async () => {
@@ -354,7 +353,6 @@ describe('HTML report viewer', () => {
           .replace(/"a11y":\{"violations":\[\],"incomplete":\[\],"newViolations":\[\],"newNodes":0\}/g, '"a11y":null');
         fs.writeFileSync(missing, stripped);
         await page.goto(`file://${missing}#badge--tiny__light`);
-        await page.reload();
         assert.match(await text('#a11y-panel'), /Accessibility was not checked for this story/);
       });
 

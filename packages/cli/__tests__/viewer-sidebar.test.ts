@@ -26,9 +26,8 @@ describe('HTML report viewer', () => {
 
     describe('sidebar tree, themes and header', () => {
       const open = async (hash: string): Promise<void> => {
-        await openReport(hash);
         await page.evaluate(() => localStorage.clear());
-        await page.reload();
+        await openReport(hash);
       };
       const heading = (title: string): ReturnType<Page['locator']> => page.locator(`.group-toggle[data-title="${title}"]`);
       // NOTE: kept per Storybook: here the repository of the pull request (PR_ENV).
