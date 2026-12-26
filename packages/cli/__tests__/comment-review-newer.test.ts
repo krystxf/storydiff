@@ -51,7 +51,7 @@ describe('a review in the report of a pull request', () => {
     /** Only the test moves the clock of the page: with real time in it, the reader pauses on a slow machine. */
     const holdClock = async (): Promise<void> => {
       await page.clock.install({ time: 0 });
-      await page.clock.pauseAt(1000);
+      await page.clock.pauseAt(3_600_000); // far ahead: the clock runs until this call, and cannot go back
     };
     /** The page lost the focus and got it again, `minutes` after it opened. */
     const comeBack = async (minutes: number): Promise<void> => {
@@ -419,7 +419,7 @@ describe('a review in the report of a pull request', () => {
         await page.clock.runFor(75_000);
         await page.waitForURL(`${ARTIFACT}*`);
         assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
-        await page.goBack(); // it can return before that: the newer page writes its own address once more
+        await page.goBack();
         await page.waitForURL(/older\.html/);
         assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', 'copied, but maybe not posted');
       });
