@@ -52,7 +52,7 @@ const SKIP_DIRS = new Set(['build', 'node_modules', 'Pods']);
 
 /** Fail with what went wrong and the end of the log that says why. */
 const failWithLog = Effect.fnUntraced(function* (problems: string[], logFile: string) {
-  const uploaded = process.env.GITHUB_ACTIONS ? ' (uploaded as the storydiff-android-logs-… artifact)' : '';
+  const uploaded = process.env.GITHUB_ACTIONS ? ' (uploaded as an artifact of this run)' : '';
   return yield* new Failure({
     message: [...problems.map((p) => `✗ ${p}`), `${yield* lastLines(logFile, 30)}\n---`, `Full output: ${logFile}${uploaded}`].join('\n'),
   });
