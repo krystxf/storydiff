@@ -86,7 +86,8 @@ describe('the GitHub Actions', () => {
     // The workflow checked out something else than that merge.
     const build = `cd "$PWD/web" && pnpm build`;
     const args = argsOf(`--build-command '${build}'\n--themes light`, 'another');
-    assert.deepEqual(args, [...own('base-of-the-event'), '--build-command', build, '--themes', 'light']);
+    // The CLI takes the last of two: no option of the workflow replaces one of the action.
+    assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
   });
 
   it('copy all that the React Native capture imports out of the workspace', () => {

@@ -10,5 +10,6 @@ eval "args=($ARGS)"
 # What others changed in between is in the head, so it has to be in the base too.
 if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then BASE_SHA=HEAD^1; fi
 # exec, because GitHub sends the signals of a cancel only to the step's own process.
-exec node "$(dirname "${BASH_SOURCE[0]}")/cli.ts" --platform web --base "$BASE_SHA" --out .storydiff \
-  --no-open --no-cache --no-html "${args[@]}"
+# Our own options last, where they win: the next steps read .storydiff/out/report.json.
+exec node "$(dirname "${BASH_SOURCE[0]}")/cli.ts" "${args[@]}" --platform web --base "$BASE_SHA" \
+  --out .storydiff --no-open --no-cache --no-html
