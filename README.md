@@ -98,7 +98,9 @@ jobs:
         if: github.event_name == 'pull_request' # a review needs nothing of yours
       - uses: krystxf/storydiff@main
         with:
-          args: --build-command "pnpm build-storybook" # see Inputs
+          args: >- # see Inputs
+            --build-command "pnpm build-storybook"
+            --base-install "pnpm install --frozen-lockfile"
 ```
 
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
@@ -186,7 +188,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-html`                   |                       | Write `report.json`, the PNG screenshots and the snapshots, without the HTML report. Not with `--review`; `--json` then has no `report`.                                                     |
 | `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured. Not with `--review`, whose exit code says if they were approved.                                      |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
-| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
+| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only). Leave it out in a hook: two worktrees can run at the same time.                                                                              |
 | `--timeout <minutes>`         | `0`                   | With `--review`: exit 1 when this long has passed. `0` is no limit.                                                                                                                          |
 | `--clear-approvals`           |                       | Forget the saved approvals of this checkout and exit.                                                                                                                                        |
 | `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
@@ -260,9 +262,9 @@ storydiff waits up to 15 seconds for a story to render, its play function includ
 for what it loads, and up to 15 more when it has not rendered by then. One that is still not ready is
 captured as it is, with a warning that says why. A story that only polls is not waited for that long.
 
-In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, and
-`Math.random()` gives the same numbers each time, so a story that shows either does not change by
-itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
+In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, the
+time zone is UTC, and `Math.random()` gives the same numbers each time, so a story that shows any of them
+does not change by itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
 real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
 
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
@@ -839,6 +841,8 @@ args: >-
 
 The pull request is built in the workspace, and its base in a checkout of its own in a temporary folder:
 
+- Keep `--base-install`. Without it the base is built with the packages of the pull request: what an
+  upgraded dependency changes does not show, and a removed one can break the build of the base.
 - What earlier steps of the job generated or changed is only in the workspace, except `.env` files in the
   root of the repository that git ignores. Do it in `--build-command`, or for the base in `--base-install`,
   such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated story that the
