@@ -51,10 +51,11 @@ import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../free-port.ts';
+import { decodeJson, scriptArgs } from '../../lib.ts';
 import { nativeA11yRun } from '../../native-a11y/story.ts';
 import { attempt, Failure, runMain } from '../../runtime.ts';
 import { lastLines, parseThemes, stopWithParent } from '../capture-common.ts';
-import { isPlatform, parseJson, scriptArgs, storybookIndexSchema, type Platform } from '../lib.ts';
+import { isPlatform, storybookIndexSchema, type Platform } from '../lib.ts';
 import { storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
 import { MetroExited, portInUse, startMetro } from './metro.ts';
@@ -117,7 +118,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   });
 
   const { manifest, total } = yield* metro.waitFor('the Storybook channel server', storyIndex(metro.server)).pipe(
-    Effect.flatMap((text) => parseJson(storybookIndexSchema, text, 'The index of the Storybook channel server')),
+    Effect.flatMap((text) => decodeJson('The index of the Storybook channel server', text, storybookIndexSchema)),
     Effect.flatMap((index) => captureStories(index, { platform, outDir, themes, appUrl, device, metro, a11y })),
     Effect.catch((cause) =>
       Effect.gen(function* () {

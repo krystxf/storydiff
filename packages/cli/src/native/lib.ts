@@ -1,16 +1,12 @@
-import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import { PNG } from 'pngjs';
 
-import { messageOf } from '../errors.ts';
-import { attempt, Failure } from '../runtime.ts';
+import { attempt } from '../runtime.ts';
 import { PLATFORMS } from './platforms.ts';
 
 export * from './platforms.ts';
-export * from './story-key.ts';
 
 /** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/report.ts). */
 const a11yNodeSchema = Schema.Struct({
@@ -94,18 +90,6 @@ export function listStories(
     .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
-/** What a JSON text holds, when it fits the schema; `what` names it when it does not. */
-export const parseJson = Effect.fnUntraced(function* <S extends Schema.ConstraintDecoder<unknown>>(schema: S, text: string, what: string) {
-  const json = yield* Effect.try({
-    try: (): unknown => JSON.parse(text),
-    catch: (cause) => new Failure({ message: `${what} is not valid JSON (${messageOf(cause)})`, cause }),
-  });
-  return yield* Effect.mapError(
-    Schema.decodeUnknownEffect(schema)(json),
-    (cause) => new Failure({ message: `${what} cannot be read: ${cause.message}`, cause }),
-  );
-});
-
 export const decodePng = (bytes: Uint8Array) => attempt(() => PNG.sync.read(Buffer.from(bytes)));
 
 export const readPng = Effect.fnUntraced(function* (file: string) {
@@ -117,16 +101,6 @@ export function encodePng({ width, height, data }: Pick<PNG, 'width' | 'height'>
   png.data.set(data);
   return PNG.sync.write(png);
 }
-
-/**
- * The options a script was started with. An option it does not know, or one without its value, stops
- * it with `usage`.
- */
-export const scriptArgs = <T extends ParseArgsOptionsConfig>(options: T, usage: string) =>
-  Effect.try({
-    try: () => parseArgs({ options }).values,
-    catch: (cause) => new Failure({ message: `${messageOf(cause)}\n${usage}`, cause }),
-  });
 
 /**
  * Split a command-line string into arguments the way a POSIX shell would, without expanding

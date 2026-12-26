@@ -7,7 +7,7 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import type { Scope } from 'effect/Scope';
 
-import { parseJson } from '../lib.ts';
+import { decodeJson } from '../../lib.ts';
 
 /** The Android SDK folder (ANDROID_HOME, else ANDROID_SDK_ROOT), or '' when neither is set. */
 export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
@@ -137,7 +137,7 @@ export const variantApks = Effect.fnUntraced(function* (apkRoot: string, variant
   const apks = yield* Effect.forEach(found, (name) =>
     Effect.gen(function* () {
       const file = path.join(apkRoot, name);
-      const metadata = yield* parseJson(outputMetadataSchema, yield* fs.readFileString(file), file);
+      const metadata = yield* decodeJson(file, yield* fs.readFileString(file), outputMetadataSchema);
       if (metadata.variantName !== variantName) return [];
       return (metadata.elements ?? []).map((e) => path.join(path.dirname(file), e.outputFile));
     }),

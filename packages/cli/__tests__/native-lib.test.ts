@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it, test } from 'node:test';
+import { test } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -18,17 +18,8 @@ import {
   readyDevices,
   variantApks,
 } from '../src/native/android/device.ts';
-import {
-  ignoredStoryNames,
-  listStories,
-  manifestEntrySchema,
-  parseJson,
-  safe,
-  splitArgs,
-  storybookIndexSchema,
-} from '../src/native/lib.ts';
+import { ignoredStoryNames, listStories, splitArgs } from '../src/native/lib.ts';
 import { iosSimulators, runtimeName, version } from '../src/native/simctl.ts';
-import type { Failure } from '../src/runtime.ts';
 import { run, tempDir } from './native-helpers.ts';
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
@@ -44,11 +35,6 @@ test('splitArgs: splits like a POSIX shell without expanding', () => {
   ]);
   assert.deepEqual(splitArgs(`"" ''`), ['', '']);
   assert.throws(() => splitArgs("CODE_SIGNING_ALLOWED='NO"), /Unterminated ' quote/);
-});
-
-test('safe: file and URL safe slugs', () => {
-  assert.equal(safe('ios__ui-button--primary__dark'), 'ios__ui-button--primary__dark');
-  assert.equal(safe('UI/Button › Primary'), 'UI-Button---Primary');
 });
 
 test('listStories: stories only, without ignored names', () => {
@@ -68,24 +54,6 @@ test('listStories: stories only, without ignored names', () => {
     ['ui-button--all-variants'],
   );
   assert.deepEqual(ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: '' }), []);
-});
-
-describe('parseJson', () => {
-  const story = { id: 'a--b', title: 'A', name: 'B' };
-  const failure = (read: Effect.Effect<object, Failure>) => Effect.runSync(Effect.flip(read)).message;
-
-  it('gives what fits the schema, without the fields it does not name', () => {
-    const entry = { ...story, platform: 'ios', theme: 'light', file: null, error: 'boom' };
-    assert.deepEqual(Effect.runSync(parseJson(manifestEntrySchema, JSON.stringify({ ...entry, new: 1 }), 'm')), entry);
-    const index = { entries: { 'a--b': { ...story, type: 'story', importPath: './A.stories.tsx' } } };
-    assert.deepEqual(Effect.runSync(parseJson(storybookIndexSchema, JSON.stringify({ v: 5, ...index }), 'i')), index);
-  });
-
-  it('names what does not fit, and where', () => {
-    assert.match(failure(parseJson(manifestEntrySchema, '{"id":', 'm.json')), /^m\.json is not valid JSON \(/);
-    assert.match(failure(parseJson(manifestEntrySchema, JSON.stringify(story), 'm.json')), /^m\.json cannot be read: [^]*\["platform"\]/);
-    assert.match(failure(parseJson(storybookIndexSchema, '{}', 'The index')), /^The index cannot be read: [^]*\["entries"\]/);
-  });
 });
 
 test('simulators: iOS runtimes newest first, unavailable devices dropped', () => {
@@ -262,5 +230,5 @@ test('android: the APKs of a variant, with any number of flavor dimensions', asy
 
   fs.writeFileSync(path.join(root, 'debug/output-metadata.json'), '{"variantName":"debug","elements":[{}]}');
   const error = await run(Effect.flip(variantApks(root, 'debug')));
-  assert.match(error.message, /output-metadata\.json cannot be read: [^]*\["outputFile"\]/);
+  assert.match(error.message, /output-metadata\.json: [^]*\["outputFile"\]/);
 });

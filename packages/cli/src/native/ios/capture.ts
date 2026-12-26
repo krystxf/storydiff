@@ -29,9 +29,10 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from '../../errors.ts';
+import { scriptArgs } from '../../lib.ts';
 import { attempt, Failure, runMain } from '../../runtime.ts';
 import { checkManifest, clearOutputs, findStoryImport, lastLines, parseThemes, stopWithParent } from '../capture-common.ts';
-import { scriptArgs, splitArgs } from '../lib.ts';
+import { splitArgs } from '../lib.ts';
 import { containerArgs, runXcodebuild } from './xcodebuild.ts';
 
 const USAGE =

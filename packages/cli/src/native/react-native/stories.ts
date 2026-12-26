@@ -7,21 +7,12 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
+import { storyKey } from '../../lib.ts';
 import type { nativeA11yRun } from '../../native-a11y/story.ts';
 import { attempt, Failure } from '../../runtime.ts';
 import { storyFiles } from '../../story-file.ts';
 import type { parseThemes, Theme } from '../capture-common.ts';
-import {
-  decodePng,
-  encodePng,
-  listStories,
-  readPng,
-  safeId,
-  type ManifestEntry,
-  type Platform,
-  type Story,
-  type StorybookIndex,
-} from '../lib.ts';
+import { decodePng, encodePng, listStories, readPng, type ManifestEntry, type Platform, type Story, type StorybookIndex } from '../lib.ts';
 import { MAX_RECOVERIES, storybookApp, type App } from './app.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
@@ -148,7 +139,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
     const story = stories[i];
     if (!story) break;
     const entry = { id: story.id, title: story.title, name: story.name, platform, theme, storyFile: files.get(story.id) };
-    const file = `${safeId(story.id)}__${theme}.png`;
+    const file = `${storyKey(story.id, theme)}.png`;
     frames[i] = yield* Effect.match(captureStory(story, file), {
       onSuccess: ({ frame, results }) => {
         manifest.push({ ...entry, file, ...(results && { a11y: results }) });

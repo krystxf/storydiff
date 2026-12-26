@@ -8,7 +8,6 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { safeId, storyKey } from '../src/lib.ts';
-import { safeId as nativeSafeId } from '../src/native/story-key.ts';
 import { buildStorybook, corner, manifestOf, ok, reportOf, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-story-ids-');
@@ -32,31 +31,6 @@ describe('story ids that are not filename-safe', () => {
     assert.equal(safeId(long), long);
     assert.match(safeId(`${long}b`), /^a{180}_[0-9a-f]{8}$/);
     assert.notEqual(safeId(`${long}b`), safeId(`${long}c`));
-  });
-
-  it('names them the same in story-key.ts, which has its own copy of safeId()', () => {
-    // The React Native capture names files with the copy, the CLI's diff with this one.
-    const ids = [
-      'button--primary',
-      'Button--Primary',
-      'BUTTON--primary',
-      'v1.0_beta--a-b',
-      'ボタン--primary',
-      'カード--primary',
-      '按钮--默认',
-      '🙂--primary',
-      '👩‍👩‍👧--family',
-      'é--composed',
-      'e\u0301--decomposed',
-      'ui/button--primary',
-      '../up--one',
-      'with space--a b',
-      `${'long-'.repeat(60)}--name`,
-      `${'ボ'.repeat(300)}--name`,
-      '',
-    ];
-    for (const id of ids) assert.equal(nativeSafeId(id), safeId(id), id);
-    assert.equal(new Set(ids.map(nativeSafeId)).size, ids.length, 'and no two share a name');
   });
 
   it('captures each into a file of its own, and reports each under a key of its own', () => {

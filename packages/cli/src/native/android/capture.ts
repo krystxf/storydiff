@@ -29,9 +29,10 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from '../../errors.ts';
+import { scriptArgs } from '../../lib.ts';
 import { attempt, Failure, runMain } from '../../runtime.ts';
 import { checkManifest, clearOutputs, findStoryImport, lastLines, parseThemes, progress, stopWithParent } from '../capture-common.ts';
-import { scriptArgs, splitArgs } from '../lib.ts';
+import { splitArgs } from '../lib.ts';
 import { buildApks, findApks } from './apks.ts';
 import { adbExecutable } from './device.ts';
 import { copyScreenshots, installApks, runTest, testRunner } from './instrument.ts';
