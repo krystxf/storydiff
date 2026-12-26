@@ -130,15 +130,16 @@ describe('the GitHub Actions', () => {
           steps: outcomes,
           contains: (all: string[], part: string) => all.includes(part),
           fromJSON: JSON.parse,
+          success: () => state === 'success',
           failure: () => state === 'failure',
           cancelled: () => state === 'cancelled',
         });
         // As on GitHub, where a step that does not ask how the job goes runs only while it goes well.
-        const willRun = Boolean(isRun) && (state === 'success' || /failure\(\)|cancelled\(\)/.test(condition));
+        const willRun = Boolean(isRun) && (state === 'success' || /(success|failure|cancelled)\(\)/.test(condition));
         const id = /^ {6}id: (.+)$/m.exec(step)?.[1];
         const output = willRun ? 'some' : '';
         if (id) outcomes[id] = { outcome: willRun ? 'success' : 'skipped', outputs: { 'artifact-url': output, 'head-sha': output } };
-        if (willRun && name.startsWith(plain)) state = end;
+        if (willRun && (name.startsWith(plain) || name === 'Join the parts')) state = end;
         return willRun ? [name] : [];
       });
     };
@@ -189,6 +190,16 @@ describe('the GitHub Actions', () => {
         alone.flatMap((name) => (name === plain ? join : [name])),
         'the rest is as in one job',
       );
+      // A review must find no report of another job then, and no status may stay.
+      const last = ['Save report for approval checks', 'Mark check as failed'];
+      for (const end of ['failure', 'cancelled'] as const) {
+        assert.deepEqual(ran('pull_request', 'Linux', 'web', end, 'report'), [
+          ...report.slice(0, report.indexOf('Join the parts') + 1),
+          ...last,
+        ]);
+        assert.deepEqual(ran('pull_request', 'Linux', 'web', end).slice(-1), last.slice(-1));
+        assert.ok(!ran('pull_request', 'Linux', 'web', end).includes('Save report for approval checks'));
+      }
       // It can write nothing, and has nothing to say to a review.
       for (const end of ['failure', 'cancelled'] as const)
         assert.deepEqual(ran('pull_request', 'macOS', 'ios', end, 'capture'), ['Install screenshot deps', plain, logs]);

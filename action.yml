@@ -233,8 +233,9 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/html-report.ts" --record-url "$ARTIFACT_URL"
 
+    # Also when the parts were not joined: a review must not find what another job, or this one before, has saved.
     - name: Save report for approval checks
-      if: github.event_name == 'pull_request' && inputs.mode != 'capture'
+      if: github.event_name == 'pull_request' && inputs.mode != 'capture' && (success() || inputs.mode == 'report')
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: storydiff-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}

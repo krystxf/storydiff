@@ -32,10 +32,12 @@ const filesIn = (dir: string) =>
   attempt(() => new Set(fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isFile() ? [f.name] : []))));
 
 /** The report in a folder that GitHub downloaded. */
-const readReport = Effect.fnUntraced(function* (dir: string) {
+const readReport = Effect.fnUntraced(function* <S extends Schema.ConstraintDecoder<unknown>>(dir: string, schema: S) {
   if (!(yield* filesIn(dir)).has('report.json')) return yield* fail(`${quoted(dir)} has no report.json`);
-  return yield* Effect.mapError(readJson(path.join(dir, 'report.json'), reportSchema), ({ message }) => fail(quoted(message)));
+  return yield* Effect.mapError(readJson(path.join(dir, 'report.json'), schema), ({ message }) => fail(quoted(message)));
 });
+/** A saved report of one platform has it at the top, one that was joined does not. */
+const savedSchema = Schema.Struct({ platform: Schema.optionalKey(Schema.String) });
 
 const needsSchema = Schema.Record(
   Schema.String,
@@ -79,7 +81,7 @@ const findParts = attempt((): string[] => {
 
 /** The report of a part, with its platform and its number in the names, and its images copied to the joined report. */
 const takePart = Effect.fnUntraced(function* (dir: string, number: number) {
-  const { platform, ...part } = yield* readReport(dir);
+  const { platform, ...part } = yield* readReport(dir, reportSchema);
   if (!platform) return yield* fail(`${quoted(dir)} does not say its platform`);
   const files = yield* filesIn(dir);
   // The number and not the platform: with the longest id, a name has no space for more.
@@ -112,15 +114,20 @@ const takePart = Effect.fnUntraced(function* (dir: string, number: number) {
 });
 
 const mergeReports = Effect.gen(function* () {
-  const isSkipped = yield* checkJobs;
-  if (fs.existsSync(SAVED) && (yield* readReport(SAVED)).platform)
+  const disk = yield* FileSystem;
+  const joined = path.join(OUT, 'report.json');
+  yield* disk.makeDirectory(OUT, { recursive: true });
+  // A review takes what this run saved last. When this job fails, that is no report, and not one of another job or an
+  // earlier attempt. It keeps the platform: "Re-run failed jobs" does not run the job again that saved a report.
+  const { platform } = fs.existsSync(SAVED) ? yield* readReport(SAVED, savedSchema) : {};
+  yield* disk.writeFileString(joined, JSON.stringify({ platform }));
+  if (platform)
     return yield* fail('A job of this run made a report of its own. Give the action `mode: capture` in every job that takes screenshots.');
+  const isSkipped = yield* checkJobs;
   const folders = yield* findParts;
   if (!folders.length && !isSkipped)
     return yield* fail('No job of this run left screenshots. Give the action `mode: capture` in the jobs that take them.');
 
-  const disk = yield* FileSystem;
-  yield* disk.makeDirectory(OUT, { recursive: true });
   const parts = yield* Effect.forEach(folders, takePart);
   const items = parts.flatMap((part) => part.items);
   const errors = parts.flatMap((part) => part.errors);
@@ -148,7 +155,7 @@ const mergeReports = Effect.gen(function* () {
     minPixels: 0, // each job had its own
     threshold: 0,
   };
-  yield* disk.writeFileString(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+  yield* disk.writeFileString(joined, JSON.stringify(report, null, 2));
   console.log(`joined ${parts.length} part${parts.length === 1 ? '' : 's'}: ${parts.map(({ platform }) => platform).join(', ') || 'none'}`);
 });
 

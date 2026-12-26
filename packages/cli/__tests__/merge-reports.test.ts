@@ -41,7 +41,7 @@ const refuses = (why: RegExp, needs?: Parameters<typeof merge>[0]): void => {
   const r = merge(needs);
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stderr, why);
-  assert.ok(!fs.existsSync(at('out', 'report.json')));
+  assert.throws(() => parseReport(fs.readFileSync(at('out', 'report.json'), 'utf8')), 'a review can take what is left');
 };
 
 describe('merge-reports.ts', () => {
@@ -150,9 +150,22 @@ describe('merge-reports.ts', () => {
     part('storydiff-part-web-Linux-web-0-71-1', {});
     fs.mkdirSync(at('reports'));
     const saved = (report: object): void => fs.writeFileSync(at('reports', 'report.json'), JSON.stringify(report));
+    const ownReport = /A job of this run made a report of its own/;
     saved({ platform: 'ios', ...reportOf([]) });
-    refuses(/A job of this run made a report of its own/);
-    saved(reportOf([])); // this job's, of an earlier attempt
+    refuses(ownReport, { web: 'success', ios: 'failure' });
+    // What this job leaves replaces that report, and is all that "Re-run failed jobs" finds.
+    const left = (): void => {
+      fs.rmSync(at('reports'), { recursive: true, force: true });
+      fs.renameSync(at('out'), at('reports'));
+    };
+    left();
+    refuses(ownReport);
+    // This job's own, of an attempt that failed for another reason, or that went well.
+    fs.rmSync(at('reports'), { recursive: true });
+    refuses(/web did not succeed/, { web: 'failure' });
+    left();
+    ok(merge());
+    left();
     ok(merge());
   });
 });
