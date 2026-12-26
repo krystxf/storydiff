@@ -909,10 +909,13 @@ it posts the comment and the status, and keeps the reports, which hold the scree
 artifacts. The native actions also upload the screenshots as pull request attachments, for their
 comment. The CLI uploads nothing; its first run downloads Chromium.
 
-The HTML report has everything in the one file: opening it sends no request, and it works offline. Only a
-report that shows the review of its pull request loads the reviewers' pictures from GitHub, and in a
-public repository it asks GitHub's API, without a key, whether there is a newer report. This project's website loads the font of its headings from
-Google Fonts.
+The HTML report is one file that works offline. Opening it sends requests in two cases only:
+
+- A story's picture or font that could not be copied into the file is loaded from its own address.
+- A report that shows the review of its pull request loads the reviewers' pictures from GitHub, and in a
+  public repository it asks GitHub's API, without a key, whether there is a newer report.
+
+This project's website loads the font of its headings from Google Fonts.
 
 ## Requirements & notes
 
