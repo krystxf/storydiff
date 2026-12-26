@@ -16,9 +16,9 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
 import { messageOf } from '../errors.ts';
+import { manifestEntrySchema } from '../report.ts';
 import { STOP_TIMEOUT } from '../runtime.ts';
-import { manifestEntrySchema, type ManifestEntry } from './lib.ts';
-import { PLATFORM_LABEL, type Platform } from './platforms.ts';
+import { PLATFORM_LABEL, PLATFORMS, type Platform } from './platforms.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -167,7 +167,10 @@ export type ManifestCheck = {
   noStoriesWarning: string;
 };
 
-const decodeEntry = Schema.decodeUnknownResult(manifestEntrySchema);
+/** One line of the manifest.json that the test in an iOS or an Android app writes, or react-native/capture.ts. */
+const deviceEntrySchema = Schema.Struct({ ...manifestEntrySchema.fields, platform: Schema.Literals(PLATFORMS) });
+export type DeviceEntry = typeof deviceEntrySchema.Type;
+const decodeEntry = Schema.decodeUnknownResult(deviceEntrySchema);
 
 function manifestOf(text: string): unknown[] {
   const manifest: unknown = JSON.parse(text);
@@ -199,8 +202,8 @@ export const checkManifest = Effect.fnUntraced(function* (c: ManifestCheck, prob
     }
   }
 
-  const seen = new Map<string, ManifestEntry>();
-  const failed: ManifestEntry[] = [];
+  const seen = new Map<string, DeviceEntry>();
+  const failed: DeviceEntry[] = [];
   for (const [i, found] of manifest.entries()) {
     const where = `manifest.json[${i}]`;
     const fields = isRecord(found) ? found : {};

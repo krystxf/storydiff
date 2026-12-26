@@ -11,10 +11,10 @@ import * as Schedule from 'effect/Schedule';
 
 import { messageOf } from '../../errors.ts';
 import type { Theme } from '../capture-common.ts';
-import type { Story } from '../lib.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
 import { portInUse, type Metro } from './metro.ts';
+import type { ScreenStory } from './same-screen.ts';
 
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
@@ -33,7 +33,7 @@ type AppOptions = {
   /** The URL that the capture opens the app on, or null: the start command opens it. */
   appUrl: string | null;
   /** The story that shows whether the app renders. */
-  firstStory: Story;
+  firstStory: ScreenStory;
   /** The appearance that the app is always launched in. */
   launchTheme: Theme;
 };

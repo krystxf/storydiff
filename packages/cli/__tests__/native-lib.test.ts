@@ -18,7 +18,7 @@ import {
   readyDevices,
   variantApks,
 } from '../src/native/android/device.ts';
-import { ignoredStoryNames, listStories, splitArgs } from '../src/native/lib.ts';
+import { splitArgs } from '../src/native/lib.ts';
 import { iosSimulators, runtimeName, version } from '../src/native/simctl.ts';
 import { run, tempDir } from './native-helpers.ts';
 
@@ -35,25 +35,6 @@ test('splitArgs: splits like a POSIX shell without expanding', () => {
   ]);
   assert.deepEqual(splitArgs(`"" ''`), ['', '']);
   assert.throws(() => splitArgs("CODE_SIGNING_ALLOWED='NO"), /Unterminated ' quote/);
-});
-
-test('listStories: stories only, without ignored names', () => {
-  const index = {
-    entries: {
-      a: { type: 'story', id: 'ui-button--primary', title: 'UI/Button', name: 'Primary' },
-      b: { type: 'docs', id: 'ui-button--docs', title: 'UI/Button', name: 'Docs' },
-      c: { type: 'story', id: 'ui-button--all-variants', title: 'UI/Button', name: 'All Variants' },
-    },
-  };
-  assert.deepEqual(
-    listStories(index, ignoredStoryNames({})).map((s) => s.id),
-    ['ui-button--primary'],
-  );
-  assert.deepEqual(
-    listStories(index, ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: ' primary ,' })).map((s) => s.id),
-    ['ui-button--all-variants'],
-  );
-  assert.deepEqual(ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: '' }), []);
 });
 
 test('simulators: iOS runtimes newest first, unavailable devices dropped', () => {

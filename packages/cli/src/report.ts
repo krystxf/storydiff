@@ -49,7 +49,7 @@ const a11yResults = {
 const a11yResultsSchema = Schema.Struct(a11yResults);
 export type A11yResults = typeof a11yResultsSchema.Type;
 
-const manifestEntrySchema = Schema.Struct({
+export const manifestEntrySchema = Schema.Struct({
   ...story,
   /** The screenshot. */
   file: Schema.NullOr(Schema.String),

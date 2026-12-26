@@ -51,11 +51,11 @@ import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../free-port.ts';
-import { decodeJson, scriptArgs } from '../../lib.ts';
+import { decodeJson, scriptArgs, storybookIndexSchema } from '../../lib.ts';
 import { nativeA11yRun } from '../../native-a11y/story.ts';
 import { attempt, Failure, runMain } from '../../runtime.ts';
 import { lastLines, parseThemes, stopWithParent } from '../capture-common.ts';
-import { isPlatform, storybookIndexSchema, type Platform } from '../lib.ts';
+import { isPlatform, type Platform } from '../lib.ts';
 import { storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
 import { MetroExited, portInUse, startMetro } from './metro.ts';
