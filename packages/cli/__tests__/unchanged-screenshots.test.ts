@@ -37,7 +37,7 @@ function captures(side: string, extra: { name: string; shade: number }[] = []): 
   };
   fs.writeFileSync(
     path.join(dir, 'web.snapshot.json'),
-    JSON.stringify({ html: '<p>web</p>', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 8, h: 8 }),
+    JSON.stringify({ html: '<p>web</p>', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 8, h: 8, page: { x: 0, y: 0, w: 1280, h: 720 } }),
   );
   const manifest = [
     entry('plain'),

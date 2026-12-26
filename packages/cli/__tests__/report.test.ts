@@ -27,7 +27,15 @@ const node = { target: ['iframe', ['#host', 'button']], html: '<button>', failur
 const rule = { id: 'button-name', impact: null, help: 'Buttons need a name', helpUrl: 'https://example.com', nodes: [node] };
 const device = { name: 'iPhone 18 Pro Max', os: 'iOS 26.5', udid: 'A-1', scale: 3 };
 const report = reportOf([item({})]);
-const snapshot = { html: '<p>', css: ['p {}'], htmlAttrs: { lang: 'en' }, bodyAttrs: {}, w: 1280, h: 20.5 };
+const snapshot = {
+  html: '<p>',
+  css: ['p {}'],
+  htmlAttrs: { lang: 'en' },
+  bodyAttrs: {},
+  w: 1280,
+  h: 20.5,
+  page: { x: 0, y: 0, w: 1280, h: 720 },
+};
 
 const shot = { src: 'data:image/png;base64,AA==', w: 2, h: 2 };
 const meta = {

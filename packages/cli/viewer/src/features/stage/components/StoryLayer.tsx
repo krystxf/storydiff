@@ -8,7 +8,7 @@ import { getScale, type Item, type SnapshotRef } from '../../../lib/model.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { listenInFrame } from '../utils/frameEvents.ts';
-import { getBackground, getCanvasSize, getSnapshotSize, growToStory, readSnapshot } from '../utils/snapshot.ts';
+import { getBackground, getCanvasSize, getFrameStyle, growToStory, readSnapshot } from '../utils/snapshot.ts';
 
 export type LayerName = 'before' | 'after' | 'only';
 
@@ -37,11 +37,6 @@ const setPaneBackground = (frame: HTMLElement, { name, background }: { name: Lay
   if (name === 'before' && pane?.querySelector('.layer-after')) return;
   pane?.style.setProperty('--story-bg', background);
 };
-const setFrameSize = (frame: HTMLIFrameElement, snapshot: SnapshotRef): void => {
-  const size = getSnapshotSize(snapshot);
-  frame.style.width = `${size.w}px`;
-  frame.style.height = `${size.h}px`;
-};
 
 /** The story runs in its own origin (another port), so it cannot reach this page or the review API. Nor can
  *  this page reach into it: the frame is sized and lends the pane its background from the story's snapshot. */
@@ -55,7 +50,7 @@ const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapsho
       onRead: (background) => {
         if (!frame.isConnected) return;
         setPaneBackground(frame, { name, background });
-        setFrameSize(frame, snapshot);
+        Object.assign(frame.style, getFrameStyle(snapshot, { isLive: true }));
         resizeCanvas(item);
       },
     });
@@ -70,7 +65,7 @@ const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapsho
       src={liveUrl}
       loading="lazy"
       title={name === 'before' ? 'Interactive story, before' : 'Interactive story'}
-      style={getSizeStyle(getSnapshotSize(snapshot), opacity)}
+      style={{ ...getFrameStyle(snapshot, { isLive: true }), opacity }}
     />
   );
 };
@@ -84,7 +79,7 @@ const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snap
     const frame = event.currentTarget;
     const grow = (): void => {
       if (!growToStory(frame, snapshot) || !frame.isConnected) return;
-      setFrameSize(frame, snapshot);
+      Object.assign(frame.style, getFrameStyle(snapshot));
       resizeCanvas(item);
     };
     const background = getBackground(frame);
@@ -106,7 +101,7 @@ const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snap
       loading="lazy"
       tabIndex={-1}
       aria-hidden="true"
-      style={getSizeStyle(getSnapshotSize(snapshot), opacity)}
+      style={{ ...getFrameStyle(snapshot), opacity }}
       onLoad={(event) => void handleLoad(event)}
     />
   );

@@ -120,12 +120,9 @@ describe('a built Storybook served live', () => {
       assert.equal((await get(route)).headers['cache-control'], 'no-store', route);
   });
 
-  it('puts the live style and keyboard script into the page a story runs in', async () => {
+  it('puts the keyboard script into the page a story runs in', async () => {
     const page = await get('/iframe.html?id=x');
-    assert.match(
-      page.body,
-      /^<!doctype html><head><title>x<\/title><style id="storydiff-live">.*<\/style><script id="storydiff-live-keyboard">[^]*<\/script><\/head>$/,
-    );
+    assert.match(page.body, /^<!doctype html><head><title>x<\/title><script id="storydiff-live-keyboard">[^]*<\/script><\/head>$/);
     for (const route of ['//iframe.html', '/iframe%2ehtml', '/assets/..%2fiframe.html'])
       assert.equal((await get(route)).body, page.body, route);
   });

@@ -15,10 +15,7 @@ import { LIVE_HEAD } from '../live-frame.ts';
 import { attempt, Failure } from '../runtime.ts';
 import { localHostOnly } from './guards.ts';
 
-/**
- * The page a story runs in. The report shows a story at the size of its root, with no margin or
- * padding around it (Storybook's "padded" layout), as capture.ts screenshots it: the same here.
- */
+/** The page a story runs in, with what the report needs in it. */
 function livePage(file: string): string {
   const html = fs.readFileSync(file, 'utf8');
   const head = html.search(/<\/head>/i);
