@@ -1,6 +1,6 @@
 // The stories of a React Native capture pass (src/native/react-native/stories.ts) on a fake
 // device, with a fake of the checks, which ask the app where the story on screen is. A whole pass
-// with an app that says nothing is in packages/cli/__tests__/native-capture.test.ts.
+// with an app that says nothing is in native-capture.test.ts.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

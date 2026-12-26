@@ -82,7 +82,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const metro = yield* startMetro({ startCommand, appDir, outDir, metroPort, wsPort, readyTimeoutMs });
 
   // The app answers over the Storybook channel when it has storydiff's decorator
-  // (packages/cli/src/native-a11y/probe.ts); without it a screenshot is the whole screen, and no story
+  // (native-a11y/probe.ts); without it a screenshot is the whole screen, and no story
   // gets accessibility results: a11y.json says why.
   const top = yield* device.statusBarHeight;
   const a11y = yield* nativeA11yRun({
