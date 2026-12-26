@@ -1,5 +1,5 @@
-// The action.yml files and the sample workflow in the README: what they call, which runs cancel each
-// other, and the shell steps, run with stand-ins for their commands.
+// action.yml and the sample workflow in the README: what they call, which runs cancel each other, and
+// the shell steps, run with stand-ins for their commands.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,24 +12,23 @@ import { gitIn, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-actions-');
 
-describe('the GitHub Actions', () => {
-  it('call the actions of others by commit, which nobody can move, not by tag', () => {
-    const repo = path.resolve(import.meta.dirname, '../../..');
-    const files = ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)];
-    for (const file of files) {
-      const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1] ?? '');
-      assert.ok(uses.length > 0, file);
-      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/, file);
-    }
+const repo = path.resolve(import.meta.dirname, '../../..');
+const source = fs.readFileSync(path.join(repo, 'action.yml'), 'utf8');
+
+describe('the GitHub Action', () => {
+  it('calls the actions of others by commit, which nobody can move, not by tag', () => {
+    const uses = [...source.matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1] ?? '');
+    assert.ok(uses.length > 0);
+    for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/);
   });
 
-  it('have a sample workflow where only a run with something to do can cancel a waiting one', () => {
+  it('has a sample workflow where only a run with something to do can cancel a waiting one', () => {
     const comment = (body: string, more: object = {}, association = 'MEMBER', type = 'User'): object => ({
       event_name: 'issue_comment',
       event: { issue: { number: 7 }, comment: { body, user: { type }, author_association: association }, ...more },
     });
     const approval = '<details></details>\n\nstorydiff-review: 1';
-    const readme = fs.readFileSync(path.resolve(import.meta.dirname, '../../../README.md'), 'utf8');
+    const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
     const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(readme) ?? [];
     assert.ok(expression, 'it has a concurrency group');
     // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
@@ -50,11 +49,10 @@ describe('the GitHub Actions', () => {
     assert.equal(groupOf(comment(`To approve: ${approval}`, {}, 'MEMBER', 'Bot')), `${name}-own`, 'the report itself');
   });
 
-  /** The `run: |` block of a step of an action. */
-  const stepScript = (file: string, name: string): string => {
-    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../..', file), 'utf8');
+  /** The `run: |` block of a step. */
+  const stepScript = (name: string): string => {
     const script = new RegExp(`- name: ${name}\\n.*?\\n {6}run: \\|\\n((?: {8}[^\\n]*\\n|\\n)+)`, 's').exec(source)?.[1];
-    assert.ok(script, `${file} has the step ${name}`);
+    assert.ok(script, `it has the step ${name}`);
     return script;
   };
 
@@ -71,7 +69,7 @@ describe('the GitHub Actions', () => {
     });
     /** Runs the step with a CLI that only prints its options, and returns those. */
     const argsOf = (args: string, GITHUB_SHA: string, platform = 'web', folder = '.'): string[] => {
-      const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
+      const step = stepScript('Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
       const inputs = { STORYDIFF_ARGS: args, STORYDIFF_PLATFORM: platform, STORYDIFF_WORKING_DIRECTORY: folder };
       const env = { ...process.env, ...inputs, STORYDIFF_BASE_SHA: 'base-of-the-event', GITHUB_SHA };
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', step], { cwd: app, encoding: 'utf8', env });
@@ -98,7 +96,6 @@ describe('the GitHub Actions', () => {
     });
 
     it('is given the same on an Android emulator', () => {
-      const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
       const env = /^ {6}env:\n {8}STORYDIFF_ARGS: .*\n(?: {8}.*\n)+/gm;
       const [plain, emulator, ...others] = source.match(env) ?? [];
       assert.ok(plain);
@@ -108,7 +105,6 @@ describe('the GitHub Actions', () => {
       assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
     });
 
-    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
     const steps = source.split(/^ {4}- name: /m).slice(1);
     const plain = 'Screenshot & diff';
     const emulator = 'Screenshot & diff on an Android emulator';
@@ -222,9 +218,8 @@ describe('the GitHub Actions', () => {
     });
 
     it('find the packages that the platform needs', () => {
-      const repo = path.resolve(import.meta.dirname, '../../..');
       for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
-        const step = stepScript('action.yml', 'Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
+        const step = stepScript('Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
         for (const MODE of ['', 'report']) {
           const env = { ...process.env, PLATFORM: platform, MODE };
           const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
@@ -246,26 +241,6 @@ describe('the GitHub Actions', () => {
     });
   });
 
-  it('copy all that the React Native capture imports out of the workspace', () => {
-    const runner = fs.mkdtempSync(path.join(tmp, 'copy-'));
-    const repo = path.resolve(import.meta.dirname, '../../..');
-    const env = { GITHUB_ACTION_PATH: path.join(repo, 'actions/react-native'), RUNNER_TEMP: runner, PLATFORM: 'ios' };
-    const files = { GITHUB_OUTPUT: path.join(runner, 'output'), GITHUB_ENV: path.join(runner, 'env') };
-    const script = stepScript('actions/react-native/action.yml', 'Copy action scripts');
-    const copy = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
-      encoding: 'utf8',
-      env: { PATH: process.env.PATH, ...env, ...files },
-    });
-    assert.equal(copy.status, 0, copy.stderr);
-    const dir = path.join(runner, 'storydiff-react-native');
-    // What the next step installs there: the dependencies of native-core, and effect at the root.
-    fs.mkdirSync(path.join(dir, 'node_modules'));
-    for (const installed of ['packages/native-core/node_modules', 'node_modules/effect'])
-      fs.symlinkSync(path.join(repo, installed), path.join(dir, installed));
-    const capture = spawnSync(process.execPath, [path.join(dir, 'actions/react-native/scripts/capture.ts')], { encoding: 'utf8' });
-    assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
-  });
-
   /** What GitHub says of the run that made the report of the pull request. */
   const OUR_RUN = {
     event: 'pull_request',
@@ -276,22 +251,19 @@ describe('the GitHub Actions', () => {
   };
 
   /**
-   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash, then what
-   * the web action does after it, and returns the scripts they called with node and bash.
+   * Runs the "Re-evaluate approvals" step with stand-ins for gh, unzip, node and bash, then what the action
+   * does after it, and returns the scripts they called with node and bash.
    */
-  const reEvaluate = (
-    file: string,
-    env: {
-      AUTHOR_ASSOCIATION: string;
-      PERMISSION: string;
-      ARTIFACT?: string;
-      HAS_STATUS?: string;
-      RUN?: string;
-      FAILS?: 'list' | 'status' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
-      HTML?: string;
-      IS_NEW?: string;
-    },
-  ): string[] => {
+  const reEvaluate = (env: {
+    AUTHOR_ASSOCIATION: string;
+    PERMISSION: string;
+    ARTIFACT?: string;
+    HAS_STATUS?: string;
+    RUN?: string;
+    FAILS?: 'list' | 'status' | 'run' | 'zip' | 'unzip' | 'install';
+    HTML?: string;
+    IS_NEW?: string;
+  }): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
     fs.mkdirSync(bin);
@@ -314,14 +286,13 @@ describe('the GitHub Actions', () => {
     stub(
       'node',
       `script="$1"; shift; echo "node \${script##*/}\${STATUS_TOKEN:+ with a token}\${HEAD_SHA:+ for $HEAD_SHA} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
-      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi
-      [ "$FAILS" != evaluate ] || [ "\${script##*/}" != evaluate.ts ]`,
+      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi`,
     );
     stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; [ "$FAILS" != install ]');
     const outputs = path.join(dir, 'outputs');
     fs.writeFileSync(outputs, '');
     const runStep = (name: string, more: Record<string, string> = {}): string[] => {
-      const step = stepScript(file, name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
+      const step = stepScript(name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
       // As GitHub starts bash. With -c, bash can become the last command, and then no trap runs.
       fs.writeFileSync(path.join(dir, 'step.sh'), step);
       const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', 'step.sh'], {
@@ -343,7 +314,7 @@ describe('the GitHub Actions', () => {
           ...more,
         },
       });
-      assert.equal(res.status, env.FAILS ? 1 : 0, `${file}: ${res.stderr}`);
+      assert.equal(res.status, env.FAILS ? 1 : 0, res.stderr);
       return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
     };
     const calls = runStep('Re-evaluate approvals');
@@ -362,104 +333,85 @@ describe('the GitHub Actions', () => {
     return calls;
   };
 
-  it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
-    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      const evaluated = [
-        'node status.ts with a token for abc pending Checking the approvals…',
-        'bash install.sh',
-        'node evaluate.ts for abc ',
-      ];
-      for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
-        assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
-      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
-      // GitHub does not say what access they have: evaluate.ts asks again, and sets an error when it gets no answer.
-      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'CONTRIBUTOR', PERMISSION: '' }), evaluated, `${file}: unknown access`);
-      // The web action's comment shows their review, but their run is outside the group: it sets no status.
-      const shown = file === 'action.yml' ? ['bash install.sh', 'node evaluate.ts for abc (status kept)'] : [];
-      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown, file);
-    }
+  it('re-evaluates for everyone whose comment can cancel a waiting run, and for who may approve', () => {
+    const evaluated = [
+      'node status.ts with a token for abc pending Checking the approvals…',
+      'bash install.sh',
+      'node evaluate.ts for abc ',
+    ];
+    for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
+      assert.deepEqual(reEvaluate({ AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, AUTHOR_ASSOCIATION);
+    assert.deepEqual(reEvaluate({ AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated);
+    // GitHub does not say what access they have: evaluate.ts asks again, and sets an error when it gets no answer.
+    assert.deepEqual(reEvaluate({ AUTHOR_ASSOCIATION: 'CONTRIBUTOR', PERMISSION: '' }), evaluated, 'unknown access');
+    // The comment shows their review, but their run is outside the group: it sets no status.
+    const shown = ['bash install.sh', 'node evaluate.ts for abc (status kept)'];
+    assert.deepEqual(reEvaluate({ AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown);
   });
 
-  it('put a new review into the HTML report of the web action, and only a new one', () => {
+  it('puts a new review into the HTML report, and only a new one', () => {
     const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write' };
     const ready = ['node status.ts with a token for abc pending Checking the approvals…', 'bash install.sh'];
     const start = 'node evaluate.ts for abc --start';
     const evaluate = 'node evaluate.ts for abc ';
-    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77', IS_NEW: '1' }), [
+    assert.deepEqual(reEvaluate({ ...comment, HTML: '77', IS_NEW: '1' }), [
       ...ready,
       start,
       'node review-slot.ts for abc --report storydiff-report.html --data review-data.json',
       `${evaluate}(new report)`,
     ]);
-    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [...ready, start, evaluate]);
-    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), [...ready, evaluate], 'the HTML report has expired');
+    assert.deepEqual(reEvaluate({ ...comment, HTML: '77' }), [...ready, start, evaluate]);
+    assert.deepEqual(reEvaluate({ ...comment, HTML: '' }), [...ready, evaluate], 'the HTML report has expired');
     // Anyone can write a review, and each copy is a whole report.
-    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', HTML: '77', IS_NEW: '1' }), [
+    assert.deepEqual(reEvaluate({ AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', HTML: '77', IS_NEW: '1' }), [
       'bash install.sh',
       'node evaluate.ts for abc (status kept)',
     ]);
   });
 
-  it('set an error status when the packages for the approval check cannot be installed', () => {
-    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS: 'install' });
-      assert.equal(install, 'bash install.sh', file);
-      assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
-      assert.deepEqual(others, [], file);
-    }
+  it('sets an error status when the packages for the approval check cannot be installed', () => {
+    const [, install, status, ...others] = reEvaluate({ AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS: 'install' });
+    assert.equal(install, 'bash install.sh');
+    assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/);
+    assert.deepEqual(others, []);
   });
 
-  it('leave no green status when GitHub does not answer', () => {
-    // The web action says more about some of them.
-    const web = {
+  it('leaves no green status when GitHub does not answer', () => {
+    const reasons = {
       list: '',
       run: ': GitHub did not answer',
       zip: ': downloading the report failed',
       unzip: ': downloading the report failed',
     };
-    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      for (const FAILS of ['list', 'run', 'zip', 'unzip'] as const) {
-        const reason = file === 'action.yml' ? web[FAILS] : '';
-        // Pending before the download: GitHub can also stop the job there, and then nothing sets an error.
-        const pending = ['zip', 'unzip'].includes(FAILS) ? ['node status.ts with a token for abc pending Checking the approvals…'] : [];
-        assert.deepEqual(
-          reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }),
-          [...pending, `node status.ts with a token for abc error Cannot check the approvals${reason}. Re-run the job.`],
-          `${file}: ${FAILS}`,
-        );
-        // The run of someone whose word does not count sets no status, not this one either.
-        if (file === 'action.yml') assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', FAILS }), [], FAILS);
-      }
+    for (const FAILS of ['list', 'run', 'zip', 'unzip'] as const) {
+      // Pending before the download: GitHub can also stop the job there, and then nothing sets an error.
+      const pending = ['zip', 'unzip'].includes(FAILS) ? ['node status.ts with a token for abc pending Checking the approvals…'] : [];
+      assert.deepEqual(
+        reEvaluate({ AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }),
+        [...pending, `node status.ts with a token for abc error Cannot check the approvals${reasons[FAILS]}. Re-run the job.`],
+        FAILS,
+      );
+      // The run of someone whose word does not count sets no status, not this one either.
+      assert.deepEqual(reEvaluate({ AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', FAILS }), [], FAILS);
     }
   });
 
-  it('keep the status that a failing evaluate.ts of a native action has set', () => {
-    for (const file of ['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)) {
-      const calls = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS: 'evaluate' });
-      assert.equal(calls.at(-1), 'node evaluate.ts for abc ', file);
-    }
-  });
-
-  it('ignore a report that another run has uploaded under the same name', () => {
+  it('ignores a report that another run has uploaded under the same name', () => {
     const wrong = [{ event: 'push' }, { head_sha: 'def' }, { path: 'x.yml' }, { repository: { id: 2 } }, { head_repository: { id: 2 } }];
-    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      for (const part of wrong) {
-        const RUN = JSON.stringify({ ...OUR_RUN, ...part });
-        const calls = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', HAS_STATUS: 'true', RUN });
-        assert.deepEqual(calls, [], `${file}: ${JSON.stringify(part)}`);
-      }
+    for (const part of wrong) {
+      const RUN = JSON.stringify({ ...OUR_RUN, ...part });
+      const calls = reEvaluate({ AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', HAS_STATUS: 'true', RUN });
+      assert.deepEqual(calls, [], JSON.stringify(part));
     }
   });
 
-  it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
-    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
-      const [call, ...others] = reEvaluate(file, { ...comment, HAS_STATUS: 'false' });
-      assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
-      assert.deepEqual(others, [], file);
-      assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
-      const unknown = ['node status.ts with a token for abc error Cannot check the approvals. Re-run the job.'];
-      assert.deepEqual(reEvaluate(file, { ...comment, FAILS: 'status' }), unknown, `${file}: GitHub does not say whether it has one`);
-    }
+  it('gives a commit whose waiting run a comment replaced an error status, and keeps any other status', () => {
+    const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
+    const [call, ...others] = reEvaluate({ ...comment, HAS_STATUS: 'false' });
+    assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/);
+    assert.deepEqual(others, []);
+    assert.deepEqual(reEvaluate({ ...comment, HAS_STATUS: 'true' }), []);
+    const unknown = ['node status.ts with a token for abc error Cannot check the approvals. Re-run the job.'];
+    assert.deepEqual(reEvaluate({ ...comment, FAILS: 'status' }), unknown, 'GitHub does not say whether it has one');
   });
 });

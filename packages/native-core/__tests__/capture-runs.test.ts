@@ -1,6 +1,5 @@
-// Whole runs of the iOS and the Android capture script, and of each action's device.ts, against fake
-// tools (xcodebuild, xcrun, Gradle, adb and aapt2 as shell scripts): what they print, what they write,
-// and how they fail.
+// Whole runs of the iOS and the Android capture script against fake tools (xcodebuild, Gradle, adb and
+// aapt2 as shell scripts): what they print, what they write, and how they fail.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -9,7 +8,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { STATUS_BAR_OVERRIDE } from '../scripts/simulators.ts';
 import { tempDir } from './helpers.ts';
 
 const ENTRY = { title: 'UI/Button', name: 'Primary', theme: 'light', file: 'button--primary__light.png' };
@@ -279,92 +277,5 @@ esac
     );
     assert.match(said, /✗ The test wrote no manifest\.json\. Check that com\.app\.StoryTest include a test/);
     assert.match(said, /✗ Capture failed\.\n--- last lines of <out>\/instrument\.log ---\nStorydiff: 1\/1/);
-  });
-});
-
-describe('device.ts', () => {
-  const runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-';
-  const devices = {
-    [`${runtime}18-2`]: [
-      { udid: 'OLD', name: 'iPhone 16', state: 'Shutdown' },
-      { udid: 'PAD', name: 'iPad', state: 'Booted' },
-      { udid: 'BOOTED', name: 'iPhone 16 Pro', state: 'Booted' },
-    ],
-    [`${runtime}27-1`]: [{ udid: 'NEW', name: 'iPhone 18', state: 'Shutdown' }],
-  };
-  /** Run it with a tool named `tool` that records its arguments, says something on stderr, and runs `script`. */
-  function device(action: string, tool: string, script: string, args: string[], env: NodeJS.ProcessEnv = {}) {
-    const bin = tempDir();
-    const log = path.join(bin, 'log');
-    for (const name of [tool, 'open']) write(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${log}'\n${script}\n`, 0o755);
-    const file = path.join(import.meta.dirname, `../../../actions/${action}/scripts/device.ts`);
-    const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', file, ...args], {
-      encoding: 'utf8',
-      env: { PATH: `${bin}:/usr/bin:/bin`, ...env },
-    });
-    const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
-    return { code: res.status, stdout: res.stdout, stderr: res.stderr.trim().split('\n'), calls };
-  }
-  const xcrun = `case "$*" in
-  'simctl list'*) echo '${JSON.stringify({ devices })}' ;;
-  *show-sdk-version) echo 18.5 ;;
-  *bootstatus*) echo 'Monitoring boot status' >&2 ;;
-esac`;
-
-  it('ios: boots the first iPhone that the selected Xcode can test on', () => {
-    const { calls, ...res } = device('ios', 'xcrun', xcrun, []);
-    assert.deepEqual(res, {
-      code: 0,
-      stdout: 'OLD\n',
-      stderr: ['Booting iPhone 16 (iOS 18.2, OLD), Xcode iOS SDK 18.5…', 'Monitoring boot status', 'Using iPhone 16 (OLD)'],
-    });
-    assert.deepEqual(calls.slice(2), [
-      'xcrun simctl bootstatus OLD -b',
-      `xcrun simctl status_bar OLD override ${STATUS_BAR_OVERRIDE.join(' ')}`,
-    ]);
-  });
-
-  it('ios: says which simulators there are for a name it cannot use', () => {
-    const newer = device('ios', 'xcrun', xcrun, ['--device', 'iPhone 18']);
-    assert.deepEqual([newer.code, newer.stdout], [1, '']);
-    assert.match(newer.stderr.join(), /^"iPhone 18" is only available on runtimes newer than .* iOS 18\.5 SDK \(e\.g\. iOS 27\.1\)/);
-    const none = device('ios', 'xcrun', xcrun, ['--device', 'iPhone 1']);
-    assert.deepEqual(none.stderr, [
-      'No available simulator named "iPhone 1" for the iOS 18.5 SDK. Available: iPhone 16, iPad, iPhone 16 Pro',
-    ]);
-    const broken = device('ios', 'xcrun', 'echo "no developer tools" >&2; exit 72', []);
-    assert.deepEqual([broken.code, broken.stdout], [1, '']);
-    assert.match(broken.stderr.join(), /no developer tools/);
-  });
-
-  it('react-native: prefers an iPhone that runs, opens its window, and lets links open Expo Go', () => {
-    const { calls, ...res } = device('react-native', 'xcrun', xcrun, ['--platform', 'ios']);
-    assert.deepEqual(res, { code: 0, stdout: 'BOOTED\n', stderr: ['Monitoring boot status', 'Using iPhone 16 Pro (BOOTED)'] });
-    assert.deepEqual(calls.slice(1, 4), [
-      'xcrun simctl bootstatus BOOTED -b',
-      'open -g -b com.apple.iphonesimulator --args -CurrentDeviceUDID BOOTED',
-      'xcrun simctl spawn BOOTED defaults write com.apple.launchservices.schemeapproval com.apple.CoreSimulator.CoreSimulatorBridge-->exp -string host.exp.Exponent',
-    ]);
-    const other = device('react-native', 'xcrun', xcrun, ['--platform', 'ios', '--device', 'iPhone 18']);
-    assert.equal(other.stdout, 'NEW\n');
-    assert.deepEqual(other.stderr.slice(0, 1), ['Booting iPhone 18 (iOS-27-1, NEW)…']);
-    assert.equal(other.calls[1], 'xcrun simctl boot NEW');
-  });
-
-  it('android: waits for the only device, and refuses to choose between two', () => {
-    const adb = (serials: string): string => `case "$*" in
-  devices) printf 'List of devices attached\\n${serials}' ;;
-  *boot_completed) echo 1 ;;
-  *ro.product.model) echo Pixel ;;
-  *version.release) echo 16 ;;
-  *version.sdk) echo 36 ;;
-esac`;
-    const one = device('android', 'adb', adb('emulator-5554\\tdevice\\n'), []);
-    assert.deepEqual([one.code, one.stdout], [0, 'emulator-5554\n']);
-    assert.deepEqual(one.stderr, ['Waiting for emulator-5554 to boot…', 'Using emulator-5554 (Pixel, Android 16, API 36)']);
-    assert.ok(one.calls.includes('adb -s emulator-5554 shell settings put global window_animation_scale 0'));
-    const two = device('android', 'adb', adb('a\\tdevice\\nb\\tdevice\\n'), []);
-    assert.deepEqual([two.code, two.stdout], [1, '']);
-    assert.deepEqual(two.stderr, ['Several Android devices are connected (a, b): set ANDROID_SERIAL to the one to capture on.']);
   });
 });

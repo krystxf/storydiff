@@ -1,4 +1,4 @@
-// iOS simulator helpers shared by actions/ios and actions/react-native (capture on a simulator).
+// iOS simulator helpers, which the CLI uses to choose and prepare a simulator.
 
 import * as Schema from 'effect/Schema';
 

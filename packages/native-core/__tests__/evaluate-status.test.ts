@@ -61,18 +61,6 @@ describe('evaluate.ts against the API', () => {
     assert.equal(await says(reportOf([item({})])), '');
   });
 
-  // The other half of the status-set output above.
-  for (const action of ['ios', 'android', 'react-native']) {
-    it(`the last step of the ${action} action runs only when the check has set no status`, () => {
-      const file = path.join(import.meta.dirname, '../../../actions', action, 'action.yml');
-      const steps = fs.readFileSync(file, 'utf8').split(/^    - name: /m);
-      assert.match(steps.find((s) => s.includes('id: evaluate')) ?? '', /run: node .*\/evaluate\.ts"/);
-      const last = steps.filter((s) => s.includes('Storydiff did not finish'));
-      assert.equal(last.length, 1);
-      assert.match(last[0] ?? '', /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
-    });
-  }
-
   it('sets a status that GitHub accepts, whatever the report says', async () => {
     const report = JSON.stringify(reportOf([item({})]));
     for (const [status, shown] of [

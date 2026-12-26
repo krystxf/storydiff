@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +10,7 @@ import * as TestClock from 'effect/testing/TestClock';
 
 import { checkManifest, clearOutputs, findStoryImport, parseThemes, progress, runLogged, shellQuote } from '../scripts/capture-common.ts';
 import { fakeCommands } from './fake-commands.ts';
-import { SCRIPTS, png, run, tempDir, writeCapture } from './helpers.ts';
+import { png, run, tempDir, writeCapture } from './helpers.ts';
 
 test('parseThemes: light and dark only, default both', () => {
   assert.deepEqual(parseThemes(undefined), ['light', 'dark']);
@@ -147,69 +146,4 @@ test('runLogged: says that a command which prints nothing still runs, and keeps 
     '  [5m00s] no license',
   ]);
   assert.deepEqual(fs.readFileSync(logFile, 'utf8').split('\n').toSorted(), ['', '\u001B[31mno license\u001B[0m\r', 'compiled ']);
-});
-
-test('capture-head-and-base.sh: head, then base, then the checkout is restored', () => {
-  const repo = tempDir();
-  const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
-  git('init', '-q');
-  git('config', 'user.email', 't@example.com');
-  git('config', 'user.name', 't');
-  fs.writeFileSync(path.join(repo, 'version.txt'), 'base');
-  git('add', '.');
-  git('commit', '-qm', 'base');
-  const base = git('rev-parse', 'HEAD');
-  fs.writeFileSync(path.join(repo, 'version.txt'), 'head');
-  git('commit', '-qam', 'head');
-  const head = git('rev-parse', 'HEAD');
-
-  // A fake capture command: records which commit it saw, in --out.
-  const fake = path.join(tempDir(), 'capture.sh');
-  fs.writeFileSync(
-    fake,
-    '#!/usr/bin/env bash\nset -eu\nmkdir -p "$3"\necho "$1:$(cat version.txt)" > "$3/seen"\n[ "$(cat version.txt)" != "${FAIL_ON:-}" ]\n',
-  );
-  const capture = (env: Record<string, string> = {}) =>
-    spawnSync('bash', [path.join(SCRIPTS, 'capture-head-and-base.sh'), 'caps', 'bash', fake, 'arg'], {
-      cwd: repo,
-      encoding: 'utf8',
-      env: { PATH: process.env.PATH ?? '', STORYDIFF_BASE_SHA: base, ...env },
-    });
-
-  let res = capture();
-  assert.equal(res.status, 0, res.stderr);
-  assert.equal(fs.readFileSync(path.join(repo, 'caps/head/seen'), 'utf8'), 'arg:head\n');
-  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
-  assert.match(res.stdout, /Capturing the PR head…\nCapturing the base commit [0-9a-f]{7}…/);
-  assert.equal(git('rev-parse', 'HEAD'), head);
-  assert.equal(fs.readFileSync(path.join(repo, 'version.txt'), 'utf8'), 'head');
-
-  // A failing base capture fails the script and still restores the checkout.
-  res = capture({ FAIL_ON: 'base' });
-  assert.notEqual(res.status, 0);
-  assert.equal(git('rev-parse', 'HEAD'), head);
-
-  // What an earlier step patched is in the head alone.
-  assert.doesNotMatch(res.stdout, /::warning/);
-  fs.writeFileSync(path.join(repo, 'version.txt'), 'patched');
-  res = capture();
-  assert.match(res.stdout, /^::warning .*: version\.txt $/m);
-  assert.equal(fs.readFileSync(path.join(repo, 'caps/head/seen'), 'utf8'), 'arg:patched\n');
-  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
-
-  res = capture({ STORYDIFF_BASE_SHA: '' });
-  assert.equal(res.status, 1);
-  assert.match(res.stderr, /Usage: /);
-
-  // A shallow clone has no parents of GitHub's merge: the base of the event stays.
-  git('checkout', '-q', '--detach', base);
-  assert.equal(capture({ GITHUB_SHA: base, STORYDIFF_BASE_SHA: head }).status, 0);
-  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:head\n');
-
-  // GitHub merged the pull request into a newer base than the event names.
-  fs.writeFileSync(path.join(repo, 'version.txt'), 'newer base');
-  git('commit', '-qam', 'newer base');
-  git('merge', '-q', '-s', 'ours', '-m', 'merge', head);
-  assert.equal(capture({ GITHUB_SHA: git('rev-parse', 'HEAD') }).status, 0);
-  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:newer base\n');
 });

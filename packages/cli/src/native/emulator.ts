@@ -199,7 +199,7 @@ const start = Effect.fnUntraced(function* (name: string, sdk: AndroidSdk) {
   // In a process group of its own: the terminal's Ctrl+C must not reach it, it is stopped from here.
   const child = yield* ChildProcess.make(
     sdk.emulator,
-    // As in the action: no snapshot, so the boot is the same each time and the user's snapshot stays.
+    // No snapshot, so the boot is the same each time and the user's snapshot stays.
     `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -report-console tcp:${port} -avd ${name}`.split(' '),
     { stdin: 'ignore', stdout: said.fd, stderr: said.fd, detached: true, forceKillAfter: STOP_TIMEOUT },
   );

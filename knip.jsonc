@@ -8,9 +8,9 @@
   "ignoreIssues": { "packages/ui/package.json": ["subpaths"], "packages/{cli/src,native-core/scripts}/runtime.ts": ["exports", "types"] },
   "workspaces": {
     ".": {
-      // The native actions' own scripts: each capture-pr.sh runs capture.ts and device.ts by path.
-      // A package.json there only marks them as ES modules, so they are files of the root.
-      "entry": ["actions/*/scripts/{capture,device}.ts"],
+      // The CLI runs these by path. A package.json there only marks them as ES modules, so they are
+      // files of the root.
+      "entry": ["actions/*/scripts/capture.ts"],
       "project": ["actions/*/scripts/**/*.ts"],
       // The git hooks run lint-staged and commitlint. They are plain hooks, not husky's, so knip's
       // husky plugin is turned on by hand to read them.
@@ -46,8 +46,8 @@
     },
     "packages/cli/__tests__/react": {},
     "packages/native-core": {
-      // The native action.yml files run these by path, from a copy of the folder.
-      "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
+      // The CLI loads simulators.ts and android.ts by path.
+      "entry": ["scripts/{simulators,android,status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
     "packages/typescript-config": {},

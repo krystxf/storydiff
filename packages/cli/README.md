@@ -84,21 +84,21 @@ at <https://krystxf.github.io/storydiff/docs/cli/>.
 
 ## In this repository
 
-This folder (`packages/cli`) is the npm package and also holds the scripts the web GitHub Action
+This folder (`packages/cli`) is the npm package and also holds the scripts the GitHub Action
 runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 
 | Path          | What                                                                                                                                                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`        | The CLI (`cli.ts`) and the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status).                                                                                             |
 | `src/web/`    | The web flow: building Storybook, the screenshots in Chromium, the name of a base in the cache, the order of both sides.                                                                                              |
-| `src/native/` | The React Native flow: platform detection, the simulator, the emulator or phone, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.   |
+| `src/native/` | The React Native flow: platform detection, the simulator, the emulator or phone, Expo Go. The capture itself is `actions/react-native/scripts/capture.ts`, used in place from a checkout.                             |
 | `src/review/` | The review of `--review`: its server, the saved approvals, what was decided, and what is said at the end.                                                                                                             |
 | `viewer/`     | The report viewer, a React app ([README](viewer/README.md)). Not in the npm package, which ships it built.                                                                                                            |
 | `viewer-dist` | The built viewer (generated: `pnpm run build:viewer`). The HTML report inlines it.                                                                                                                                    |
 | `__tests__/`  | End-to-end tests on a fixture Storybook; `__tests__/react` is a real React Storybook. `__tests__/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |
 
 `pnpm run build` compiles `src/` to `dist/` and copies the built viewer to `dist/viewer/`, so the
-published package is self-contained and needs no React. It also compiles the capture script and
-the simulator helpers it shares with the React Native action into `dist/native`
-(`tsconfig.native.json`), laid out as in the repository. See
+published package is self-contained and needs no React. It also compiles the capture scripts of
+`actions/*/scripts` and their helpers into `dist/native` (`tsconfig.native.json`), laid out as in the
+repository. See
 [Development](https://github.com/krystxf/storydiff#development) in the root README.
