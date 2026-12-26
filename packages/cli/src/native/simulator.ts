@@ -54,9 +54,13 @@ const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.devic
  * error lists the iPhones there are. Without one, it is the iPhone 18 Pro Max; when that is not
  * installed, the newest Pro Max, else the newest iPhone, with a warning that names it. Of several
  * simulators with the same name, the one on the newest runtime is used, and of two there the booted one.
+ * With `sdk`, the iOS SDK that an app is built with, those on a newer runtime do not count: simctl lists
+ * them, but xcodebuild cannot test on them.
  */
-export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string): ResolvedDevice {
-  const all = sims.iosSimulators(list.devices); // newest runtime first
+export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string, sdk?: string): ResolvedDevice {
+  const isTooNew = (d: Simulator): boolean => sdk !== undefined && sims.compareVersions(sims.version(d.runtime), sims.version(sdk)) > 0;
+  const listed = sims.iosSimulators(list.devices); // newest runtime first
+  const all = listed.filter((d) => !isTooNew(d));
   const iphones = all.filter(isIphone);
   const describe = (d: Simulator): Device => ({
     name: d.name,
@@ -66,9 +70,17 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     deviceTypeIdentifier: d.deviceTypeIdentifier,
     booted: d.state === 'Booted',
   });
-  const available = (): string => [...new Set(iphones.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
+  const names = (ds: Simulator[]): string => [...new Set(ds.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
+  const tooNew = names(listed.filter((d) => isIphone(d) && isTooNew(d)));
+  const leftOut = tooNew && `\nThe selected Xcode builds for iOS ${sdk} at most, so it cannot use:\n${tooNew}`;
+  const available = (): string => names(iphones) + leftOut;
+  const isMissing = leftOut ? 'cannot be used' : 'is not installed';
+  // simctl creates it on the newest runtime, which is one that Xcode cannot use when some are left out.
+  const orCreate = (what: string, n: string): string => (leftOut ? '.' : `, or create ${what}: ${createCommand(n)}`);
   if (!iphones.length) {
-    throw new Error(`No iPhone simulator is installed. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS`);
+    throw new Error(
+      `No iPhone simulator ${leftOut ? 'can be used' : 'is installed'}. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS${leftOut}`,
+    );
   }
 
   const osVersion = os?.trim().replace(/^iOS\s*/i, '');
@@ -102,12 +114,13 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     const elsewhere = iphones.filter((d) => d.name.toLowerCase() === name.toLowerCase());
     if (elsewhere.length) {
       throw new Error(
-        `"${name}" is not installed with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. Change or drop --os.`,
+        `"${name}" ${isMissing} with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. ` +
+          `Change or drop --os.${leftOut}`,
       );
     }
     throw new Error(
-      `No iPhone simulator is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. The iPhones here:\n${available()}\n` +
-        `Pass one of them with --device, or create it: ${createCommand(name)}`,
+      `No iPhone simulator ${leftOut ? 'that can be used ' : ''}is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. ` +
+        `The iPhones here:\n${names(iphones)}\nPass one of them with --device${orCreate('it', name)}${leftOut}`,
     );
   }
 
@@ -125,8 +138,8 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     warning: defaultElsewhere.length
       ? `${DEFAULT_DEVICE} is not installed with iOS ${osVersion} (it has ${defaultElsewhere.join(', ')}): using ${device.name} (${device.os}). ` +
         `Choose one with --device "<name>", or drop --os to use ${DEFAULT_DEVICE}.`
-      : `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
-        `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}`,
+      : `${DEFAULT_DEVICE} ${isMissing}: using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>"${orCreate('the default', DEFAULT_DEVICE)}${leftOut}`,
   };
 }
 
@@ -207,6 +220,9 @@ export const listDevices = Effect.fnUntraced(function* () {
   const list = yield* simctl('list', 'devices', 'available', '--json');
   return yield* decodeJson('xcrun simctl list devices', list, simctlDevicesSchema);
 });
+
+/** The newest iOS that the selected Xcode builds for, e.g. "26.5". */
+export const simulatorSdk = Effect.map(output('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version']), (version) => version.trim());
 
 const deviceTypesSchema = Schema.Struct({
   devicetypes: Schema.Array(Schema.Struct({ identifier: Schema.String, bundlePath: Schema.String })),
