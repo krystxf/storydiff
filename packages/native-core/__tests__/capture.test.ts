@@ -155,6 +155,7 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   git('init', '-q');
   git('config', 'user.email', 't@example.com');
   git('config', 'user.name', 't');
+  git('config', 'commit.gpgsign', 'false');
   fs.writeFileSync(path.join(repo, 'version.txt'), 'base');
   git('add', '.');
   git('commit', '-qm', 'base');
