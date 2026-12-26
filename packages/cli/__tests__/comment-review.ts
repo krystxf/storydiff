@@ -74,6 +74,8 @@ export function commentReview(tmp: string) {
     await page?.close();
     page = await from.newPage();
     page.setDefaultTimeout(10_000);
+    // Off the network, whose slowness is no failure: the page waits for the pictures of who commented.
+    await page.context().route(/^https:/, (route) => route.abort());
     return page;
   }
   const tearDown = (): Promise<void> => browser?.close();
