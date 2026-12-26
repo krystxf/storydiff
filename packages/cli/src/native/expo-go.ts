@@ -79,7 +79,7 @@ const get = <A>(
       (res) => new Failure({ message: `${what} answered ${res.status}` }),
     ),
     Effect.flatMap(read),
-    Effect.retry({ while: isHttpClientError, times: 2 }), // a connection that broke off, not an answer
+    Effect.retry({ while: isHttpClientError, times: 2 }), // such as a connection that broke off, but no 404
     Effect.catchTag(
       'HttpClientError',
       (e) => new Failure({ message: 'cause' in e.reason && e.reason.cause ? messageOf(e.reason.cause) : e.message, cause: e }),
