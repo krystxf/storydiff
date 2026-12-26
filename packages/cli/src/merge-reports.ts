@@ -138,7 +138,7 @@ const mergeReports = Effect.gen(function* () {
   for (const { key, status } of items) {
     if (keys.has(key))
       return yield* fail(
-        `Two jobs have the story ${quoted(key)}, and the report could show only one of them. Give one of the Storybooks a \`titlePrefix\` in its .storybook/main.`,
+        `Two jobs have the story ${quoted(key)}, and the report could show only one of them. Rename it in one of them, or give one of the Storybooks a \`titlePrefix\`.`,
       );
     keys.add(key);
     totals[status]++;
