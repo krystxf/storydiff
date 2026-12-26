@@ -230,14 +230,9 @@ const deviceTypesSchema = Schema.Struct({
 
 /** Pixels per point of the device's screen (3 on current iPhones), from its device type. */
 export const deviceScale = Effect.fnUntraced(
-  function* (udid: string) {
-    const list = yield* simctl('list', 'devices', '--json');
+  function* (type: string) {
     const types = yield* simctl('list', 'devicetypes', '--json');
-    const { devices } = yield* decodeJson('xcrun simctl list devices', list, simctlDevicesSchema);
     const { devicetypes } = yield* decodeJson('xcrun simctl list devicetypes', types, deviceTypesSchema);
-    const type = Object.values(devices)
-      .flat()
-      .find((d) => d.udid === udid)?.deviceTypeIdentifier;
     const bundle = devicetypes.find((t) => t.identifier === type)?.bundlePath;
     const scale = Number(
       yield* output('plutil', [
