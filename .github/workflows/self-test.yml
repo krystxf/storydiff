@@ -1,6 +1,6 @@
 name: Action self-test
 
-# Runs the web action from this pull request (`uses: ./`) on a real React Storybook and checks
+# Runs the action from this pull request (`uses: ./`) on a real React Storybook and checks
 # what it did on GitHub: the HTML report, the sticky comment, the status.
 #
 # The fixture (packages/cli/__tests__/react) is built with STORYBOOK_VARIANT=base for the base

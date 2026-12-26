@@ -6,38 +6,19 @@ No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 
-This repository holds the whole storydiff family. Each action reports under its own status, so
-they can run side by side:
+One action takes the screenshots of a web Storybook and of an app, and both can share one report, one comment
+and one status:
 
-| Action                              | For                                                                | Status              | Docs                                           |
-| ----------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
-| `krystxf/storydiff@v2`              | Web Storybook, screenshotted in Chromium                           | `storydiff`         | this README                                    |
-| `krystxf/storydiff/ios@v2`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | `storydiff-ios`     | [`actions/ios`](actions/ios)                   |
-| `krystxf/storydiff/android@v2`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android)           |
-| `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android                          | `storydiff-rn`      | [`actions/react-native`](actions/react-native) |
+| `platform`     | For                                                                | Set up                                        |
+| -------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| `web`          | Web Storybook, screenshotted in Chromium                           | [Quickstart](#quickstart)                     |
+| `react-native` | React Native Storybook on iOS and Android                          | [React Native stories](#react-native-stories) |
+| `ios`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | [`actions/ios`](actions/ios)                  |
+| `android`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | [`actions/android`](actions/android)          |
 
 > **On main, coming in v3.** This mark is on what is only on `main` so far: `@v2` is the newest
-> release. To try it before the release, use `@main` in place of `@v2` (for a native action, also
-> `actions/ios` in place of `ios`, and so on). `main` changes with every merge, so in a workflow
-> you rely on, pin a commit instead (`krystxf/storydiff@<commit SHA>`).
-
-From v3 the native actions live in `actions/` of this repository (`krystxf/storydiff/actions/ios`
-and so on): see [Upgrading](#upgrading).
-
-> `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
-> replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
-> `krystxf/storydiff-rn@v1` with `krystxf/storydiff/react-native@v2`, and add the Swift package
-> from `https://github.com/krystxf/storydiff` instead of `…/storydiff-ios`. Inputs, statuses and
-> approval comments are unchanged.
-
-> Formerly `krystxf/storybook-vrt`. To migrate:
->
-> 1. Replace `krystxf/storybook-vrt@…` with `krystxf/storydiff@…`.
-> 2. In branch protection, require the **`storydiff`** status instead of `visual-regression`
->    (since v2.4.0).
->
-> Inputs and approval comments are unchanged. Existing report comments are rewritten in place.
-> Old references keep working from the archived repo, but new releases ship here.
+> release. To try it before the release, use `@main` in place of `@v2`. `main` changes with every merge, so
+> in a workflow you rely on, pin a commit instead (`krystxf/storydiff@<commit SHA>`).
 
 ## Quickstart
 
@@ -151,7 +132,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
 
 ## iOS, Android and React Native
 
-> **On main, coming in v3.** In `@v2`, each of these platforms has an action of its own, listed at the top.
+> **On main, coming in v3.** In `@v2`, each of these platforms has an action of its own: see [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#readme).
 
 The same action takes the screenshots of an app's stories on a simulator or an emulator, for the pull
 request and its base in one job. Set the app up as for the CLI
@@ -203,6 +185,8 @@ steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   `google-services.json`. Make it for the pull request in a step before the action, with
   `if: github.event_name == 'pull_request'` (a review needs none of it), and for the base with
   `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
+- **`macos-15-intel`** boots its simulator slowly, in up to 10 minutes, but GitHub has it free sooner than its
+  arm64 Macs.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
 - **The emulator** is a Pixel 7 with Android 15 (API level 35). The Linux runner needs KVM, as GitHub's have.
@@ -393,7 +377,7 @@ storydiff stops: it could lead to a folder of yours.
 
 A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
 to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
-reads those any more, and you can delete them. (The GitHub Actions of this repository use no cache.)
+reads those any more, and you can delete them. (The GitHub Action uses no cache.)
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
@@ -427,162 +411,11 @@ Every run replaces them. `DerivedData/` has the build of an iOS app, which stays
 storydiff only ever empties folders it made itself. When `--out` names a folder that has a `head/` or
 `out/` of yours (`--out .` in a Next.js app, say), or one inside the cache, it stops before the build.
 
-### React Native stories
-
-In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
-the same command captures the stories on an iPhone simulator or an Android emulator instead of in
-Chromium:
-
-```sh
-cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
-npx storydiff-cli                # on the iPhone 18 Pro Max simulator
-npx storydiff-cli --device "iPhone 17"
-npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
-npx storydiff-cli --device "iPhone 17,iPhone 16,Pixel_9_API_36"   # on several, in one report
-npx storydiff-cli --review --json
-```
-
-The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
-`--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
-Android SDK with its Emulator and a virtual device), an app that runs in
-Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
-requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
-
-| Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
-| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                                                     |
-| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. Several with commas between them. See [Which device](#which-device). |
-| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                                                      |
-| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                                                               |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                                                                 |
-| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                                                            |
-
-#### Which device
-
-The name says whether it is an iPhone or an Android device. If both have the same name, the iPhone is
-used; the serial (`emulator-5554`) then names the Android one.
-
-- **Without `--device`** it is the iPhone 18 Pro Max on macOS. When that is not installed, it is the
-  newest Pro Max, else the newest iPhone, and a warning says which. On Linux and Windows, which have no
-  iPhone simulators, it is the Android emulator that runs, else the first virtual device.
-- **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
-  have. storydiff never creates, wipes or deletes one.
-- **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
-  its time, and one that cannot be used stops the run when its turn comes. The base is checked out once,
-  and its screenshots are cached for each device. The report has one row per story, with a device switch
-  next to the theme switch (or press <kbd>P</kbd>), and one decision covers the story on all of them.
-  `--os` is not for a list with an Android device: name the iPhone by its UDID there.
-- **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
-  `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
-- **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
-  Studio puts it (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`).
-
-How a run goes (what is different on Android is [below](#on-an-android-emulator)):
-
-1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
-   and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
-   download cache when it is there (otherwise about 160 MB are downloaded once).
-2. Metro starts in your working tree with `STORYBOOK_ENABLED=true`, Expo Go opens the bundle, and
-   every story is selected through Storybook's channel server and screenshotted once two frames
-   match, in each appearance (`--themes`, `light` and `dark` only).
-3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
-   symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
-   are cached per commit, themes, device and iOS version, and used again only while these are the
-   same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
-   `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
-   (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
-   the repository, its Expo SDK, and the versions of Expo Go and storydiff. Nothing else is noticed,
-   such as an `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
-4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
-   that storydiff booted is shut down. One that was running already keeps running.
-
-What differs from web:
-
-- **Only screenshots.** There is no rendered story and no live story in the report, so the compare
-  view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
-  report's first line names each device and its version, and images are sized by the device's
-  scale (3 on current iPhones).
-- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
-  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
-  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
-  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
-  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
-  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
-  store a report per run, leave them out.
-- **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
-  [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
-  contrast, accessible names and touch target size, with the issues outlined on the screenshot.
-  Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
-  reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
-  place of `a11y`.
-- **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
-  that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
-  and below the story are cut off, but for 32 to 64 points. So a change of only that empty space beyond
-  them does not show. A story that draws nothing keeps the whole height between the bars, and one with
-  `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
-  2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
-  the decorator shows every story as changed, once.
-- **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
-  lays the story out that high, so that its header, tab bar and sticky titles are in the picture
-  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on
-  the screen when it scrolls in a view of a fixed height, has a `Modal` open, would be higher than
-  20,000 pixels, gets more rows while it is photographed, or keeps clear of the status bar itself (with
-  the insets of its own `SafeAreaProvider`, or `contentInsetAdjustmentBehavior="automatic"`).
-
-Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
-10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
-simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
-bundling and Expo Go starting; a screenshot takes about half a second.
-
-#### On an Android emulator
-
-- **The virtual device** needs Android 12 or newer.
-- **The emulator** is started without a window, with software rendering and without a snapshot, and is
-  stopped at the end. One that runs already is used as it is, and keeps running.
-- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
-  Wi-Fi, no mobile signal, no notifications), the gesture bar at the bottom is hidden (an emulator with
-  three buttons there keeps only the back button), and animations and error dialogs are turned off. All of
-  it, and the appearance, is put back. If storydiff is killed, the bar stays hidden until its next run or a
-  cold boot of the emulator.
-- **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
-  every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
-  each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
-  would open the bundle it has instead of the new one: a login or project list in it is lost.
-- **The base screenshots** are used again only on the same virtual device, system image, screen size,
-  density and renderer. An emulator you started with your graphics card has another renderer than one
-  storydiff starts, so its base is taken anew.
-- **In `--json`** the `udid` of the device is its adb serial, and `scale` is its density over 160
-  (2.625 on a Pixel 7).
-
-#### On an Android phone
-
-Allow USB debugging on it (Android 12 or newer), connect it, and name it: `--device R58M123`. It works for
-React Native stories and for those of an [Android app](#ios-and-android-apps).
-
-- **Keep it unlocked, connected and charging, and do not use it** during the run: whatever is on the screen
-  would be in a screenshot of React Native stories.
-- **Its settings** are changed for the run and put back as for an emulator: the status bar, animations, the
-  appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,
-  storydiff prints the command that puts them back. It prints the same command at the start, for a run that
-  is killed.
-- **Expo Go keeps its data.** The one for the app's Expo SDK is installed when the phone has none. storydiff
-  does not replace another version, as that would delete the data: it says so and stops. The app of each
-  side gets an empty storage of its own, so your own project's is not touched.
-- **An Android app that is on the phone** is replaced by the build of each side, and an older build can damage
-  the data of a newer one: see "Your app on the device" [below](#ios-and-android-apps).
-- **The status bar** has to know Android's demo mode, or its clock would be in the screenshots. storydiff
-  says so when a phone's does not.
-- **The gesture bar stays**, and is in the screenshots that show the whole screen: when it is hidden the
-  phone has no home gesture, and a run that is killed would leave it like that until a restart.
-- **The base screenshots** are taken anew when the phone's text size, bold text, language, clock format,
-  wallpaper color or navigation bar has changed, and after an update of its Android or of Expo Go.
-
 ### iOS and Android apps
 
 The same command compares the stories of a SwiftUI or a Jetpack Compose app. They are written with
-storydiff's library, and a test in the app takes their screenshots: set both up as for the
-[iOS action](actions/ios/README.md#quickstart) (steps 1 to 3) or the
-[Android action](actions/android/README.md#quickstart) (steps 1 to 4). No workflow and no secret is needed.
+storydiff's library, and a test in the app takes their screenshots: set both up as described for
+[SwiftUI](actions/ios/README.md#quickstart) or [Jetpack Compose](actions/android/README.md#quickstart).
 
 ```sh
 cd ~/code/my-app/ios             # the folder with the .xcodeproj or .xcworkspace
@@ -846,12 +679,161 @@ With [Husky](https://typicode.github.io/husky/) put the `npx` line in `.husky/pr
 `.husky/pre-commit`. A rejection makes the hook fail, so `git commit` or `git push` stops and the
 reasons are printed where the agent or you can read them. Skip a hook once with `--no-verify`.
 
+## React Native stories
+
+In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
+the [CLI](#local-preview) captures the stories on an iPhone simulator or an Android emulator instead of in
+Chromium, and so does [the action](#ios-android-and-react-native):
+
+```sh
+cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
+npx storydiff-cli                # on the iPhone 18 Pro Max simulator
+npx storydiff-cli --device "iPhone 17"
+npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
+npx storydiff-cli --device "iPhone 17,iPhone 16,Pixel_9_API_36"   # on several, in one report
+npx storydiff-cli --review --json
+```
+
+The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
+`--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
+Android SDK with its Emulator and a virtual device), an app that runs in
+Expo Go with Metro wrapped in `withStorybook`, so that `STORYBOOK_ENABLED=true` swaps the app entry for
+Storybook (tested with version 11), and the app's dependencies installed.
+
+| Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                                                     |
+| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. Several with commas between them. See [Which device](#which-device). |
+| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                                                      |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                                                               |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                                                                 |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                                                            |
+
+### Which device
+
+The name says whether it is an iPhone or an Android device. If both have the same name, the iPhone is
+used; the serial (`emulator-5554`) then names the Android one.
+
+- **Without `--device`** it is the iPhone 18 Pro Max on macOS. When that is not installed, it is the
+  newest Pro Max, else the newest iPhone, and a warning says which. On Linux and Windows, which have no
+  iPhone simulators, it is the Android emulator that runs, else the first virtual device.
+- **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
+  have. storydiff never creates, wipes or deletes one.
+- **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
+  its time, and one that cannot be used stops the run when its turn comes. The base is checked out once,
+  and its screenshots are cached for each device. The report has one row per story, with a device switch
+  next to the theme switch (or press <kbd>P</kbd>), and one decision covers the story on all of them.
+  `--os` is not for a list with an Android device: name the iPhone by its UDID there.
+- **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
+  `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
+- **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
+  Studio puts it (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`).
+
+How a run goes (what is different on Android is [below](#on-an-android-emulator)):
+
+1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
+   and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
+   download cache when it is there (otherwise about 160 MB are downloaded once).
+2. Metro starts in your working tree with `STORYBOOK_ENABLED=true`, Expo Go opens the bundle, and
+   every story is selected through Storybook's channel server and screenshotted once two frames
+   match, in each appearance (`--themes`, `light` and `dark` only). Metro has 600 seconds to start, and
+   the app as long to connect: `STORYDIFF_READY_TIMEOUT` sets another number.
+3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
+   symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
+   are cached per commit, themes, device and iOS version, and used again only while these are the
+   same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
+   `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
+   (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
+   the repository, its Expo SDK, and the versions of Expo Go and storydiff. Nothing else is noticed,
+   such as an `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
+4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
+   that storydiff booted is shut down. One that was running already keeps running.
+
+What differs from web:
+
+- **Only screenshots.** There is no rendered story and no live story in the report, so the compare
+  view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
+  report's first line names each device and its version, and images are sized by the device's
+  scale (3 on current iPhones).
+- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
+  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
+  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
+  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
+  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
+  and such a story is then only named, unless it has accessibility issues. In a workflow, which keeps a
+  report per run, it goes into `args`.
+- **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
+  [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
+  contrast, accessible names and touch target size, with the issues outlined on the screenshot.
+  Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
+  reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
+  place of `a11y`.
+- **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
+  that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
+  and below the story are cut off, but for 32 to 64 points. So a change of only that empty space beyond
+  them does not show. A story that draws nothing keeps the whole height between the bars, and one with
+  `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
+  2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
+  the decorator shows every story as changed, once.
+- **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
+  lays the story out that high, so that its header, tab bar and sticky titles are in the picture
+  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on
+  the screen when it scrolls in a view of a fixed height, has a `Modal` open, would be higher than
+  20,000 pixels, gets more rows while it is photographed, or keeps clear of the status bar itself (with
+  the insets of its own `SafeAreaProvider`, or `contentInsetAdjustmentBehavior="automatic"`).
+
+Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
+10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
+simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
+bundling and Expo Go starting; a screenshot takes about half a second.
+
+### On an Android emulator
+
+- **The virtual device** needs Android 12 or newer.
+- **The emulator** is started without a window, with software rendering and without a snapshot, and is
+  stopped at the end. One that runs already is used as it is, and keeps running.
+- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
+  Wi-Fi, no mobile signal, no notifications), the gesture bar at the bottom is hidden (an emulator with
+  three buttons there keeps only the back button), and animations and error dialogs are turned off. All of
+  it, and the appearance, is put back. If storydiff is killed, the bar stays hidden until its next run or a
+  cold boot of the emulator.
+- **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
+  every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
+  each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
+  would open the bundle it has instead of the new one: a login or project list in it is lost.
+- **The base screenshots** are used again only on the same virtual device, system image, screen size,
+  density and renderer. An emulator you started with your graphics card has another renderer than one
+  storydiff starts, so its base is taken anew.
+- **In `--json`** the `udid` of the device is its adb serial, and `scale` is its density over 160
+  (2.625 on a Pixel 7).
+
+### On an Android phone
+
+Allow USB debugging on it (Android 12 or newer), connect it, and name it: `--device R58M123`. It works for
+React Native stories and for those of an [Android app](#ios-and-android-apps).
+
+- **Keep it unlocked, connected and charging, and do not use it** during the run: whatever is on the screen
+  would be in a screenshot of React Native stories.
+- **Its settings** are changed for the run and put back as for an emulator: the status bar, animations, the
+  appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,
+  storydiff prints the command that puts them back. It prints the same command at the start, for a run that
+  is killed.
+- **Expo Go keeps its data.** The one for the app's Expo SDK is installed when the phone has none. storydiff
+  does not replace another version, as that would delete the data: it says so and stops. The app of each
+  side gets an empty storage of its own, so your own project's is not touched.
+- **An Android app that is on the phone** is replaced by the build of each side, and an older build can damage
+  the data of a newer one: see "Your app on the device" [below](#ios-and-android-apps).
+- **The status bar** has to know Android's demo mode, or its clock would be in the screenshots. storydiff
+  says so when a phone's does not.
+- **The gesture bar stays**, and is in the screenshots that show the whole screen: when it is hidden the
+  phone has no home gesture, and a run that is killed would leave it like that until a restart.
+- **The base screenshots** are taken anew when the phone's text size, bold text, language, clock format,
+  wallpaper color or navigation bar has changed, and after an update of its Android or of Expo Go.
+
 ## Approving / revoking
 
-> **On main, coming in v3.** This section is about the web action on `main`. In `@v2`, and in the
-> native actions, a comment with the line `approve changes UI/Button` approves: see [the README of
-> v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking) and [iOS](actions/ios),
-> [Android](actions/android) and [React Native](actions/react-native).
+> **On main, coming in v3.** In `@v2`, a comment with the line `approve changes UI/Button` approves: see [the
+> README of v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking).
 
 1. Open the report from the link in the pull request comment.
 2. Approve or reject each changed story, and say something about any of them if you like.
@@ -1015,70 +997,11 @@ The pull request is built in the workspace, and its base in a checkout of its ow
 - Commands run in `sh`. Join several with `&&`: on lines of their own, one that fails does not stop the
   next.
 
-## Upgrading
-
-### From v2: the native actions moved to `actions/`
-
-> **On main, coming in v3.** v3 is not released yet, so this section describes `main`. Until v3,
-> keep `@v2`, or try `main` with `krystxf/storydiff/actions/ios@main` and so on (pin a commit SHA
-> rather than `@main` in a workflow you rely on).
-
-From v3, the iOS, Android and React Native actions live in `actions/` of this repository, so
-their addresses gain `actions/`. Change the `uses:` lines of your workflows:
-
-| Action          | v2 and older                               | v3 and later                                       |
-| --------------- | ------------------------------------------ | -------------------------------------------------- |
-| SwiftUI         | `krystxf/storydiff/ios`, at `@v2`          | `krystxf/storydiff/actions/ios`, at `@v3`          |
-| Jetpack Compose | `krystxf/storydiff/android`, at `@v2`      | `krystxf/storydiff/actions/android`, at `@v3`      |
-| React Native    | `krystxf/storydiff/react-native`, at `@v2` | `krystxf/storydiff/actions/react-native`, at `@v3` |
-
-`@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
-at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. The native actions' inputs, statuses and artifacts carry over to v3, which adds:
-
-- the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, in the web and React Native actions;
-- a new way to measure color differences, in every action and the CLI: the same screenshots and
-  `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
-
-The native actions of v3 are stricter about approvals (see the README of each): they need write
-access and cover only the look they were written for. The comments are written the same way, but
-**approvals on pull requests that are open while you upgrade must be given again**: push to each of
-them (re-running an old run would use the old workflow file), then comment once the new report is
-there. The web action has a new way to approve: see the next section.
-
-The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack coordinates do not
-change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
-Major Version" from 2.5.0 stops before 3.0.0); for the Kotlin libraries, use a v3 tag.
-
-### From v2: the web action is approved in its report
-
-> **On main, coming in v3.**
-
-The web action no longer reads `approve changes …` comments. People review in the HTML report and post
-the comment it makes (see [Approving / revoking](#approving--revoking)). To upgrade:
-
-1. In your workflow, replace `approve change` with `storydiff-review:` in the four places of the
-   [Quickstart](#quickstart), or no review starts a run. Keep `contents: read` in the job's `permissions`:
-   the action reads `CODEOWNERS` with it, and fails without it.
-2. When you have a `CODEOWNERS`, check that it names the people who are to approve stories: from now on
-   only they can.
-3. Take `attachment-token` out of the workflow: the comment has no screenshots any more, the report has
-   them. Delete the `STORYDIFF_ATTACHMENT_TOKEN` secret, unless one of the native actions uses it.
-4. Write the other inputs as options in `args` (see [Inputs](#inputs)): `pixelmatch-threshold` is
-   `--threshold`, and the rest keep their names.
-5. Push to each open pull request. Its old report has no review, and approvals that were given as comments
-   do not carry over.
-
-A change that nobody has reviewed now has the status `pending`, not `failure`. As a required check it
-blocks the merge all the same.
-
 ## Privacy
 
 storydiff has no service of its own and sends nothing to one. The action talks only to GitHub:
 it posts the comment and the status, and keeps the reports, which hold the screenshots, as workflow
-artifacts. The native actions also upload the screenshots as pull request attachments, for their
-comment. The CLI uploads nothing; its first run downloads Chromium.
+artifacts. The CLI uploads nothing; its first run downloads Chromium.
 
 The HTML report is one file that works offline. Opening it sends requests in two cases only:
 
@@ -1118,15 +1041,16 @@ This project's website loads the font of its headings from Google Fonts.
 The repository is a [pnpm](https://pnpm.io) workspace run with [Turborepo](https://turborepo.com).
 pnpm 10 or later switches by itself to the version that `packageManager` in `package.json` pins:
 
-| Path                                                     | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/` (`action.yml`)                                       | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies.                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                                                                                                                                           |
-| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                                                                                                                                            |
-| `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's flow for stories on a device, which runs the `capture.ts` of the native actions and is built with a compiled copy of them in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the report viewer (`viewer/`): a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines (`viewer-dist/`, kept out of git). |
-| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                                                                                                                                       |
-| `apps/storybook`                                         | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Path                             | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` (`action.yml`)               | The action. It runs the scripts of `packages/cli` from the checkout and installs only what they need.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `actions/ios`, `actions/android` | The Swift package and the Kotlin libraries, and each platform's `capture.ts` in `scripts/` (whose `package.json` only marks it as an ES module).                                                                                                                                                                                                                                                                                                                                                                  |
+| `actions/react-native`           | The same `scripts/` for React Native.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `packages/native-core`           | What the three `capture.ts` share.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `apps/github-pages`              | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `packages/cli`                   | The `storydiff-cli` npm package and the action's scripts (`src/`; `src/native/` is the CLI's flow for stories on a device, which runs the `capture.ts` of the platforms and is built with a compiled copy of them in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the report viewer (`viewer/`): a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines (`viewer-dist/`, kept out of git). |
+| `packages/ui`                    | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                                                                                                                              |
+| `apps/storybook`                 | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
@@ -1160,7 +1084,7 @@ script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-d
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
 built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make it first, and
 `pnpm --filter storydiff-cli run build:viewer` makes it alone, for running the scripts by hand. The npm
-package is published with a fresh build of it. The web action runs the CLI from source, so it builds
+package is published with a fresh build of it. The action runs the CLI from source, so it builds
 the viewer on the runner. See [`packages/cli/viewer/README.md`](packages/cli/viewer/README.md) for the dev
 loop, also on a review.
 
@@ -1170,14 +1094,14 @@ and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`
 and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
 that its checks run, and check that the newest `e2e (web, macos)` on `main` passed.
 Leave its branch to release-please: no "Update branch" and no edits by hand, which the
-next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
+next push to `main` overwrites. The GitHub Action is not part of it: its `v2` tags and releases are made by hand.
 If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
 the `Publish to npm` workflow by hand on `main`.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
-On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
+On pull requests, the `Action self-test` workflow also runs the action itself (`uses: ./`)
 on that React Storybook and checks the comment, the status and the HTML report it produced. It is
 skipped on pull requests from forks.
 
@@ -1189,9 +1113,8 @@ real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
 for before/after/diff comparisons and approvals.
 
-[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all four actions: on a
-Next.js app (`apps/web`), an Expo app (`apps/native`), a SwiftUI app (`apps/ios`) and a
-Compose app (`apps/android`).
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) has an app of each kind: Next.js (`apps/web`),
+Expo (`apps/native`), SwiftUI (`apps/ios`) and Compose (`apps/android`).
 
 ## License
 

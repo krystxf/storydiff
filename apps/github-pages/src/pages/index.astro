@@ -82,7 +82,7 @@ const schema = {
 
   <Section
     title="One report for web, iOS and Android."
-    intro="Each platform has its own action and its own status check. They share the comment and the report, so they can run side by side in one repository."
+    intro="From v3 (on main now), one action takes the screenshots of every platform. A Storybook and an app in one repository share the comment, the report and the status check."
   >
     <ul class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs
@@ -107,8 +107,8 @@ const schema = {
         The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.
       </StepCard>
       <StepCard number={2} title="One comment shows the changes" badgeShape="fiveSided">
-        Before, after and the difference for each changed story. The comment updates on every push. From v3 (on main now), the comment for
-        the web only names the stories, and links a report that shows them.
+        Before, after and the difference for each changed story. The comment updates on every push. From v3 (on main now), it only names the
+        stories, and links a report that shows them.
       </StepCard>
       <StepCard number={3} title="Someone approves" badgeShape="eightSided">
         From v3 (on main now), a reviewer approves or rejects each story in the report and posts the comment it makes. Once every story is

@@ -18,18 +18,16 @@ research is kept below the first sections, because it is why the checks are buil
    `RCTMultilineTextInputView`, `AndroidTextInput`) are not either: TextInput adds Pressability
    to focus on press.
 
-2. **In capture** (`actions/react-native/scripts/capture.ts`, used by the CLI and by the React
-   Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
-   WebSocket client), `check.ts` checks the tree against the screenshot, and that is then cut to the
-   rows the story draws in. When the story scrolls, `story.ts` first asks the app to lay it out as high
-   as its content, photographs it in parts as the app moves it up, joins them, and has the app put it
-   back. The results go on the
-   story's manifest entry as `a11y`, in the shape axe's results have for web stories
-   (`A11yResults` in `../report.ts`), with each node's `rect` in screenshot pixels. `a11y.json` next to
-   the manifest says whether anything was checked, and if not, why.
-3. **The CLI's diff and report**, and **native-core's diff and PR comment** for the action, take the
-   results as they take axe's: new versus existing issues by rule and target, the report's panel,
-   and boxes over the screenshot from each `rect`.
+2. **In capture** (`actions/react-native/scripts/capture.ts`), `story.ts` asks right after each
+   screenshot has settled (`collect.ts` is the WebSocket client), `check.ts` checks the tree against
+   the screenshot, and that is then cut to the rows the story draws in. When the story scrolls,
+   `story.ts` first asks the app to lay it out as high as its content, photographs it in parts as the
+   app moves it up, joins them, and has the app put it back. The results go on the story's manifest
+   entry as `a11y`, in the shape axe's results have for web stories (`A11yResults` in `../report.ts`),
+   with each node's `rect` in screenshot pixels. `a11y.json` next to the manifest says whether anything
+   was checked, and if not, why.
+3. **The diff, the report and the PR comment** take the results as they take axe's: new versus existing
+   issues by rule and target, the report's panel, and boxes over the screenshot from each `rect`.
 
 What the app adds: storydiff-cli as a dev dependency, and one decorator:
 
@@ -50,9 +48,8 @@ export default preview;
 An app without it does not answer. After two unanswered stories (4 s each) the pass stops asking,
 and the CLI, `--json`, the report and the capture log say that nothing was checked, and why.
 
-Everything in this folder but the `probe*.ts` files runs in Node, has no dependencies and imports
-nothing from outside the folder: the React Native action runs it from a copy of the repository with
-only packages/native-core installed. The `probe*.ts` files run in the app and import only each other.
+Everything in this folder but the `probe*.ts` files runs in Node. Those run in the app and import only
+each other.
 
 ## The rules
 
@@ -415,7 +412,6 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 - `packages/cli/__tests__/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
   report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
 - `packages/cli/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
-- `packages/native-core/__tests__/{diff,comment}.test.ts`: the action's diff and PR comment.
 - `packages/cli/__tests__/native/simulator.test.ts` (opt-in, `pnpm --filter storydiff-cli run test:native` with
   `STORYDIFF_RN_APP`): end to end on a simulator, checking the results when the app has the probe.
 
@@ -429,5 +425,3 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 - Text inside `ScrollView`s that are scrolled, transformed views, and Dynamic Type sizes other
   than the default.
 - `AXUIElement` and Appium (not run, see the table).
-- The React Native action's capture and PR comment on a real CI runner (the parts are tested on
-  their own, and the copy and install of the action's scripts were tried locally).

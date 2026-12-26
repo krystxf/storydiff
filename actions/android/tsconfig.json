@@ -1,5 +1,5 @@
 {
-  // Type-checks this action's own scripts (and the shared ones they import) with the settings,
+  // Type-checks the capture scripts of this folder (and the shared ones they import) with the settings,
   // TypeScript and @types of packages/native-core: run `pnpm install`, then
   // `../../packages/native-core/node_modules/.bin/tsc -p .` here.
   "extends": "../../packages/native-core/tsconfig.json",

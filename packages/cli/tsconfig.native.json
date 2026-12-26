@@ -1,7 +1,6 @@
 {
-  // Emits dist/native: the capture scripts and the simulator helpers that the CLI shares with the
-  // native GitHub Actions (see src/native/shared.ts), compiled where they are and laid out as in
-  // the repository.
+  // Emits dist/native: the capture scripts and the device helpers, which are outside of this package
+  // (see src/native/shared.ts), compiled where they are and laid out as in the repository.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,

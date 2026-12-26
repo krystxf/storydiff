@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
+import { safeId as nativeSafeId } from '../../native-core/scripts/story-key.ts';
 import { safeId, storyKey } from '../src/lib.ts';
 import { buildStorybook, corner, manifestOf, ok, reportOf, script, tempDir, type FixtureStory } from './helpers.ts';
 
@@ -35,7 +35,7 @@ describe('story ids that are not filename-safe', () => {
   });
 
   it('names them the same in native-core, which has its own copy of safeId()', () => {
-    // The React Native capture and the native diff name files with the copy, the CLI's diff with this one.
+    // The React Native capture names files with the copy, the CLI's diff with this one.
     const ids = [
       'button--primary',
       'Button--Primary',
@@ -55,10 +55,7 @@ describe('story ids that are not filename-safe', () => {
       `${'ボ'.repeat(300)}--name`,
       '',
     ];
-    for (const id of ids) {
-      assert.equal(nativeSafeId(id), safeId(id), id);
-      for (const theme of ['light', 'dark']) assert.equal(nativeStoryKey('ios', id, theme), `ios__${storyKey(id, theme)}`, id);
-    }
+    for (const id of ids) assert.equal(nativeSafeId(id), safeId(id), id);
     assert.equal(new Set(ids.map(nativeSafeId)).size, ids.length, 'and no two share a name');
   });
 

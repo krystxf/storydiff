@@ -11,9 +11,6 @@
 //   native-image-name        WCAG 1.1.1: an image marked accessible without a name
 //   native-target-size       WCAG 2.5.8: a touch area under 24×24 (with the spacing exception)
 //   native-target-size-hig   Apple HIG 44×44 pt / Material 48×48 dp, as a minor issue
-//
-// No imports outside this folder and no dependencies: the React Native GitHub Action runs it from a
-// copy of the repository with only packages/native-core installed.
 
 import { node, quote } from './a11y-node.ts';
 import { checkContrast } from './contrast.ts';

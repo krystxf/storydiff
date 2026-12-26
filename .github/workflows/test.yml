@@ -159,8 +159,8 @@ jobs:
   native-core:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
-    # The logic the iOS, Android and React Native actions share, without a device: argument
-    # parsing, the PNG diff, approvals and the PR comment (packages/native-core/__tests__).
+    # What the captures of iOS, Android and React Native stories share, without a device
+    # (packages/native-core/__tests__).
     name: test (native-core)
     runs-on: ubuntu-latest
     timeout-minutes: 5

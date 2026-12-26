@@ -6,36 +6,13 @@ import { describe, it, test } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
-import { PNG } from 'pngjs';
 
-import {
-  DEMO_MODE,
-  ANIMATION_SCALES,
-  adbExecutable,
-  keepScreen,
-  pinScreen,
-  readyDevices,
-  variantApks,
-  waitForBoot,
-} from '../scripts/android.ts';
-import {
-  ignoredStoryNames,
-  listStories,
-  manifestEntrySchema,
-  pad,
-  parseJson,
-  safe,
-  safeId,
-  splitArgs,
-  storybookIndexSchema,
-  storyKey,
-} from '../scripts/lib.ts';
-import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
+import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../scripts/android.ts';
+import { ignoredStoryNames, listStories, manifestEntrySchema, parseJson, safe, splitArgs, storybookIndexSchema } from '../scripts/lib.ts';
 import type { Failure } from '../scripts/runtime.ts';
-import { iosSimulators, runtimeName, simulatorListSchema, version } from '../scripts/simulators.ts';
+import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
 import { run, tempDir } from './helpers.ts';
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
@@ -56,27 +33,6 @@ test('splitArgs: splits like a POSIX shell without expanding', () => {
 test('safe: file and URL safe slugs', () => {
   assert.equal(safe('ios__ui-button--primary__dark'), 'ios__ui-button--primary__dark');
   assert.equal(safe('UI/Button › Primary'), 'UI-Button---Primary');
-});
-
-test('storyKey: keys of ASCII ids are what they always were, other ids get a key of their own', () => {
-  // Approvals and cached captures are kept under these keys: they must not change.
-  assert.equal(storyKey('ios', 'ui-button--primary', 'dark'), 'ios__ui-button--primary__dark');
-  assert.equal(storyKey('android', 'components-hintrow--custom-content', 'light'), 'android__components-hintrow--custom-content__light');
-  for (const id of ['a--b', 'Button_2--v1.0', '--primary', 'x'.repeat(200)]) {
-    assert.equal(safeId(id), id);
-    assert.equal(storyKey('ios', id, 'light'), safe(`ios__${id}__light`));
-  }
-
-  assert.notEqual(storyKey('ios', 'ボタン--primary', 'light'), storyKey('ios', 'カード--primary', 'light'));
-  assert.match(storyKey('ios', 'ボタン--primary', 'light'), /^ios__-----primary_[0-9a-f]{8}__light$/);
-  assert.match(safeId('x'.repeat(201)), /^x{180}_[0-9a-f]{8}$/); // a file name has 255 bytes at most
-});
-
-test('pad: top-left aligned on a transparent canvas', () => {
-  const src = new PNG({ width: 1, height: 1 });
-  src.data.set([10, 20, 30, 255]);
-  const out = pad(src, 2, 2);
-  assert.deepEqual([...out.data], [10, 20, 30, 255, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0]);
 });
 
 test('listStories: stories only, without ignored names', () => {
@@ -107,26 +63,13 @@ describe('parseJson', () => {
     assert.deepEqual(Effect.runSync(parseJson(manifestEntrySchema, JSON.stringify({ ...entry, new: 1 }), 'm')), entry);
     const index = { entries: { 'a--b': { ...story, type: 'story', importPath: './A.stories.tsx' } } };
     assert.deepEqual(Effect.runSync(parseJson(storybookIndexSchema, JSON.stringify({ v: 5, ...index }), 'i')), index);
-    const devices = { 'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [{ udid: 'a', name: 'iPhone', state: 'Booted', isAvailable: true }] };
-    assert.deepEqual(Effect.runSync(parseJson(simulatorListSchema, JSON.stringify({ devices }), 'd')), { devices });
   });
 
   it('names what does not fit, and where', () => {
     assert.match(failure(parseJson(manifestEntrySchema, '{"id":', 'm.json')), /^m\.json is not valid JSON \(/);
     assert.match(failure(parseJson(manifestEntrySchema, JSON.stringify(story), 'm.json')), /^m\.json cannot be read: [^]*\["platform"\]/);
     assert.match(failure(parseJson(storybookIndexSchema, '{}', 'The index')), /^The index cannot be read: [^]*\["entries"\]/);
-    assert.match(failure(parseJson(simulatorListSchema, '{"devices":{"a":[{}]}}', 'The list')), /^The list cannot be read: [^]*\["udid"\]/);
   });
-});
-
-test('flavors: STORYDIFF_FLAVOR picks one, anything else is an error', () => {
-  assert.equal(currentFlavor({ STORYDIFF_FLAVOR: 'ios' }).id, 'storydiff-ios');
-  assert.equal(currentFlavor({ STORYDIFF_FLAVOR: 'android' }).id, 'storydiff-android');
-  assert.deepEqual(currentFlavor({ STORYDIFF_FLAVOR: 'react-native' }).platforms, ['ios', 'android']);
-  assert.throws(() => currentFlavor({}), /Set STORYDIFF_FLAVOR to ios, android, react-native/);
-  assert.throws(() => currentFlavor({ STORYDIFF_FLAVOR: 'toString' }), /Set STORYDIFF_FLAVOR/);
-  for (const f of Object.values(FLAVORS)) assert.ok(f.platforms.every(isPlatform));
-  assert.equal(isPlatform('web'), false);
 });
 
 test('simulators: iOS runtimes newest first, unavailable devices dropped', () => {
@@ -157,22 +100,6 @@ test('android: ready devices from adb devices, adb from the SDK or PATH', async 
   assert.equal(await run(adbExecutable({})), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
 });
-
-for (const [what, answer] of [
-  ['never boots', Effect.succeed('')],
-  ['stops answering', Effect.never],
-] as const) {
-  test(`android: a device that ${what} is waited for as long as the time limit`, async () => {
-    const error = await Effect.gen(function* () {
-      const waiting = yield* Effect.forkChild(Effect.flip(waitForBoot(() => answer, 'emulator-5554', 300)));
-      yield* TestClock.adjust('299 seconds');
-      assert.equal(waiting.pollUnsafe(), undefined);
-      yield* TestClock.adjust('1 second');
-      return yield* Fiber.join(waiting);
-    }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
-    assert.equal(error.message, "emulator-5554 didn't finish booting within 300 s.");
-  });
-}
 
 for (const [device, serial] of Object.entries({ 'a phone': 'R58M123', 'an emulator': 'emulator-5554' })) {
   test(`android: what pins the screen of ${device} is put back`, () => {

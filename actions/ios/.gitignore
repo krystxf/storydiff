@@ -1,5 +1,4 @@
 node_modules/
-.storydiff-ios/
 .build/
 .swiftpm/
 xcuserdata/

@@ -56,8 +56,8 @@ describe('the note on accessibility', () => {
   });
 });
 
-describe('the code shared with the React Native action', () => {
-  it('is used where the action has it', () => {
+describe('sharedFile', () => {
+  it('finds a file outside of the package', () => {
     assert.equal(
       sharedFile('actions/react-native/scripts/capture'),
       path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts'),
