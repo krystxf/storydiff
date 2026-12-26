@@ -94,12 +94,12 @@ describe('the GitHub Actions', () => {
       assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
     });
 
-    it('leaves no older report for the next steps when the CLI makes none', () => {
+    it('leaves nothing of an older run, which the next steps would take for this one', () => {
       const report = path.join(app, '.storydiff', 'out', 'report.json');
       fs.mkdirSync(path.dirname(report), { recursive: true });
       fs.writeFileSync(report, '{}');
       argsOf('--help', 'another');
-      assert.ok(!fs.existsSync(report));
+      assert.ok(!fs.existsSync(path.dirname(report)));
     });
   });
 
