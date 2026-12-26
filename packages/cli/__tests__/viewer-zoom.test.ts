@@ -208,6 +208,7 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('f'); // hide the list: the pane is then wide enough for the 1280px story
       await page.keyboard.press('2'); // 1 up
       await page.waitForTimeout(600);
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // slow machines need longer
       assert.equal(await text('#zoom-value'), '100%');
       assert.equal(await page.locator('#zoom-out').isDisabled(), true); // it fits: nothing below 100%
       const pane = page.locator('#stage .pane').first();
