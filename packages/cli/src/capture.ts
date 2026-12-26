@@ -6,9 +6,9 @@
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
 // --checkout is a folder of the commit that was built (default: this one), where storyFiles() looks for
 // the file of each story.
-// A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
-// not captured, with its message; without it the error screen is screenshotted like any other story,
-// without the stack, and the log has the message.
+// A story that throws shows Storybook's error screen. With --story-errors (the head) it is recorded as
+// not captured, with its message; without it (the base) the error screen is screenshotted like any other
+// story, without the stack, and the log has the message.
 
 import path from 'node:path';
 

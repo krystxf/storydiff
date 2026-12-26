@@ -63,20 +63,24 @@ describe('a story that cannot be captured', () => {
     assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
   });
 
-  it('is not kept in the cache when it is the base that failed', () => {
-    gitIn(repo)('commit', '-q', '-am', 'the card breaks');
-    for (let n = 0; n < 2; n++) {
-      const r = cli('HEAD', '--json');
-      assert.equal(r.status, 0, r.stderr);
-      assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
-      assert.match(r.stderr, /are not kept for the next run/);
-      const json: { errors: { side: string }[] } = JSON.parse(r.stdout);
-      assert.deepEqual(
-        json.errors.map((e) => e.side),
-        ['both', 'both'],
-      );
-    }
-  });
+  for (const failure of [{ broken: true }, { throws: 'No theme' }]) {
+    it(`is not kept in the cache when it is the base that failed (${Object.keys(failure).join()})`, () => {
+      const stories = BASE.map((s) => (s.id === 'card--default' ? { ...s, ...failure } : s));
+      fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories));
+      gitIn(repo)('commit', '-q', '-am', 'the card breaks');
+      for (let n = 0; n < 2; n++) {
+        const r = cli('HEAD', '--json');
+        assert.equal(r.status, 0, r.stderr);
+        assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
+        assert.match(r.stderr, /are not kept for the next run/);
+        const json: { errors: { side: string }[] } = JSON.parse(r.stdout);
+        assert.deepEqual(
+          json.errors.map((e) => e.side),
+          ['both', 'both'],
+        );
+      }
+    });
+  }
 });
 
 describe('a story that throws', () => {

@@ -26,10 +26,19 @@ export const ensureBrowser = Effect.fnUntraced(function* (settings: ForCommands)
     return yield* fail(`Downloading Chromium failed. Try: npx playwright install chromium\nStarting it said: ${problem.message}`);
 });
 
-/** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
+/**
+ * Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. A story of the
+ * base that throws is captured with Storybook's error screen: what a change that repairs it is compared with.
+ */
 export const captureStories = Effect.fnUntraced(function* (
   settings: Settings,
-  { staticPath, out, side, checkout }: { staticPath: string; out: string; side: string; checkout: string },
+  {
+    staticPath,
+    out,
+    side,
+    checkout,
+    isBase = false,
+  }: { staticPath: string; out: string; side: string; checkout: string; isBase?: boolean },
   warnings: string[],
 ) {
   yield* resetFolder(out);
@@ -40,9 +49,9 @@ export const captureStories = Effect.fnUntraced(function* (
     out,
     '--themes',
     settings.themes,
-    '--story-errors',
     '--checkout',
     checkout,
+    ...(isBase ? [] : ['--story-errors']),
     ...(settings.args['no-a11y'] ? ['--no-a11y'] : []),
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail('Taking screenshots failed (see above).');
