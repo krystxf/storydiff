@@ -200,7 +200,8 @@ steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
 ```
 
 - **What git does not have** is missing in both checkouts: `Pods`, a project that XcodeGen or Tuist makes,
-  `google-services.json`. Make it for the pull request in a step before the action, and for the base with
+  `google-services.json`. Make it for the pull request in a step before the action, with
+  `if: github.event_name == 'pull_request'` (a review needs none of it), and for the base with
   `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
