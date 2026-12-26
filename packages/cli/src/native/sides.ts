@@ -59,11 +59,11 @@ const takeBase = Effect.fnUntraced(function* (
   settings: Settings,
   { base: { shortBase }, folders: { baseDir, nativeBase, runDir } }: Sides,
   picked: ReadyDevice,
-  { treeCwd, isWhole }: Effect.Success<ReturnType<typeof checkOutBase>>,
+  { treeCwd, isWhole, baseSettings }: Effect.Success<ReturnType<typeof checkOutBase>>,
 ) {
   step(`Taking screenshots of ${shortBase} on ${picked.name}`);
   const derivedData = path.join(runDir, 'DerivedData');
-  const side = yield* captureSide(settings, picked, { appDir: treeCwd, out: nativeBase, what: shortBase, derivedData }).pipe(
+  const side = yield* captureSide(baseSettings, picked, { appDir: treeCwd, out: nativeBase, what: shortBase, derivedData }).pipe(
     Effect.tapError(() =>
       Effect.sync(() => {
         if (settings.platform !== 'react-native' && !settings.baseInstall)
