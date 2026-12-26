@@ -16,13 +16,20 @@ import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
 import { captureStories } from '../src/native/react-native/stories.ts';
-import { png, run, tempDir } from './native-helpers.ts';
+import { runEffect, tempDir } from './helpers.ts';
+
+/** A w×h PNG filled with `color`. */
+function png(w: number, h: number, color: [number, number, number, number]): Buffer {
+  const img = new PNG({ width: w, height: h });
+  for (let i = 0; i < img.data.length; i += 4) img.data.set(color, i);
+  return PNG.sync.write(img);
+}
 
 type A11y = Parameters<typeof captureStories>[1]['a11y'];
 
 /** Capture these stories. The device shows `screens`, one for each screenshot, and the last one from then on. */
 async function capture(names: string[], screens: Buffer[], check: A11y['check']) {
-  const outDir = tempDir();
+  const outDir = tempDir('storydiff-stories-');
   const stories = names.map((name) => ({ id: `avatar--${name.toLowerCase()}`, title: 'Avatar', name, type: 'story' }));
   const pass = captureStories(
     { entries: Object.fromEntries(stories.map((s) => [s.id, s])) },
@@ -57,7 +64,7 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
       Effect.promise(() => setImmediate()),
     ),
   );
-  const { manifest } = await run(
+  const { manifest } = await runEffect(
     Effect.raceFirst(pass, clock).pipe(
       Effect.provide(TestClock.layer()),
       Effect.provideService(FetchHttpClient.Fetch, async () => new Response('ok')),

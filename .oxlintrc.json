@@ -99,7 +99,7 @@
     {
       // status.ts, with what it imports, runs before anything is installed and when that failed. The rest
       // here has no use for a package.
-      "files": ["packages/cli/src/{status,report-check,errors}.ts", "packages/cli/src/native/{platforms,react-native/same-screen}.ts"],
+      "files": ["packages/cli/src/{status,report-check,errors}.ts", "packages/cli/src/native/react-native/same-screen.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

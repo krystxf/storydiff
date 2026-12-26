@@ -16,9 +16,10 @@ import {
   progress,
   runLogged,
   shellQuote,
+  splitArgs,
 } from '../src/native/capture-common.ts';
 import { fakeCommands } from './fake-commands.ts';
-import { run, tempDir } from './native-helpers.ts';
+import { runEffect, tempDir } from './helpers.ts';
 
 test('parseThemes: light and dark only, default both', () => {
   assert.deepEqual(parseThemes(undefined), ['light', 'dark']);
@@ -34,7 +35,7 @@ test('shellQuote', () => {
 });
 
 test('findStoryImport: sources first, skipping build output and hidden folders', async () => {
-  const dir = tempDir();
+  const dir = tempDir('storydiff-capture-');
   const write = (rel: string, text: string) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
@@ -44,18 +45,18 @@ test('findStoryImport: sources first, skipping build output and hidden folders',
   write('build/gen/A.kt', 'import dev.storydiff.Story');
   write('.gradle/B.kt', 'import dev.storydiff.Story');
   write('app/src/Other.kt', 'import dev.other.Thing\n// import dev.storydiff');
-  assert.equal(await run(findStoryImport(dir, '.kt', re, skip)), null);
+  assert.equal(await runEffect(findStoryImport(dir, '.kt', re, skip)), null);
   write('app/src/main/Stories.kt', 'package x\n\nimport dev.storydiff.Story\n');
   write('app/src/main/Stories.java', 'import dev.storydiff.Story');
-  assert.equal(await run(findStoryImport(dir, '.kt', re, skip)), path.join(dir, 'app/src/main/Stories.kt'));
-  assert.equal(await run(findStoryImport(path.join(dir, 'missing'), '.kt', re, skip)), null);
+  assert.equal(await runEffect(findStoryImport(dir, '.kt', re, skip)), path.join(dir, 'app/src/main/Stories.kt'));
+  assert.equal(await runEffect(findStoryImport(path.join(dir, 'missing'), '.kt', re, skip)), null);
 });
 
 test('clearOutputs: only the named files and PNGs', async () => {
-  const dir = tempDir();
+  const dir = tempDir('storydiff-capture-');
   for (const f of ['manifest.json', 'a.png', 'gradle.log', 'keep.txt']) fs.writeFileSync(path.join(dir, f), '');
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
-  await run(clearOutputs(dir, ['manifest.json', 'gradle.log', 'result.xcresult']));
+  await runEffect(clearOutputs(dir, ['manifest.json', 'gradle.log', 'result.xcresult']));
   assert.deepEqual(fs.readdirSync(dir), ['keep.txt']);
 });
 
@@ -65,7 +66,7 @@ async function check(dir: string, problems: string[] = []): Promise<{ problems: 
   const orig = { log: console.log, error: console.error, warn: console.warn };
   console.log = console.error = console.warn = (msg: string) => lines.push(msg);
   try {
-    await run(
+    await runEffect(
       checkManifest(
         { outDir: dir, platform: 'android', themes: ['light'], missingHint: ' (hint)', noStoriesWarning: 'no stories!' },
         problems,
@@ -78,7 +79,7 @@ async function check(dir: string, problems: string[] = []): Promise<{ problems: 
 }
 
 test('checkManifest: a good capture', async () => {
-  const dir = tempDir();
+  const dir = tempDir('storydiff-capture-');
   fs.writeFileSync(path.join(dir, 'a.png'), '');
   const shot = { id: 'a--b', title: 'A', name: 'B', platform: 'android', theme: 'light', file: 'a.png' };
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify([shot]));
@@ -88,7 +89,7 @@ test('checkManifest: a good capture', async () => {
 });
 
 test('checkManifest: every kind of problem', async () => {
-  const dir = tempDir();
+  const dir = tempDir('storydiff-capture-');
   assert.deepEqual((await check(dir)).problems, ['The test wrote no manifest.json (hint)']);
 
   fs.writeFileSync(path.join(dir, 'manifest.json'), '{}');
@@ -133,7 +134,7 @@ test('checkManifest: every kind of problem', async () => {
 test('runLogged: says that a command which prints nothing still runs, and keeps all it prints', async (t) => {
   const said: string[] = [];
   t.mock.method(console, 'log', (message: string) => said.push(message));
-  const logFile = path.join(tempDir(), 'build.log');
+  const logFile = path.join(tempDir('storydiff-capture-'), 'build.log');
   const started = Latch.makeUnsafe();
   const commands = fakeCommands(() => {
     started.openUnsafe();
@@ -146,7 +147,7 @@ test('runLogged: says that a command which prints nothing still runs, and keeps 
     yield* started.await;
     yield* TestClock.adjust('5 minutes');
     return yield* Fiber.join(running);
-  }).pipe(Effect.provide([commands, TestClock.layer()]), run);
+  }).pipe(Effect.provide([commands, TestClock.layer()]), runEffect);
   assert.equal(code, 3);
   // Its output and its errors are two streams: either can come first.
   assert.deepEqual(said.toSorted(), [
@@ -156,4 +157,19 @@ test('runLogged: says that a command which prints nothing still runs, and keeps 
     '  [5m00s] no license',
   ]);
   assert.deepEqual(fs.readFileSync(logFile, 'utf8').split('\n').toSorted(), ['', '\u001B[31mno license\u001B[0m\r', 'compiled ']);
+});
+
+test('splitArgs: splits like a POSIX shell without expanding', () => {
+  assert.deepEqual(splitArgs(''), []);
+  assert.deepEqual(splitArgs("  -skipMacroValidation 'OTHER_SWIFT_FLAGS=$(inherited) -D CI'  "), [
+    '-skipMacroValidation',
+    'OTHER_SWIFT_FLAGS=$(inherited) -D CI',
+  ]);
+  assert.deepEqual(splitArgs('--stacktrace -Dorg.gradle.jvmargs="-Xmx4g -Dx=\\"y\\"" a\\ b'), [
+    '--stacktrace',
+    '-Dorg.gradle.jvmargs=-Xmx4g -Dx="y"',
+    'a b',
+  ]);
+  assert.deepEqual(splitArgs(`"" ''`), ['', '']);
+  assert.throws(() => splitArgs("CODE_SIGNING_ALLOWED='NO"), /Unterminated ' quote/);
 });

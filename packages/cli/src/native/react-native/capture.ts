@@ -54,8 +54,7 @@ import { freePort } from '../../free-port.ts';
 import { decodeJson, scriptArgs, storybookIndexSchema } from '../../lib.ts';
 import { nativeA11yRun } from '../../native-a11y/story.ts';
 import { attempt, Failure, runMain } from '../../runtime.ts';
-import { lastLines, parseThemes, stopWithParent } from '../capture-common.ts';
-import { isPlatform, type Platform } from '../lib.ts';
+import { isDevicePlatform, lastLines, parseThemes, stopWithParent, type DevicePlatform } from '../capture-common.ts';
 import { storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
 import { MetroExited, portInUse, startMetro } from './metro.ts';
@@ -66,7 +65,7 @@ const USAGE =
   'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
 
 type Pass = {
-  platform: Platform;
+  platform: DevicePlatform;
   deviceId: string;
   outDir: string;
   /** The Expo app's folder: Metro starts there. */
@@ -153,7 +152,7 @@ const capture = Effect.gen(function* () {
   const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
   const readyTimeoutMs = Number(readyTimeout) * 1000;
 
-  if (!isPlatform(platform) || !deviceId || !outDir) return yield* new Failure({ message: USAGE });
+  if (!isDevicePlatform(platform) || !deviceId || !outDir) return yield* new Failure({ message: USAGE });
   // parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
   if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
     return yield* new Failure({

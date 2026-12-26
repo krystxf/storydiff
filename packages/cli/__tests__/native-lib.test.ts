@@ -18,51 +18,15 @@ import {
   readyDevices,
   variantApks,
 } from '../src/native/android/device.ts';
-import { splitArgs } from '../src/native/lib.ts';
-import { iosSimulators, runtimeName, version } from '../src/native/simctl.ts';
-import { run, tempDir } from './native-helpers.ts';
-
-test('splitArgs: splits like a POSIX shell without expanding', () => {
-  assert.deepEqual(splitArgs(''), []);
-  assert.deepEqual(splitArgs("  -skipMacroValidation 'OTHER_SWIFT_FLAGS=$(inherited) -D CI'  "), [
-    '-skipMacroValidation',
-    'OTHER_SWIFT_FLAGS=$(inherited) -D CI',
-  ]);
-  assert.deepEqual(splitArgs('--stacktrace -Dorg.gradle.jvmargs="-Xmx4g -Dx=\\"y\\"" a\\ b'), [
-    '--stacktrace',
-    '-Dorg.gradle.jvmargs=-Xmx4g -Dx="y"',
-    'a b',
-  ]);
-  assert.deepEqual(splitArgs(`"" ''`), ['', '']);
-  assert.throws(() => splitArgs("CODE_SIGNING_ALLOWED='NO"), /Unterminated ' quote/);
-});
-
-test('simulators: iOS runtimes newest first, unavailable devices dropped', () => {
-  const devices = {
-    'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [{ udid: 'a', name: 'iPhone 16', state: 'Shutdown' }],
-    'com.apple.CoreSimulator.SimRuntime.iOS-27-1': [
-      { udid: 'b', name: 'iPhone Duo', state: 'Shutdown' },
-      { udid: 'c', name: 'iPhone 17', state: 'Shutdown', isAvailable: false },
-    ],
-    'com.apple.CoreSimulator.SimRuntime.iOS-18-10': [{ udid: 'd', name: 'iPad', state: 'Booted' }],
-    'com.apple.CoreSimulator.SimRuntime.watchOS-11-0': [{ udid: 'e', name: 'Watch', state: 'Shutdown' }],
-  };
-  assert.deepEqual(
-    iosSimulators(devices).map((d) => d.udid),
-    ['b', 'd', 'a'],
-  );
-  assert.deepEqual(version('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), [18, 2]);
-  assert.deepEqual(version('27.2'), [27, 2]);
-  assert.equal(runtimeName('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), 'iOS 18.2');
-});
+import { runEffect, tempDir } from './helpers.ts';
 
 test('android: ready devices from adb devices, adb from the SDK or PATH', async () => {
   const out =
     'List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\nR58M\tunauthorized\n10.0.0.2:5555   device product:x\n\n';
   assert.deepEqual(readyDevices(out), ['emulator-5554', '10.0.0.2:5555']);
   assert.deepEqual(readyDevices('List of devices attached\n'), []);
-  assert.equal(await run(adbExecutable({ ANDROID_HOME: '/nonexistent' })), 'adb');
-  assert.equal(await run(adbExecutable({})), 'adb');
+  assert.equal(await runEffect(adbExecutable({ ANDROID_HOME: '/nonexistent' })), 'adb');
+  assert.equal(await runEffect(adbExecutable({})), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
 });
 
@@ -117,7 +81,7 @@ const askForDemoMode = async (device: string): Promise<string[]> => {
       if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
       return '';
     });
-  await run(pinScreen(shell, () => {}));
+  await runEffect(pinScreen(shell, () => {}));
   return loops;
 };
 
@@ -193,7 +157,7 @@ test('android: a device that hangs while its settings are read is not waited for
 });
 
 test('android: the APKs of a variant, with any number of flavor dimensions', async () => {
-  const root = tempDir();
+  const root = tempDir('storydiff-apks-');
   const build = (dir: string, variantName: string, apk: string): string => {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
     fs.writeFileSync(path.join(root, dir, apk), '');
@@ -203,13 +167,13 @@ test('android: the APKs of a variant, with any number of flavor dimensions', asy
   const debug = build('debug', 'debug', 'app-debug.apk');
   const app = build('freeProd/debug', 'freeProdDebug', 'app-free-prod-debug.apk');
   const tests = build('androidTest/freeProd/debug', 'freeProdDebugAndroidTest', 'app-free-prod-debug-androidTest.apk');
-  assert.deepEqual(await run(variantApks(root, 'debug')), [debug]);
-  assert.deepEqual(await run(variantApks(root, 'freeProdDebug')), [app]);
-  assert.deepEqual(await run(variantApks(root, 'freeProdDebugAndroidTest')), [tests]);
-  assert.deepEqual(await run(variantApks(root, 'release')), []);
-  assert.deepEqual(await run(variantApks(path.join(root, 'missing'), 'debug')), []);
+  assert.deepEqual(await runEffect(variantApks(root, 'debug')), [debug]);
+  assert.deepEqual(await runEffect(variantApks(root, 'freeProdDebug')), [app]);
+  assert.deepEqual(await runEffect(variantApks(root, 'freeProdDebugAndroidTest')), [tests]);
+  assert.deepEqual(await runEffect(variantApks(root, 'release')), []);
+  assert.deepEqual(await runEffect(variantApks(path.join(root, 'missing'), 'debug')), []);
 
   fs.writeFileSync(path.join(root, 'debug/output-metadata.json'), '{"variantName":"debug","elements":[{}]}');
-  const error = await run(Effect.flip(variantApks(root, 'debug')));
+  const error = await runEffect(Effect.flip(variantApks(root, 'debug')));
   assert.match(error.message, /output-metadata\.json: [^]*\["outputFile"\]/);
 });

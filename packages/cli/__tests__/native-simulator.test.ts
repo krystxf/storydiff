@@ -14,7 +14,7 @@ import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
 import { takeLock, type LockHeld } from '../src/lock.ts';
-import { STATUS_BAR_OVERRIDE } from '../src/native/simctl.ts';
+import { iosSimulators, runtimeName, STATUS_BAR_OVERRIDE, version } from '../src/native/simctl.ts';
 import { deviceScale, listDevices, prepareDevice, type Device } from '../src/native/simulator.ts';
 import type { Failure } from '../src/runtime.ts';
 import { fakeCommands } from './fake-commands.ts';
@@ -54,6 +54,25 @@ const prepared = (of: Device, { commands }: FakeSimctl, use = (): void => {}, lo
   prepareDevice(of, log).pipe(Effect.andThen(Effect.sync(use)), Effect.scoped, Effect.provide(commands), Effect.runPromise);
 
 describe('the list of simulators', () => {
+  it('has the newest iOS runtime first, and no device that is unavailable', () => {
+    const devices = {
+      'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [{ udid: 'a', name: 'iPhone 16', state: 'Shutdown' }],
+      'com.apple.CoreSimulator.SimRuntime.iOS-27-1': [
+        { udid: 'b', name: 'iPhone Duo', state: 'Shutdown' },
+        { udid: 'c', name: 'iPhone 17', state: 'Shutdown', isAvailable: false },
+      ],
+      'com.apple.CoreSimulator.SimRuntime.iOS-18-10': [{ udid: 'd', name: 'iPad', state: 'Booted' }],
+      'com.apple.CoreSimulator.SimRuntime.watchOS-11-0': [{ udid: 'e', name: 'Watch', state: 'Shutdown' }],
+    };
+    assert.deepEqual(
+      iosSimulators(devices).map((d) => d.udid),
+      ['b', 'd', 'a'],
+    );
+    assert.deepEqual(version('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), [18, 2]);
+    assert.deepEqual(version('27.2'), [27, 2]);
+    assert.equal(runtimeName('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), 'iOS 18.2');
+  });
+
   const list = (stdout: string) => listDevices().pipe(Effect.provide(fakeCommands(() => ({ stdout }))), Effect.runPromise);
 
   it('is what simctl prints, or an error that says what is wrong with it', async () => {

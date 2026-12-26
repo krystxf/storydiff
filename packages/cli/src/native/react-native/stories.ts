@@ -11,14 +11,13 @@ import { storiesOf, storyKey, type StorybookIndex } from '../../lib.ts';
 import type { nativeA11yRun } from '../../native-a11y/story.ts';
 import { Failure } from '../../runtime.ts';
 import { storyFiles } from '../../story-file.ts';
-import type { DeviceEntry, parseThemes, Theme } from '../capture-common.ts';
-import { decodePng, encodePng, readPng, type Platform } from '../lib.ts';
+import type { DeviceEntry, DevicePlatform, parseThemes, Theme } from '../capture-common.ts';
 import { MAX_RECOVERIES, storybookApp, type App } from './app.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
 import type { Metro } from './metro.ts';
 import { appearanceUnchanged, sameScreenCheck, storyList, stuckScreenMessage, STUCK_SCREEN_FILE, type ScreenStory } from './same-screen.ts';
-import { frameKey, isSameFrame, storyScreenshot } from './screen.ts';
+import { decodePng, encodePng, frameKey, isSameFrame, storyScreenshot } from './screen.ts';
 
 /**
  * Stop the pass after this many stories in a row did not render with no reopen left: each would
@@ -29,7 +28,7 @@ const MAX_LOST_IN_A_ROW = 2;
 const shouldCheckSameScreen = process.env.STORYDIFF_SAME_SCREEN_CHECK !== 'false';
 
 type StoriesOptions = {
-  platform: Platform;
+  platform: DevicePlatform;
   outDir: string;
   /** Device appearances. */
   themes: ReturnType<typeof parseThemes>;
@@ -124,7 +123,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
     previous = png;
     const frame = frameKey(png);
     themeFrames.set(story.id, frame);
-    const screen = yield* readPng(path.join(outDir, file));
+    const screen = yield* decodePng(png);
     const nextScreen = Effect.gen(function* () {
       previous = yield* storyScreenshot(device, previous);
       return yield* decodePng(previous);

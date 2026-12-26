@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { tempDir } from './native-helpers.ts';
+import { tempDir } from './helpers.ts';
 
 const ENTRY = { title: 'UI/Button', name: 'Primary', theme: 'light', file: 'button--primary__light.png' };
 const manifest = (platform: string): string => JSON.stringify([{ id: 'button--primary', ...ENTRY, platform }]);
@@ -41,7 +41,7 @@ function run(platform: 'ios' | 'android', app: App, args: string[], env: NodeJS.
 describe('the iOS capture', () => {
   /** An app with a story, and an xcodebuild that runs `script`. */
   function iosApp(script: string): App {
-    const app = { dir: fs.realpathSync(tempDir()), out: tempDir(), bin: tempDir() };
+    const app = { dir: fs.realpathSync(tempDir('storydiff-app-')), out: tempDir('storydiff-app-'), bin: tempDir('storydiff-app-') };
     write(path.join(app.dir, 'App/Stories.swift'), 'import Storydiff\n');
     fs.mkdirSync(path.join(app.dir, 'App.xcodeproj'));
     if (script) write(path.join(app.bin, 'xcodebuild'), `#!/bin/sh\nPATH=/usr/bin:/bin\n${script}\n`, 0o755);
@@ -168,7 +168,7 @@ echo 'Testing started'; while :; do sleep 0.1; done`);
 describe('the Android capture', () => {
   /** An app with a story, whose Gradle runs `gradle` after it has built the APKs, on a device that runs `adb` before the usual. */
   function androidApp(gradle = '', adb = ''): App {
-    const app = { dir: fs.realpathSync(tempDir()), out: tempDir(), bin: tempDir() };
+    const app = { dir: fs.realpathSync(tempDir('storydiff-app-')), out: tempDir('storydiff-app-'), bin: tempDir('storydiff-app-') };
     write(path.join(app.dir, 'app/src/Stories.kt'), 'import dev.storydiff.Story\n');
     write(
       path.join(app.dir, 'gradlew'),

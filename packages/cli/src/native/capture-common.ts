@@ -1,4 +1,4 @@
-// What the platforms' capture.ts scripts share: theme arguments, finding out whether a commit has
+// What the platforms' capture.ts scripts share: their arguments, finding out whether a commit has
 // stories, clearing an earlier run's outputs, console progress, running a build or a test with its
 // output in a log, and checking the manifest.json a native test wrote.
 
@@ -18,7 +18,12 @@ import * as Stream from 'effect/Stream';
 import { messageOf } from '../errors.ts';
 import { manifestEntrySchema } from '../report.ts';
 import { STOP_TIMEOUT } from '../runtime.ts';
-import { PLATFORM_LABEL, PLATFORMS, type Platform } from './platforms.ts';
+
+/** The device family a screenshot comes from. */
+const devicePlatformSchema = Schema.Literals(['ios', 'android']);
+export type DevicePlatform = typeof devicePlatformSchema.Type;
+export const isDevicePlatform = Schema.is(devicePlatformSchema);
+const PLATFORM_LABEL = { ios: 'iOS', android: 'Android' };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -79,6 +84,45 @@ export const findStoryImport = Effect.fnUntraced(function* (
   }
   return null;
 });
+
+/**
+ * Split a command-line string into arguments the way a POSIX shell would, without expanding
+ * anything: whitespace separates, '…' is literal, "…" honors \" \\ \$ \`, and \ escapes outside
+ * quotes. `-skipMacroValidation 'OTHER_SWIFT_FLAGS=$(inherited) -D CI'` -> 2 arguments.
+ */
+export function splitArgs(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let isInWord = false;
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line.charAt(i);
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else cur += c;
+    } else if (quote === '"') {
+      if (c === '"') quote = null;
+      else if (c === '\\' && i + 1 < line.length && '"\\$`'.includes(line.charAt(i + 1))) cur += line[++i];
+      else cur += c;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      isInWord = true;
+    } else if (c === '\\' && i + 1 < line.length) {
+      cur += line[++i];
+      isInWord = true;
+    } else if (/\s/.test(c)) {
+      if (isInWord) out.push(cur);
+      cur = '';
+      isInWord = false;
+    } else {
+      cur += c;
+      isInWord = true;
+    }
+  }
+  if (quote) throw new Error(`Unterminated ${quote} quote in: ${line}`);
+  if (isInWord) out.push(cur);
+  return out;
+}
 
 /** Quote an argument for a copy-pasteable shell command line. */
 export const shellQuote = (a: string): string => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
@@ -159,7 +203,7 @@ export const lastLines = Effect.fnUntraced(function* (file: string, count: numbe
 
 export type ManifestCheck = {
   outDir: string;
-  platform: Platform;
+  platform: DevicePlatform;
   themes: string[];
   /** Appended to "The test wrote no manifest.json" when there is none. */
   missingHint: string;
@@ -168,7 +212,7 @@ export type ManifestCheck = {
 };
 
 /** One line of the manifest.json that the test in an iOS or an Android app writes, or react-native/capture.ts. */
-const deviceEntrySchema = Schema.Struct({ ...manifestEntrySchema.fields, platform: Schema.Literals(PLATFORMS) });
+const deviceEntrySchema = Schema.Struct({ ...manifestEntrySchema.fields, platform: devicePlatformSchema });
 export type DeviceEntry = typeof deviceEntrySchema.Type;
 const decodeEntry = Schema.decodeUnknownResult(deviceEntrySchema);
 
