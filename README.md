@@ -205,7 +205,7 @@ steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
-- **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
+- **The emulator** is a Pixel 7 with Android 15 (API level 35). The Linux runner needs KVM, as GitHub's have.
 - **More arguments for the build** go into `env` of the step: `STORYDIFF_XCODEBUILD_ARGS` and
   `STORYDIFF_GRADLE_ARGS`.
 - **When the capture fails**, the run has its logs as an artifact, `storydiff-logs-…`.

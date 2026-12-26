@@ -92,11 +92,11 @@ runs:
         STORYDIFF_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       with:
-        api-level: 34 # not 35: there the status bar can miss that the CLI pins it, and then the capture fails
+        api-level: 35
         target: google_apis
         arch: x86_64
         profile: pixel_7
-        avd-name: Pixel_7_API_34 # what the report calls the device
+        avd-name: Pixel_7_API_35 # what the report calls the device
         script: bash "${{ github.action_path }}/packages/cli/src/capture.sh"
 
     - name: Upload the logs of the failed capture
