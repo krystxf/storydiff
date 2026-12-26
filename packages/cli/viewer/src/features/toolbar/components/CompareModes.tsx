@@ -3,11 +3,10 @@ import { ToggleGroup } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent } from '../../../stores/selectors.ts';
-import type { CompareMode, ViewerState } from '../../../stores/viewer.ts';
-import { MODES, setMode } from '../../../stores/viewSwitches.ts';
+import type { ViewerState } from '../../../stores/viewer.ts';
+import { isCompareMode, MODES, setMode } from '../../../stores/viewSwitches.ts';
 
 const selectModes = (state: ViewerState) => ({ mode: state.mode, isChanged: getCurrent(state)?.status === 'changed' });
-const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
 // NOTE: a group of radios always has one chosen: a click on the chosen one keeps it.
 const handleChange = (value: string): void => {
   if (isCompareMode(value)) setMode(value);
