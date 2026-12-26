@@ -41,8 +41,8 @@ import {
   splitArgs,
   stopWithParent,
 } from '../capture-common.ts';
+import { adbExecutable } from './adb.ts';
 import { buildApks, findApks } from './apks.ts';
-import { adbExecutable } from './device.ts';
 import { copyScreenshots, installApks, runTest, testRunner } from './instrument.ts';
 
 const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';

@@ -8,7 +8,7 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { Failure, output } from '../../runtime.ts';
 import { runLogged, shellQuote as quote, type Progress } from '../capture-common.ts';
-import { androidSdk, variantApks } from './device.ts';
+import { androidSdk, variantApks } from './adb.ts';
 
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;

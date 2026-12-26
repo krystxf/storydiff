@@ -12,10 +12,10 @@ import type { nativeA11yRun } from '../../native-a11y/story.ts';
 import { Failure } from '../../runtime.ts';
 import { storyFiles } from '../../story-file.ts';
 import type { DeviceEntry, DevicePlatform, parseThemes, Theme } from '../capture-common.ts';
-import { MAX_RECOVERIES, storybookApp, type App } from './app.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
 import type { Metro } from './metro.ts';
+import { MAX_RECOVERIES, storybookApp, type App } from './open-app.ts';
 import { appearanceUnchanged, sameScreenCheck, storyList, stuckScreenMessage, STUCK_SCREEN_FILE, type ScreenStory } from './same-screen.ts';
 import { decodePng, encodePng, frameKey, isSameFrame, storyScreenshot } from './screen.ts';
 

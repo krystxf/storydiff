@@ -12,7 +12,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import { outputFile } from '../processes.ts';
 import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
-import { androidSdk, DEMO_MODE, keepScreen, pinScreen, readyDevices } from './android/device.ts';
+import { androidSdk, DEMO_MODE, keepScreen, pinScreen, readyDevices } from './android/adb.ts';
 import { lockDevice } from './simulator.ts';
 
 /** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */

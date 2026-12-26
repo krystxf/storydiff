@@ -12,7 +12,7 @@ import * as Option from 'effect/Option';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { output, outputBytes, type CommandFailed, type NodeServices } from '../../runtime.ts';
-import { adbExecutable } from '../android/device.ts';
+import { adbExecutable } from '../android/adb.ts';
 import { isTheme, type Theme } from '../capture-common.ts';
 import { simctl } from '../simctl.ts';
 

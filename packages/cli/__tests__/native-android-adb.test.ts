@@ -9,15 +9,7 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
-import {
-  DEMO_MODE,
-  ANIMATION_SCALES,
-  adbExecutable,
-  keepScreen,
-  pinScreen,
-  readyDevices,
-  variantApks,
-} from '../src/native/android/device.ts';
+import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../src/native/android/adb.ts';
 import { runEffect, tempDir } from './helpers.ts';
 
 test('android: ready devices from adb devices, adb from the SDK or PATH', async () => {
