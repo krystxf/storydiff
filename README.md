@@ -158,6 +158,8 @@ steps: # checkout, pnpm, Node.js and pnpm install as in the Quickstart, then:
 ```yaml
 runs-on: ${{ github.event_name == 'pull_request' && 'xcode-27' || 'ubuntu-latest' }}
 timeout-minutes: 90
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer # with the image's default Xcode its Mac froze
 steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   - uses: krystxf/storydiff@main
     with:
