@@ -54,7 +54,7 @@ const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions):
 function writeDecisions(
   { file, items, run }: { file: string; items: readonly ReviewItem[]; run: string },
   next: Decisions,
-  touched: string[],
+  touched: readonly string[],
 ): void {
   const stored = readStored(file);
   const approved = { ...stored.approved };
@@ -118,14 +118,14 @@ export const startSession = Effect.fnUntraced(function* (
    * Write the decisions, then take them: when the file cannot be written (no permission, a full disk,
    * the folder removed) this throws and nothing changed, here or in the open tabs.
    */
-  function save(next: Decisions, touched: string[]): void {
+  function save(next: Decisions, touched: readonly string[]): void {
     writeDecisions({ file, items, run }, next, touched);
     now = next;
     changed();
     // Everything approved: nothing left to say. Anything else waits for "Submit review".
     if (total > 0 && approvedLooks().length === total) end('approved');
   }
-  function decide(looks: string[], decision: Decision): void {
+  function decide(looks: readonly string[], decision: Decision): void {
     const next = draft(now);
     for (const item of items) if (looks.includes(item.look)) set(next, item, decision);
     save(next, looks);

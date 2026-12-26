@@ -59,7 +59,7 @@ describe('review server', () => {
     const decide = JSON.stringify({ looks: BUTTON, decision: 'approved' });
     assert.equal((await send(decide, { 'content-type': 'text/plain' })).status, 415);
     assert.equal((await send(decide, { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
-    const large = await send(JSON.stringify({ look: 'look-1', decision: 'rejected', reason: 'x'.repeat(20_000) }));
+    const large = await send(JSON.stringify({ looks: ['look-1'], decision: 'rejected', reason: 'x'.repeat(20_000) }));
     assert.equal(large.status, 413);
     assert.match(((await large.json()) as { error: string }).error, /too large/);
     // Without a length: refused once it has read more than it takes.
@@ -104,17 +104,21 @@ describe('review server', () => {
     const server = await serve();
     for (const decision of ['approved', 'rejected', null]) {
       for (const looks of [['look-1'], ['look-3', 'look-2']]) {
-        const refused = await post(server, 'api/decide', { looks, decision });
+        const refused = await post(server, 'api/decide', { looks, decision, reason: '' });
         assert.equal(refused.status, 400);
         const { error } = (await refused.json()) as { error: string };
         assert.equal(error, 'Decide UI/Button › Primary in all its themes at once (light, dark)');
       }
     }
-    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 400);
+    assert.equal(
+      (await post(server, 'api/decide', { looks: ['look-3'], decision: 'rejected' })).status,
+      400,
+      'no reason, not even an empty one',
+    );
     assert.deepEqual(server.result().undecided, items, 'nothing was decided');
     assert.equal(fs.existsSync(server.file), false);
     // A story with one capture, by itself or with another whole story.
-    assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected' })).status, 200);
+    assert.equal((await post(server, 'api/decide', { looks: ['look-3'], decision: 'rejected', reason: '' })).status, 200);
     assert.equal((await post(server, 'api/decide', { looks: ['look-3', ...BUTTON], decision: 'approved' })).status, 200);
     assert.equal(await Effect.runPromise(server.ended), 'approved');
   });
@@ -170,7 +174,7 @@ describe('review server', () => {
       assert.equal(refused.status, 500);
       assert.match(((await refused.json()) as { error: string }).error, /^The decision could not be saved: EACCES/);
       assert.equal((await post(server, 'api/approve-all', {})).status, 500);
-      assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected', reason: 'No.' })).status, 500);
+      assert.equal((await post(server, 'api/decide', { looks: ['look-3'], decision: 'rejected', reason: 'No.' })).status, 500);
       assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {}, remaining: 3 });
       assert.deepEqual(server.result().approved, []);
       await new Promise((r) => setTimeout(r, 50));
@@ -219,7 +223,7 @@ describe('two reviews of one repository', () => {
     );
     const b = await serve(file);
     assert.equal((await post(a, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
-    assert.equal((await post(b, 'api/decide', { look: 'look-3', decision: 'approved' })).status, 200);
+    assert.equal((await post(b, 'api/decide', { looks: ['look-3'], decision: 'approved' })).status, 200);
     assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-2', 'look-3'], 'neither overwrote the other');
     assert.equal((await post(a, 'api/decide', { looks: BUTTON, decision: 'rejected', reason: 'From A.' })).status, 200);
     assert.deepEqual(Object.keys(stored(file).approved), ['look-3']);
@@ -236,7 +240,7 @@ describe('two reviews of one repository', () => {
         ['running__light', 'old'],
       ],
     );
-    assert.equal((await post(c, 'api/decide', { look: 'look-3', decision: null })).status, 200);
+    assert.equal((await post(c, 'api/decide', { looks: ['look-3'], decision: null })).status, 200);
     assert.deepEqual(Object.keys(stored(file).approved), [], 'C took the approval back');
 
     // B rejects what A rejected: the newer decision on that capture stands.

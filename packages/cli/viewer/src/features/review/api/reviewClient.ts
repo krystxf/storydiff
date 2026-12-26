@@ -9,7 +9,7 @@ import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 
-import { reviewStateSchema, type ReviewState } from '../../../../../src/report-data.ts';
+import { reviewStateSchema, type DecideRequest, type ReviewState } from '../../../../../src/report-data.ts';
 import { applyReview, setReviewBackend, type ReviewBackend } from '../../../stores/review.ts';
 import { getModel, viewerStore } from '../../../stores/viewer.ts';
 
@@ -76,11 +76,12 @@ const post = (endpoint: string, body: object = {}): Promise<string | null> => {
 /** The CLI's server keeps the decisions. */
 const cliBackend: ReviewBackend = {
   decide: (looks, decision) =>
-    post('/decide', {
-      looks,
-      decision: decision?.verdict ?? null,
-      ...(decision?.verdict === 'rejected' && { reason: decision.reason }),
-    }),
+    post(
+      '/decide',
+      (decision?.verdict === 'rejected'
+        ? { looks, decision: 'rejected', reason: decision.reason }
+        : { looks, decision: decision?.verdict ?? null }) satisfies DecideRequest,
+    ),
   approveAll: () => post('/approve-all'),
   submit: () => post('/submit'),
 };
