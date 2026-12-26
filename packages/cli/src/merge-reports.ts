@@ -147,7 +147,7 @@ const mergeReports = Effect.gen(function* () {
   const notes = parts.flatMap(({ platform, a11yNote }) => (a11yNote ? `${platform}: ${a11yNote}` : []));
   const report: Report = {
     ...(devices.size && { devices: [...devices.values()] }),
-    ...(notes.length && { a11yNote: notes.join(' ') }),
+    ...(notes.length && { a11yNote: [...new Set(notes)].join(' ') }),
     totals,
     ...(a11y.length && { a11yTotals: { stories: sum('stories'), violations: sum('violations'), new: sum('new') } }),
     items,

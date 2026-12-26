@@ -54,7 +54,18 @@ describe('merge-reports.ts', () => {
       a11yTotals: { stories: 1, violations: 3, new: 2 },
     });
     part('storydiff-part-ios-macOS-apps-0-71-1', { platform: 'ios', devices: [phone], a11yNote: 'Not checked.', errors: [failed] });
-    part('storydiff-part-android-Linux-apps-1-71-1', { platform: 'android', items: [], devices: [phone], a11yNote: 'Not checked.' });
+    for (const index of [1, 2])
+      part(`storydiff-part-android-Linux-apps-${index}-71-1`, {
+        platform: 'android',
+        items: [],
+        devices: [phone],
+        a11yNote: 'Not checked.',
+      });
+    part('storydiff-part-react-native-Linux-apps-3-71-1', {
+      platform: 'react-native',
+      items: [],
+      a11yTotals: { stories: 10, violations: 20, new: 30 },
+    });
     ok(merge({ web: 'success', apps: 'success', docs: 'skipped' }));
 
     const report = merged();
@@ -71,7 +82,7 @@ describe('merge-reports.ts', () => {
         assert.match(fs.readFileSync(at('out', file), 'utf8'), new RegExp(`^storydiff-part-${platform}-`));
     assert.deepEqual(report.errors, [{ ...failed, id: 'ios__a--b', key: 'ios__a--b__light', title: 'ios/A' }]);
     assert.deepEqual(report.devices, [phone]);
-    assert.deepEqual(report.a11yTotals, { stories: 1, violations: 3, new: 2 });
+    assert.deepEqual(report.a11yTotals, { stories: 11, violations: 23, new: 32 });
     assert.equal(report.a11yNote, 'android: Not checked. ios: Not checked.');
     assert.equal(report.platform, undefined, 'it has no platform of its own');
   });
