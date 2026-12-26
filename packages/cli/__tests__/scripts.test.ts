@@ -204,10 +204,10 @@ describe('capture → diff → reports', () => {
     );
     const blankReport = readJson<Report>(path.join(blank, 'report.json'));
     assert.deepEqual(blankReport.totals, report.totals);
-    assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
+    assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.03]);
   });
 
-  it('tells near colors apart at the default threshold as pixelmatch 8 does', () => {
+  it('tells near colors apart at the threshold 0.1 as pixelmatch 8 does', () => {
     const dir = path.join(work, 'near-colors');
     const pairs = [
       ['#ffffff', '#e5e5e5', 'unchanged'],
@@ -225,7 +225,7 @@ describe('capture → diff → reports', () => {
       });
       fs.writeFileSync(path.join(dir, side, 'manifest.json'), JSON.stringify(manifest));
     }
-    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir));
+    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir, { PIXELMATCH_THRESHOLD: '0.1' }));
     const { items } = readJson<Report>(path.join(dir, 'out', 'report.json'));
     for (const [before, after, status] of pairs)
       assert.equal(items.find((i) => i.id === before.slice(1))?.status, status, `${before} to ${after}`);
