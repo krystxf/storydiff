@@ -49,6 +49,13 @@ describe('the GitHub Action', () => {
     assert.equal(groupOf(comment(`To approve: ${approval}`, {}, 'MEMBER', 'Bot')), `${name}-own`, 'the report itself');
   });
 
+  it('runs shell scripts that bash can read', () => {
+    for (const script of fs.readdirSync(path.join(root, 'src')).filter((file) => file.endsWith('.sh'))) {
+      const r = spawnSync('bash', ['-n', path.join(root, 'src', script)], { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+    }
+  });
+
   /** The `run: |` block of a step. */
   const stepScript = (name: string): string => {
     const script = new RegExp(`- name: ${name}\\n.*?\\n {6}run: \\|\\n((?: {8}[^\\n]*\\n|\\n)+)`, 's').exec(source)?.[1];
