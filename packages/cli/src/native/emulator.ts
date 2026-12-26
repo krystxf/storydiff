@@ -165,7 +165,7 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer, chosen].join('\n'),
     pin: pinScreen(shell, serial, log).pipe(
       Effect.timeoutOrElse({
-        duration: phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`,
+        duration: phone ? '2 minutes' : `${DEMO_MODE_MINUTES} minutes`,
         orElse: () =>
           new Failure({
             message: phone
