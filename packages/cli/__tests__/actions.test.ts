@@ -167,6 +167,8 @@ describe('the GitHub Actions', () => {
         for (const end of ['failure', 'cancelled'] as const)
           assert.equal(ran(event, os, platform, end).includes(logs), Boolean(capture) && platform !== 'web', `${job}: ${end}`);
       }
+      // Two jobs of one platform keep both of theirs.
+      assert.match(source, /^ {8}name: storydiff-logs-.*github\.job \}\}-\$\{\{ strategy\.job-index \}\}$/m);
       // They are where the CLI is told to work.
       const args = argsOf('', 'another');
       const work = path.relative(app, args[args.indexOf('--out') + 1] ?? '');
