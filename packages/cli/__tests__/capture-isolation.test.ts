@@ -26,7 +26,7 @@ describe('a story that saves something in the browser', () => {
 });
 
 describe('a story that shows the date and something random', () => {
-  it('is the same in every capture', () => {
+  it('is the same in every capture, whatever the time zone of the machine', () => {
     const dir = path.join(tmp, 'drifts');
     const box = { title: 'Box', width: 100, height: 20, color: '#ff0000', drifts: true };
     buildStorybook(dir, [
@@ -34,7 +34,8 @@ describe('a story that shows the date and something random', () => {
       { ...box, id: 'drifts--two', name: 'Two' },
     ]);
     const shots = path.join(dir, 'shots');
-    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'];
+    ok(script('capture.ts', args, dir, { TZ: 'America/New_York' }));
     const [one, two] = ['one', 'two'].map((name) => path.join(shots, `drifts--${name}__light.png`));
     assert.ok(one && two);
     assert.deepEqual(corner(one), [255, 0, 0]);

@@ -276,17 +276,20 @@ export const prepareDevice = Effect.fnUntraced(function* (
   log: (message: string) => void,
 ) {
   yield* lockDevice(`simulator-${device.udid}`, `The simulator ${device.name} (${device.os})`);
-  if (!device.booted) {
-    log(`Booting ${device.name} (${device.os})`);
-    /** Booted meanwhile by someone else. A boot that fails otherwise, or is cut short, may still be under way: ours to stop. */
-    let isTheirs = false;
-    yield* Effect.addFinalizer(() => (isTheirs ? Effect.void : putBack('shutdown', device.udid)));
-    yield* Effect.catchIf(
-      simctl('boot', device.udid),
+  if (!device.booted) log(`Booting ${device.name} (${device.os})`);
+  /**
+   * Someone else booted it. The list of devices can be minutes old, so the boot has the last word. One that
+   * fails otherwise, or is cut short, may still be under way: ours to stop, unless the device ran before.
+   */
+  let isTheirs = device.booted;
+  yield* Effect.addFinalizer(() => (isTheirs ? Effect.void : putBack('shutdown', device.udid)));
+  isTheirs = yield* simctl('boot', device.udid).pipe(
+    Effect.as(false),
+    Effect.catchIf(
       (e) => /current state: Booted/.test(e.stderr),
-      () => Effect.sync(() => (isTheirs = true)),
-    );
-  }
+      () => Effect.succeed(true),
+    ),
+  );
   yield* Effect.timeoutOrElse(simctl('bootstatus', device.udid, '-b'), {
     duration: `${BOOT_MINUTES} minutes`,
     orElse: () => new Failure({ message: `The simulator ${device.name} (${device.os}) did not boot within ${BOOT_MINUTES} minutes.` }),
