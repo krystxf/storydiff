@@ -287,13 +287,18 @@ jobs:
 - **In the report**, the stories of each platform are in a folder with its name, such as `react-native`.
 - **Two Storybooks** are two rows of the matrix. When both have a story with the same id, there is no report
   until one of them has a [`titlePrefix`](https://storybook.js.org/docs/configure#with-a-configuration-object).
+- **`needs` of the last job** names every capture job, and none of those has `continue-on-error`. Of any other
+  failure the last job knows nothing: stories would be missing while the status is green.
+- **A reusable workflow** with capture jobs is called once, with a matrix in it. Two calls leave parts with the
+  same name, and that is an error.
 - **When a capture job is skipped**, for example by an `if` that looks at the changed files, its stories are
   not in the report and the status can still be green, so `storydiff` can be a required check. When all of
   them are skipped, the report is empty and the status green. A job that looks at the changed files belongs
   in `needs` of the last job too: when it fails, GitHub skips the capture jobs, and that must not be green.
 - **When a capture job fails**, the status is `error` and there is no report. _Re-run failed jobs_ is enough:
   the screenshots of the other jobs are kept for 30 days. If your repository deletes artifacts sooner,
-  re-run all jobs after that time, or the report can miss a platform.
+  re-run all jobs after that time, or the report can miss a platform. After _Re-run all jobs_ the old status
+  stays until the last job starts.
 
 ## Local preview
 
