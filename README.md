@@ -107,8 +107,9 @@ That's it. On each push the action screenshots every story (light + dark) for th
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
 
-The action supports one Storybook per repository: a second one shares the `storydiff` status and the
-comment, and hides the changes of the first.
+The action supports one Storybook or app per repository: a second one shares the `storydiff` status and
+the comment, and hides the changes of the first. For an app, see
+[iOS, Android and React Native](#ios-android-and-react-native).
 
 > **On main, coming in v3.** The HTML report below and the [accessibility checks](#accessibility)
 > are in the action on `main`, not in `@v2`: there, the comment and the status
@@ -117,8 +118,7 @@ comment, and hides the changes of the first.
 > machine today.
 
 When something changed, the run also uploads `storydiff-report.html` as a workflow artifact, linked
-from the report comment and the run summary. It is one self-contained file (it loads only the font of its
-title, from Google Fonts, and works without it): a story list next to a compare
+from the report comment and the run summary. It is one self-contained file: a story list next to a compare
 view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
 or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
 scroll the list to them. Each story has one row, however many themes it was captured in; pick the
@@ -147,6 +147,67 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
   run also saves them as WebP files next to the report.
+
+## iOS, Android and React Native
+
+> **On main, coming in v3.** In `@v2`, each of these platforms has an action of its own, listed at the top.
+
+The same action takes the screenshots of an app's stories on a simulator or an emulator, for the pull
+request and its base in one job. Set the app up as for the CLI
+([React Native](#react-native-stories), [iOS and Android](#ios-and-android-apps)), and take the workflow of
+the [Quickstart](#quickstart) with another runner and other inputs.
+
+**React Native**, on an iPhone simulator. With `runs-on: ubuntu-latest` it is an Android emulator:
+
+```yaml
+runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'ubuntu-latest' }} # a review needs no Mac
+timeout-minutes: 90
+steps: # checkout, pnpm, Node.js and pnpm install as in the Quickstart, then:
+  - uses: krystxf/storydiff@main
+    with:
+      platform: react-native
+      working-directory: apps/native # the folder with .rnstorybook
+      args: --base-install "pnpm install --frozen-lockfile"
+```
+
+**iOS** (SwiftUI). It needs no pnpm:
+
+```yaml
+runs-on: ${{ github.event_name == 'pull_request' && 'xcode-27' || 'ubuntu-latest' }}
+timeout-minutes: 90
+steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
+  - uses: krystxf/storydiff@main
+    with:
+      platform: ios
+      working-directory: apps/ios # the folder with the .xcodeproj or .xcworkspace
+      args: --test MyAppTests/StorydiffTests --device "iPhone 17"
+```
+
+**Android** (Jetpack Compose):
+
+```yaml
+runs-on: ubuntu-latest
+timeout-minutes: 60
+steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
+  - uses: actions/setup-java@v6
+    with: { distribution: temurin, java-version: 17 }
+  - uses: krystxf/storydiff@main
+    with:
+      platform: android
+      working-directory: apps/android # the folder with gradlew
+      args: --test com.example.StorydiffTest
+```
+
+- **What git does not have** is missing in both checkouts: `Pods`, a project that XcodeGen or Tuist makes,
+  `google-services.json`. Make it for the pull request in a step before the action, with
+  `if: github.event_name == 'pull_request'` (a review needs none of it), and for the base with
+  `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
+- **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
+  as `/Applications/Xcode_27.2.app/Contents/Developer`.
+- **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
+- **More arguments for the build** go into `env` of the step: `STORYDIFF_XCODEBUILD_ARGS` and
+  `STORYDIFF_GRADLE_ARGS`.
+- **When the capture fails**, the run has its logs as an artifact, `storydiff-logs-…`.
 
 ## Local preview
 
@@ -824,14 +885,17 @@ reason) say so rather than showing zero issues.
 
 ## Inputs
 
-| Input          | Default               | Description                                                             |
-| -------------- | --------------------- | ----------------------------------------------------------------------- |
-| `args`         |                       | Options of the CLI, written as in a shell.                              |
-| `github-token` | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read. |
+| Input               | Default               | Description                                                             |
+| ------------------- | --------------------- | ----------------------------------------------------------------------- |
+| `platform`          | `web`                 | `web`, `react-native`, `ios` or `android`.                              |
+| `working-directory` | `.`                   | Folder of the Storybook or the app, such as `apps/web`.                 |
+| `args`              |                       | Options of the CLI, written as in a shell.                              |
+| `github-token`      | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read. |
 
 `args` takes these options of the [CLI](#local-preview), with the same defaults: `--build-command`,
 `--static-dir`, `--themes`, `--ignore-story-names`, `--min-diff-pixels`, `--threshold`, `--no-a11y` and
-`--base-install`.
+`--base-install`, and for an app those of [React Native](#react-native-stories) or
+[iOS and Android](#ios-and-android-apps).
 
 ```yaml
 args: >-
@@ -843,17 +907,15 @@ The pull request is built in the workspace, and its base in a checkout of its ow
 
 - Keep `--base-install`. Without it the base is built with the packages of the pull request: what an
   upgraded dependency changes does not show, and a removed one can break the build of the base.
-- What earlier steps of the job generated or changed is only in the workspace, except `.env` files in the
-  root of the repository that git ignores. Do it in `--build-command`, or for the base in `--base-install`,
-  such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated story that the
-  base lacks shows as added, which blocks nothing.
+- What earlier steps of the job generated or changed is only in the workspace, except `.env` files that git
+  ignores, in the working directory and the folders above it. Do it in `--build-command`, or for the base in
+  `--base-install`, such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated
+  story that the base lacks shows as added, which blocks nothing.
 - Commands start in the folder to build. Write paths relative to it: with `$GITHUB_WORKSPACE` the base can
   be built from the files of the pull request, and then no change is ever found. Put a command with a `$`
   into single quotes: between double quotes it is filled in too early.
 - Commands run in `sh`. Join several with `&&`: on lines of their own, one that fails does not stop the
   next.
-- A Storybook in a subfolder: `--build-command 'cd apps/web && pnpm build-storybook'
-  --static-dir apps/web/storybook-static`.
 
 ## Upgrading
 
@@ -920,12 +982,13 @@ it posts the comment and the status, and keeps the reports, which hold the scree
 artifacts. The native actions also upload the screenshots as pull request attachments, for their
 comment. The CLI uploads nothing; its first run downloads Chromium.
 
-The HTML report, like this project's website, loads one font from Google Fonts, for the
-"storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
-`fonts.gstatic.com`, which see your IP address and browser but nothing of the report. Offline, or
-with those addresses blocked, the report works the same with a fallback font. A report that shows the
-review of its pull request also loads the reviewers' pictures from GitHub, and in a public repository
-it asks GitHub's API, without a key, whether there is a newer report.
+The HTML report is one file that works offline. Opening it sends requests in two cases only:
+
+- A story's picture or font that could not be copied into the file is loaded from its own address.
+- A report that shows the review of its pull request loads the reviewers' pictures from GitHub, and in a
+  public repository it asks GitHub's API, without a key, whether there is a newer report.
+
+This project's website loads the font of its headings from Google Fonts.
 
 ## Requirements & notes
 

@@ -61,8 +61,8 @@ describe('the GitHub Actions', () => {
     return script;
   };
 
-  describe('the step that takes the web screenshots', () => {
-    const app = path.join(tmp, 'app');
+  describe('the steps that take the screenshots', () => {
+    const app = path.join(fs.realpathSync(tmp), 'app');
     const git = gitIn(app);
     before(() => {
       const scripts = path.join(app, 'action', 'packages', 'cli', 'src');
@@ -73,18 +73,20 @@ describe('the GitHub Actions', () => {
       git('commit', '-q', '--allow-empty', '-m', 'merge');
     });
     /** Runs the step with a CLI that only prints its options, and returns those. */
-    const argsOf = (ARGS: string, GITHUB_SHA: string): string[] => {
+    const argsOf = (args: string, GITHUB_SHA: string, platform = 'web', folder = '.'): string[] => {
       const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
-      const env = { ...process.env, ARGS, GITHUB_SHA, BASE_SHA: 'base-of-the-event' };
+      const inputs = { STORYDIFF_ARGS: args, STORYDIFF_PLATFORM: platform, STORYDIFF_WORKING_DIRECTORY: folder };
+      const env = { ...process.env, ...inputs, STORYDIFF_BASE_SHA: 'base-of-the-event', GITHUB_SHA };
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', step], { cwd: app, encoding: 'utf8', env });
       assert.equal(r.status, 0, r.stderr);
-      const [pid, ...args] = r.stdout.trimEnd().split('\n');
+      const [pid, ...given] = r.stdout.trimEnd().split('\n');
       assert.equal(pid, String(r.pid)); // GitHub stops this process, and no child of it
-      return args;
+      return given;
     };
 
     it('runs the CLI with the options of the workflow, and its own last', () => {
-      const own = (base: string): string[] => `--platform web --base ${base} --out .storydiff --no-open --no-cache --no-html`.split(' ');
+      const own = (base: string, platform = 'web'): string[] =>
+        `--platform ${platform} --base ${base} --out ${app}/.storydiff --no-open --no-cache --no-html`.split(' ');
       // The base that GitHub merged the pull request into, which can be newer than the one of the event.
       assert.deepEqual(argsOf('', git('rev-parse', 'HEAD').stdout.trim()), own('HEAD^1'));
       // The workflow checked out something else than that merge.
@@ -92,6 +94,94 @@ describe('the GitHub Actions', () => {
       const args = argsOf(`--build-command '${build}'\n--themes light`, 'another');
       // The CLI takes the last of two: no option of the workflow replaces one of the action.
       assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
+      // As in a terminal, $PWD is the folder of the app. The report is where the next steps look for it.
+      fs.mkdirSync(path.join(app, 'apps', 'ios'), { recursive: true });
+      const ios = argsOf('--base-install "cp $PWD/a.plist ."', 'another', 'ios', 'apps/ios');
+      assert.deepEqual(ios, ['--base-install', `cp ${app}/apps/ios/a.plist .`, ...own('base-of-the-event', 'ios')]);
+    });
+
+    it('is given the same on an Android emulator', () => {
+      const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
+      const env = /^ {6}env:\n {8}STORYDIFF_ARGS: .*\n(?: {8}.*\n)+/gm;
+      const [plain, emulator, ...others] = source.match(env) ?? [];
+      assert.ok(plain);
+      assert.equal(emulator, plain);
+      assert.doesNotMatch(plain, /^ {8}(?!STORYDIFF_)/m, 'the build of the stories gets them too, in place of its own');
+      assert.deepEqual(others, []);
+      assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
+    });
+
+    it('are one for each platform and runner, with its logs when it did not end well', () => {
+      const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
+      const steps = source.split(/^ {4}- name: /m).slice(1);
+      const plain = 'Screenshot & diff';
+      const emulator = 'Screenshot & diff on an Android emulator';
+      const logs = 'Upload the logs of the failed capture';
+      /** The steps that run on `event` when the capture ends as `end`. */
+      const ran = (event: string, os: string, platform: string, end: 'success' | 'failure' | 'cancelled'): string[] => {
+        const outcomes: Record<string, { outcome: string }> = {};
+        let state = 'success';
+        return steps.flatMap((step) => {
+          const [name = ''] = step.split('\n');
+          const condition = /^ {6}if: (.+)$/m.exec(step)?.[1] ?? 'true';
+          const isRun: unknown = vm.runInNewContext(condition.replaceAll(/\.([\w-]+)/g, '?.["$1"]'), {
+            github: { event_name: event },
+            runner: { os },
+            inputs: { platform },
+            steps: outcomes,
+            contains: (all: string[], part: string) => all.includes(part),
+            fromJSON: JSON.parse,
+            failure: () => state === 'failure',
+            cancelled: () => state === 'cancelled',
+          });
+          // As on GitHub, where a step that does not ask how the job goes runs only while it goes well.
+          const willRun = Boolean(isRun) && (state === 'success' || /failure\(\)|cancelled\(\)/.test(condition));
+          const id = /^ {6}id: (.+)$/m.exec(step)?.[1];
+          if (id) outcomes[id] = { outcome: willRun ? 'success' : 'skipped' };
+          if (willRun && name.startsWith(plain)) state = end;
+          return willRun ? [name] : [];
+        });
+      };
+      const jobs: [event: string, os: string, platform: string, capture?: string][] = [
+        ['pull_request', 'Linux', 'web', plain],
+        ['pull_request', 'macOS', 'ios', plain],
+        ['pull_request', 'Linux', 'android', emulator],
+        ['pull_request', 'macOS', 'android', plain],
+        ['pull_request', 'Linux', 'react-native', emulator],
+        ['pull_request', 'macOS', 'react-native', plain],
+        ['issue_comment', 'Linux', 'web'],
+        ['issue_comment', 'Linux', 'android'],
+      ];
+      for (const [event, os, platform, capture] of jobs) {
+        const job = `${platform} on ${os}, ${event}`;
+        const took = ran(event, os, platform, 'success');
+        assert.deepEqual(
+          took.filter((name) => name.startsWith(plain)),
+          capture ? [capture] : [],
+          job,
+        );
+        assert.ok(!took.includes(logs), job);
+        for (const end of ['failure', 'cancelled'] as const)
+          assert.equal(ran(event, os, platform, end).includes(logs), Boolean(capture) && platform !== 'web', `${job}: ${end}`);
+      }
+      // They are where the CLI is told to work.
+      const args = argsOf('', 'another');
+      const work = path.relative(app, args[args.indexOf('--out') + 1] ?? '');
+      const uploaded = /^ {8}path: \|\n((?: {10}.+\n)+)/m.exec(steps.find((step) => step.startsWith(logs)) ?? '')?.[1];
+      assert.deepEqual(uploaded?.trim().split(/\s+/), [`${work}/head`, `${work}/base`]);
+    });
+
+    it('find the packages that the platform needs', () => {
+      const repo = path.resolve(import.meta.dirname, '../../..');
+      for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
+        const step = stepScript('action.yml', 'Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
+        const env = { ...process.env, PLATFORM: platform };
+        const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
+        assert.equal(r.status, 0, r.stderr);
+        assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
+        // What the capture scripts of the apps import.
+        assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
+      }
     });
 
     it('leaves nothing of an older run, which the next steps would take for this one', () => {

@@ -1,6 +1,6 @@
-/* The "storydiff" wordmark: Libre Baskerville Bold, loaded from Google Fonts by the page (a
-   <link> in its head, cut down to the letters of the name). Offline it falls back to the
-   serifs after it. Use it for the name only, in lowercase. */
+/* The serif of the website's headings and of the name in its header: Libre Baskerville Bold, loaded from
+   Google Fonts by the page (a <link> in its head). Offline it falls back to the serifs after it. The
+   report draws the name instead (react/Wordmark.tsx) and loads no font. */
 :root {
   --font-wordmark: "Libre Baskerville", Baskerville, Georgia, serif;
 }
