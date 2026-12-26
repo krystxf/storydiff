@@ -70,7 +70,7 @@ describe('storydiff --review', () => {
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': 'wrong' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, host: 'evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
-    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: ['nope'], decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'maybe' })).status, 400);
     assert.equal(
       (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [...looks, 'nope'], decision: 'approved' })).status,
