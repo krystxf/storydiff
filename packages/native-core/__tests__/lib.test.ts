@@ -235,8 +235,14 @@ test('android: demo mode is asked for until the status bar has it, also when tha
     settings() { writes=$((writes + 1)); [ $writes -gt 1 ] && isAllowed=$4; }
     am() { asked=$((asked + 1)); [ $asked -lt 5 ] || exit 1; [ -n "$isAllowed" ] && isDemo=true; }
     dumpsys() { echo "isInDemoMode=\${isDemo:-false}"; }
+    getprop() { echo 35; }
     sleep() { :; }`;
   assert.deepEqual(await askForDemoMode(device), ['isInDemoMode=true\n']);
+});
+
+test('android: demo mode is asked for once where the status bar does not say whether it has it', async () => {
+  const device = 'settings() { :; }; am() { echo asked; }; dumpsys() { :; }; getprop() { echo 30; }; sleep() { exit 1; }';
+  assert.deepEqual(await askForDemoMode(device), ['asked\n']);
 });
 
 test('android: a command that is stopped is run again, and one that fails keeps no other setting from being put back and is named', async (t) => {
