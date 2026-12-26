@@ -109,6 +109,76 @@ describe('the GitHub Actions', () => {
       assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
     });
 
+    it('are one for each platform and runner, with the packages it needs, and its logs when it did not end well', () => {
+      const repo = path.resolve(import.meta.dirname, '../../..');
+      const source = fs.readFileSync(path.join(repo, 'action.yml'), 'utf8');
+      const steps = source.split(/^ {4}- name: /m).slice(1);
+      const plain = 'Screenshot & diff';
+      const emulator = 'Screenshot & diff on an Android emulator';
+      const logs = 'Upload the logs of the failed capture';
+      /** The steps that run on `event` when the capture ends as `end`. */
+      const ran = (event: string, os: string, platform: string, end: 'success' | 'failure' | 'cancelled'): string[] => {
+        const outcomes: Record<string, { outcome: string }> = {};
+        let state = 'success';
+        return steps.flatMap((step) => {
+          const [name = ''] = step.split('\n');
+          const condition = /^ {6}if: (.+)$/m.exec(step)?.[1] ?? 'true';
+          const isRun: unknown = vm.runInNewContext(condition.replaceAll(/\.([\w-]+)/g, '?.["$1"]'), {
+            github: { event_name: event },
+            runner: { os },
+            inputs: { platform },
+            steps: outcomes,
+            contains: (all: string[], part: string) => all.includes(part),
+            fromJSON: JSON.parse,
+            failure: () => state === 'failure',
+            cancelled: () => state === 'cancelled',
+          });
+          // As on GitHub, where a step that does not ask how the job goes runs only while it goes well.
+          const willRun = Boolean(isRun) && (state === 'success' || /failure\(\)|cancelled\(\)/.test(condition));
+          const id = /^ {6}id: (.+)$/m.exec(step)?.[1];
+          if (id) outcomes[id] = { outcome: willRun ? 'success' : 'skipped' };
+          if (willRun && name.startsWith(plain)) state = end;
+          return willRun ? [name] : [];
+        });
+      };
+      const jobs: [event: string, os: string, platform: string, capture?: string][] = [
+        ['pull_request', 'Linux', 'web', plain],
+        ['pull_request', 'macOS', 'ios', plain],
+        ['pull_request', 'Linux', 'android', emulator],
+        ['pull_request', 'macOS', 'android', plain],
+        ['pull_request', 'Linux', 'react-native', emulator],
+        ['pull_request', 'macOS', 'react-native', plain],
+        ['issue_comment', 'Linux', 'web'],
+        ['issue_comment', 'Linux', 'android'],
+      ];
+      for (const [event, os, platform, capture] of jobs) {
+        const job = `${platform} on ${os}, ${event}`;
+        const took = ran(event, os, platform, 'success');
+        assert.deepEqual(
+          took.filter((name) => name.startsWith(plain)),
+          capture ? [capture] : [],
+          job,
+        );
+        assert.ok(!took.includes(logs), job);
+        assert.equal(ran(event, os, platform, 'failure').includes(logs), Boolean(capture) && platform !== 'web', job);
+      }
+      // They are where the CLI is told to work.
+      const args = argsOf('', 'another');
+      const work = path.relative(app, args[args.indexOf('--out') + 1] ?? '');
+      const uploaded = /^ {8}path: \|\n((?: {10}.+\n)+)/m.exec(steps.find((step) => step.startsWith(logs)) ?? '')?.[1];
+      assert.deepEqual(uploaded?.trim().split(/\s+/), [`${work}/head`, `${work}/base`]);
+
+      for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
+        const step = stepScript('action.yml', 'Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
+        const env = { ...process.env, PLATFORM: platform };
+        const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
+        assert.equal(r.status, 0, r.stderr);
+        assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
+        // What the capture scripts of the apps import.
+        assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
+      }
+    });
+
     it('leaves nothing of an older run, which the next steps would take for this one', () => {
       const report = path.join(app, '.storydiff', 'out', 'report.json');
       fs.mkdirSync(path.dirname(report), { recursive: true });
