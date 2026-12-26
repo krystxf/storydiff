@@ -11,21 +11,12 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
+import type { JsonResult } from '../src/run-result.ts';
 import { BASE, gitIn, HEAD, ok, tempDir, type FixtureStory } from './helpers.ts';
 import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-errors-');
 const breakCard = (stories: FixtureStory[]): FixtureStory[] => stories.map((s) => (s.id === 'card--default' ? { ...s, broken: true } : s));
-
-type Json = {
-  totals: object;
-  errors: { key: string; error: string }[];
-  review: {
-    result: string;
-    stories: { approved: string[]; notReviewed: string[]; notCaptured: string[] };
-    storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
-  };
-};
 
 describe('storydiff --review with a story that cannot be captured', () => {
   const { app, sync, start, text, progress, openAt, setUp, tearDown } = reviewSession(tmp);
@@ -54,7 +45,7 @@ describe('storydiff --review with a story that cannot be captured', () => {
     assert.match(err, /storydiff: all 4 stories approved, but 1 story could not be captured\n/);
     assert.match(err, /\n\nCould not be captured:\n {2}! UI\/Card › Default \(dark, light\)\n {6}.*Content Security Policy/);
     assert.match(err, /\n\nFix the story that could not be captured and run again\. Approved stories stay approved\.\n$/);
-    const { review, errors } = JSON.parse(cli.out()) as Json;
+    const { review, errors } = JSON.parse(cli.out()) as JsonResult;
     assert.equal(review.result, 'errors');
     assert.equal(review.stories.approved.length, 4);
     assert.deepEqual(review.stories.notCaptured, ['card--default']);
@@ -69,7 +60,7 @@ describe('storydiff --review with a story that cannot be captured', () => {
     const r = sync('--review', '--json');
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, /storydiff: all 4 stories were already approved, but 1 story could not be captured\n/);
-    assert.equal((JSON.parse(r.stdout) as Json).review.result, 'errors');
+    assert.equal((JSON.parse(r.stdout) as JsonResult).review.result, 'errors');
   });
 
   it('does not say that there is nothing to review when it is the only story that differs', () => {
@@ -96,7 +87,7 @@ describe('storydiff --review with a story that cannot be captured', () => {
     const control = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e]/;
     for (const { stderr } of [plain, review]) assert.doesNotMatch(stderr, control, JSON.stringify(stderr));
     // oxlint-disable-next-line no-control-regex -- line breaks and tabs are the error's own.
-    for (const e of (JSON.parse(plain.stdout) as Json).errors) assert.doesNotMatch(e.error, /\u001b/);
+    for (const e of (JSON.parse(plain.stdout) as JsonResult).errors) assert.doesNotMatch(e.error, /\u001b/);
     write(HEAD);
   });
 
@@ -115,7 +106,7 @@ describe('storydiff --review with a story that cannot be captured', () => {
     );
     assert.equal(await cli.exited, 1);
     assert.match(cli.err(), /Could not be captured:\n {2}! UI\/Card › Default/);
-    const { review } = JSON.parse(cli.out()) as Json;
+    const { review } = JSON.parse(cli.out()) as JsonResult;
     assert.deepEqual([review.result, review.storyCounts.notCaptured], ['incomplete', 1]);
   });
 
