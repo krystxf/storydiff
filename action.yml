@@ -111,13 +111,13 @@ runs:
         overwrite: true
 
     # ---- several jobs: each leaves its part, and the report job joins them ----
-    # The name has the job and the attempt in it. GitHub lets two jobs use one name, and then the report job
-    # would get the part of one of them only.
+    # GitHub lets two jobs use one name, and then the report job would get the part of one of them only. So the
+    # name has the number of this very job in it: a workflow that is called twice has the rest of it twice.
     - name: Save the part of this job
       if: github.event_name == 'pull_request' && inputs.mode == 'capture'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: storydiff-part-${{ inputs.platform }}-${{ runner.os }}-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+        name: storydiff-part-${{ inputs.platform }}-${{ runner.os }}-${{ github.job }}-${{ strategy.job-index }}-${{ job.check_run_id }}-${{ github.run_attempt }}
         path: .storydiff/out
         if-no-files-found: error
         retention-days: 30 # as long as a run can be run again

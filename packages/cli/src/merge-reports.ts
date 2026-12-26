@@ -62,13 +62,19 @@ const findParts = attempt((): string[] => {
   const folders = fs.readdirSync(PARTS, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? [f.name] : []));
   // One artifact alone gets no folder of its own.
   if (!folders.length || fs.existsSync(path.join(PARTS, 'report.json'))) return [PARTS];
-  const last = new Map<string, number>();
-  for (const folder of folders) {
-    const end = folder.lastIndexOf('-');
-    const job = folder.slice(0, end);
-    last.set(job, Math.max(Number(folder.slice(end + 1)), last.get(job) ?? 0));
+  const parts = folders.map((folder) => {
+    const [, job = folder, runAttempt = 0] = /^(.+)-\d*-(\d+)$/.exec(folder) ?? []; // the number between them is only of this one
+    return { job, runAttempt: Number(runAttempt), dir: path.join(PARTS, folder) };
+  });
+  const last = new Map<string, (typeof parts)[number]>();
+  for (const part of parts.toSorted((a, b) => a.runAttempt - b.runAttempt)) {
+    if (last.get(part.job)?.runAttempt === part.runAttempt)
+      throw new Error(
+        `Two jobs left the same part, ${quoted(part.job)}. A workflow that is called twice does that: call it once, with a matrix in it.`,
+      );
+    last.set(part.job, part);
   }
-  return [...last].map(([job, runAttempt]) => path.join(PARTS, `${job}-${runAttempt}`));
+  return [...last.values()].map(({ dir }) => dir);
 });
 
 /** The report of a part, with its platform and its number in the names, and its images copied to the joined report. */
@@ -119,7 +125,15 @@ const mergeReports = Effect.gen(function* () {
   const items = parts.flatMap((part) => part.items);
   const errors = parts.flatMap((part) => part.errors);
   const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
-  for (const { status } of items) totals[status]++;
+  const keys = new Set<string>();
+  for (const { key, status } of items) {
+    if (keys.has(key))
+      return yield* fail(
+        `Two jobs have the story ${quoted(key)}, and the report could show only one of them. Give one of the Storybooks a \`titlePrefix\` in its .storybook/main.`,
+      );
+    keys.add(key);
+    totals[status]++;
+  }
   const a11y = parts.flatMap((part) => part.a11yTotals ?? []);
   const sum = (field: 'stories' | 'violations' | 'new'): number => a11y.reduce((all, part) => all + part[field], 0);
   const devices = new Map(parts.flatMap((part) => part.devices ?? []).map((device) => [device.name, device]));

@@ -285,6 +285,8 @@ jobs:
 - **A SwiftUI or a Compose app** is one more job with the steps above, `mode: capture` and the same `if` and
   `permissions`. Add its name to `needs` of the last job.
 - **In the report**, the stories of each platform are in a folder with its name, such as `react-native`.
+- **Two Storybooks** are two rows of the matrix. When both have a story with the same id, there is no report
+  until one of them has a [`titlePrefix`](https://storybook.js.org/docs/configure#with-a-configuration-object).
 - **When a capture job is skipped**, for example by an `if` that looks at the changed files, its stories are
   not in the report and the status can still be green, so `storydiff` can be a required check. When all of
   them are skipped, the report is empty and the status green. A job that looks at the changed files belongs

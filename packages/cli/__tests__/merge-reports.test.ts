@@ -49,12 +49,12 @@ describe('merge-reports.ts', () => {
     const phone = { name: 'iPhone 17', os: 'iOS 27.2', udid: 'x', scale: 3 };
     const failed = { id: 'a--b', title: 'A', name: 'B', theme: 'light', key: 'a--b__light', side: 'head' as const, error: 'threw' };
     const snapshots = { after: 'ui-button--primary__light.after.snapshot.json' };
-    part('storydiff-part-web-Linux-web-0-1', {
+    part('storydiff-part-web-Linux-web-0-71-1', {
       items: [item({ snapshots }), item({ key: 'old', status: 'removed', images: { before: 'old.png' } })],
       a11yTotals: { stories: 1, violations: 3, new: 2 },
     });
-    part('storydiff-part-ios-macOS-apps-0-1', { platform: 'ios', devices: [phone], a11yNote: 'Not checked.', errors: [failed] });
-    part('storydiff-part-android-Linux-apps-1-1', { platform: 'android', items: [], devices: [phone], a11yNote: 'Not checked.' });
+    part('storydiff-part-ios-macOS-apps-0-71-1', { platform: 'ios', devices: [phone], a11yNote: 'Not checked.', errors: [failed] });
+    part('storydiff-part-android-Linux-apps-1-71-1', { platform: 'android', items: [], devices: [phone], a11yNote: 'Not checked.' });
     ok(merge({ web: 'success', apps: 'success', docs: 'skipped' }));
 
     const report = merged();
@@ -86,8 +86,9 @@ describe('merge-reports.ts', () => {
   });
 
   it('takes the last part of a job that ran again', () => {
-    for (const attempt of ['9', '10', '1']) part(`storydiff-part-web-Linux-web-0-${attempt}`, { items: [item({ name: attempt })] });
-    part('storydiff-part-web-Linux-web-1-1', { items: [item({ key: 'other', name: 'other' })] });
+    for (const attempt of ['9', '10', '1'])
+      part(`storydiff-part-web-Linux-web-0-7${attempt}-${attempt}`, { items: [item({ name: attempt })] });
+    part('storydiff-part-web-Linux-web-1-75-1', { items: [item({ key: 'other', name: 'other' })] });
     ok(merge());
     assert.deepEqual(
       merged()
@@ -97,9 +98,21 @@ describe('merge-reports.ts', () => {
     );
   });
 
+  it('makes no report of two jobs that left the same part', () => {
+    for (const id of ['71', '72']) part(`storydiff-part-web-Linux-capture-0-${id}-1`, { items: [item({ key: id })] });
+    refuses(/Two jobs left the same part, "storydiff-part-web-Linux-capture-0"/);
+    part('storydiff-part-web-Linux-capture-0-73-2', {}); // one of them ran again
+    refuses(/Two jobs left the same part/);
+  });
+
+  it('makes no report of two stories that it could not tell apart', () => {
+    for (const index of [0, 1]) part(`storydiff-part-web-Linux-capture-${index}-7${index}-1`, {});
+    refuses(/Two jobs have the story "web__ui-button--primary__light".* `titlePrefix`/);
+  });
+
   it('reads no file but those right in the folder of a part', () => {
     fs.writeFileSync(path.join(work, 'secret.png'), 'secret');
-    const folder = 'storydiff-part-web-Linux-web-0-1';
+    const folder = 'storydiff-part-web-Linux-web-0-71-1';
     const names = ['../../../secret.png', path.join(work, 'secret.png'), 'link.png', 'folder', '../out/report.json', 'missing.png', ''];
     for (const name of names) {
       for (const item_ of [item({ images: { before: 'b.png', after: name, diff: 'd.png' } }), item({ snapshots: { after: name } })]) {
@@ -118,7 +131,7 @@ describe('merge-reports.ts', () => {
   });
 
   it('makes no report when a job failed, or when nobody says how the jobs ended', () => {
-    part('storydiff-part-web-Linux-web-0-1', {});
+    part('storydiff-part-web-Linux-web-0-71-1', {});
     for (const result of ['failure', 'cancelled'])
       refuses(/its stories would be missing: ios, android did not succeed/, { web: 'success', ios: result, android: result });
     for (const needs of ['', '{}'])
@@ -134,7 +147,7 @@ describe('merge-reports.ts', () => {
   });
 
   it('makes no report next to that of a job without `mode: capture`', () => {
-    part('storydiff-part-web-Linux-web-0-1', {});
+    part('storydiff-part-web-Linux-web-0-71-1', {});
     fs.mkdirSync(at('reports'));
     const saved = (report: object): void => fs.writeFileSync(at('reports', 'report.json'), JSON.stringify(report));
     saved({ platform: 'ios', ...reportOf([]) });

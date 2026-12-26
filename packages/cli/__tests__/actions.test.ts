@@ -177,7 +177,10 @@ describe('the GitHub Actions', () => {
       const capture = ran('pull_request', 'Linux', 'web', 'success', 'capture');
       assert.deepEqual(capture, ['Install screenshot deps', plain, 'Save the part of this job']);
       // Two jobs must not have one name, and merge-reports.ts takes the last attempt of a job by the end of it.
-      assert.match(source, /^ {8}name: storydiff-part-.*github\.job \}\}-.*strategy\.job-index \}\}-\$\{\{ github\.run_attempt \}\}$/m);
+      assert.match(
+        source,
+        /^ {8}name: storydiff-part-.*github\.job \}\}-.*strategy\.job-index \}\}-\$\{\{ job\.check_run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m,
+      );
       const join = ['Remove what an older run left', 'Download the parts', 'Look for another report', 'Join the parts'];
       const report = ran('pull_request', 'Linux', 'android', 'success', 'report');
       const alone = ran('pull_request', 'Linux', 'web', 'success');
