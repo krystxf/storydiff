@@ -385,9 +385,9 @@ bundling and Expo Go starting; a screenshot takes about half a second.
 - **The virtual device** needs Android 12 or newer.
 - **The emulator** is started without a window, with software rendering and without a snapshot, and is
   stopped at the end. One that runs already is used as it is, and keeps running.
-- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery,
-  no network icons, no notifications), and animations and error dialogs are turned off. All of it, and
-  the appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
+- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
+  Wi-Fi, no mobile signal, no notifications), and animations and error dialogs are turned off. All of
+  it, and the appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
 - **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
   every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
   each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
