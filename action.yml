@@ -61,10 +61,10 @@ runs:
       if: github.event_name == 'pull_request' && steps.kvm.outcome == 'skipped'
       shell: bash
       env:
-        ARGS: ${{ inputs.args }}
-        PLATFORM: ${{ inputs.platform }}
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        STORYDIFF_ARGS: ${{ inputs.args }}
+        STORYDIFF_PLATFORM: ${{ inputs.platform }}
+        STORYDIFF_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       # exec, because GitHub sends the signals of a cancel only to the step's own process.
       run: |
         exec bash "${{ github.action_path }}/packages/cli/src/capture.sh"
@@ -73,10 +73,10 @@ runs:
       if: steps.kvm.outcome == 'success'
       uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
       env:
-        ARGS: ${{ inputs.args }}
-        PLATFORM: ${{ inputs.platform }}
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        STORYDIFF_ARGS: ${{ inputs.args }}
+        STORYDIFF_PLATFORM: ${{ inputs.platform }}
+        STORYDIFF_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       with:
         api-level: 34 # not 35: there the status bar can miss that the CLI pins it, and then the capture fails
         target: google_apis

@@ -73,14 +73,15 @@ describe('the GitHub Actions', () => {
       git('commit', '-q', '--allow-empty', '-m', 'merge');
     });
     /** Runs the step with a CLI that only prints its options, and returns those. */
-    const argsOf = (ARGS: string, GITHUB_SHA: string, inputs = { PLATFORM: 'web', WORKING_DIRECTORY: '.' }): string[] => {
+    const argsOf = (args: string, GITHUB_SHA: string, platform = 'web', folder = '.'): string[] => {
       const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
-      const env = { ...process.env, ARGS, GITHUB_SHA, BASE_SHA: 'base-of-the-event', ...inputs };
+      const inputs = { STORYDIFF_ARGS: args, STORYDIFF_PLATFORM: platform, STORYDIFF_WORKING_DIRECTORY: folder };
+      const env = { ...process.env, ...inputs, STORYDIFF_BASE_SHA: 'base-of-the-event', GITHUB_SHA };
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', step], { cwd: app, encoding: 'utf8', env });
       assert.equal(r.status, 0, r.stderr);
-      const [pid, ...args] = r.stdout.trimEnd().split('\n');
+      const [pid, ...given] = r.stdout.trimEnd().split('\n');
       assert.equal(pid, String(r.pid)); // GitHub stops this process, and no child of it
-      return args;
+      return given;
     };
 
     it('runs the CLI with the options of the workflow, and its own last', () => {
@@ -95,16 +96,17 @@ describe('the GitHub Actions', () => {
       assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
       // As in a terminal, $PWD is the folder of the app. The report is where the next steps look for it.
       fs.mkdirSync(path.join(app, 'apps', 'ios'), { recursive: true });
-      const ios = argsOf('--base-install "cp $PWD/a.plist ."', 'another', { PLATFORM: 'ios', WORKING_DIRECTORY: 'apps/ios' });
+      const ios = argsOf('--base-install "cp $PWD/a.plist ."', 'another', 'ios', 'apps/ios');
       assert.deepEqual(ios, ['--base-install', `cp ${app}/apps/ios/a.plist .`, ...own('base-of-the-event', 'ios')]);
     });
 
     it('is given the same on an Android emulator', () => {
       const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
-      const env = /^ {6}env:\n {8}ARGS: .*\n(?: {8}.*\n)+/gm;
+      const env = /^ {6}env:\n {8}STORYDIFF_ARGS: .*\n(?: {8}.*\n)+/gm;
       const [plain, emulator, ...others] = source.match(env) ?? [];
       assert.ok(plain);
       assert.equal(emulator, plain);
+      assert.doesNotMatch(plain, /^ {8}(?!STORYDIFF_)/m, 'the build of the stories gets them too, in place of its own');
       assert.deepEqual(others, []);
       assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
     });
