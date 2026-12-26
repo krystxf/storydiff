@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // The HTML report in a browser when something is missing, broken or late: the link, its data, a story
-// that was not captured, the review and its server, the font.
+// that was not captured, the review and its server.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
