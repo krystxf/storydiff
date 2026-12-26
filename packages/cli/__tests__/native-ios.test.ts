@@ -129,6 +129,16 @@ setInterval(() => {}, 1000);`,
           fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"udid"', type));
         },
       ],
+      [
+        'an update of Expo Go',
+        [],
+        {},
+        58,
+        (app) => {
+          const file = path.join(app, '..', 'state', 'ExpoGo.app', 'Info.plist');
+          fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('58.0.9', '58.0.10'));
+        },
+      ],
       ['another dependency', [], {}, 58, (app) => fs.writeFileSync(path.join(app, 'node_modules', '.package-lock.json'), '{}')],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);

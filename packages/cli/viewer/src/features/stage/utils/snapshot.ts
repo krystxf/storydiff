@@ -6,9 +6,9 @@ import { getSingleWhich, type Item, type Model, type SnapshotRef, type Which } f
 import { getFrameDocument } from '../../../lib/stageDom.ts';
 import type { Size } from '../../../lib/zoom.ts';
 
-const escapeAttribute = (value: unknown): string => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-const formatAttributes = (attributes: Readonly<Record<string, string>> | undefined): string =>
-  Object.entries(attributes ?? {})
+const escapeAttribute = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const formatAttributes = (attributes: Readonly<Record<string, string>>): string =>
+  Object.entries(attributes)
     .filter(([name]) => /^[^\s"'<>/=]+$/.test(name))
     .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
     .join('');
