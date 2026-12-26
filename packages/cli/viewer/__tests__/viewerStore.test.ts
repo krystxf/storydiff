@@ -116,7 +116,7 @@ describe('with several devices', () => {
       [
         ['dark ·', 'dark theme'],
         ['One · dark ·', 'dark theme on One'],
-        ['dark ·', 'dark theme on Two'],
+        ['Two · dark ·', 'dark theme on Two'],
       ],
     );
   });

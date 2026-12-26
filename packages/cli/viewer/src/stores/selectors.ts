@@ -8,7 +8,6 @@ import {
   getStoryLooks,
   getStoryStatus,
   getToReview,
-  getVariants,
   getVisualVariants,
   getWorst,
   hasSnapshots,
@@ -37,12 +36,8 @@ export const formatEverywhere = (): string => `in every theme${getModel().device
 /** Some captures of a story in its row, as short as it goes: "iPhone 17 · dark + light". No devices when it is all of them. */
 const formatWhich = (items: readonly Item[]): string => {
   const devices = getDistinct(items, 'device');
-  const all = getDistinct(
-    items.flatMap((item) => getVariants(getModel(), item)),
-    'device',
-  );
   return [
-    ...(devices.length < all.length ? [devices.join(' + ')] : []),
+    ...(devices.length && devices.length < getModel().devices.length ? [devices.join(' + ')] : []),
     ...(getModel().themes.length > 1 ? [getDistinct(items, 'theme').join(' + ')] : []),
   ].join(' · ');
 };
