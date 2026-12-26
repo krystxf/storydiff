@@ -235,8 +235,8 @@ const compareCaptures = Effect.gen(function* () {
   );
   const { base: baseDir, head: headDir, out: outDir } = args;
   if (!baseDir || !headDir || !outDir) return yield* new Failure({ message: USAGE });
-  const minPixels = yield* attempt(() => minDiffPixelsOf(process.env.MIN_DIFF_PIXELS));
-  const threshold = yield* attempt(() => thresholdOf(process.env.PIXELMATCH_THRESHOLD));
+  const minPixels = yield* attempt(() => minDiffPixelsOf(process.env.MIN_DIFF_PIXELS, 'MIN_DIFF_PIXELS'));
+  const threshold = yield* attempt(() => thresholdOf(process.env.PIXELMATCH_THRESHOLD, 'PIXELMATCH_THRESHOLD'));
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
   const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
@@ -246,7 +246,7 @@ const compareCaptures = Effect.gen(function* () {
   // Every story would count as removed, which blocks nothing. The CLI stops before this.
   if (!headManifest.length)
     return yield* new Failure({
-      message: 'No stories found in the pull request: check the `stories` globs in .storybook/main and ignore-story-names.',
+      message: 'No stories found in the pull request: check the `stories` globs in .storybook/main and --ignore-story-names.',
     });
   const head = capturesOf(headManifest);
   const keys = [...new Set([...base.captured.keys(), ...head.captured.keys(), ...base.failed.keys(), ...head.failed.keys()])].sort();

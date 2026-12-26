@@ -162,7 +162,7 @@ describe('capture → diff → reports', () => {
     assert.equal(readPng(path.join(out, i.images!.before!)).height, 100 * SCALE);
   });
 
-  it('ignores a change below min-diff-pixels', () => {
+  it('ignores a change below MIN_DIFF_PIXELS', () => {
     const i = item('badge--tiny', 'light');
     assert.equal(i.diffPixels, 2 * 2 * SCALE * SCALE); // 16 < 20
     assert.equal(i.status, 'unchanged');
@@ -194,7 +194,7 @@ describe('capture → diff → reports', () => {
     assert.equal(zeroReport.totals.changed, 7);
   });
 
-  it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD (a blank action input) as the default', () => {
+  it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD as the default', () => {
     const blank = path.join(work, 'out-blank');
     ok(
       script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', blank], work, {
@@ -242,12 +242,12 @@ describe('capture → diff → reports', () => {
     for (const bad of ['abc', '1.5', '-1', '20px']) {
       const r = diff({ MIN_DIFF_PIXELS: bad });
       assert.equal(r.status, 1, bad);
-      assert.ok(r.stderr.includes(`min-diff-pixels must be a whole number of pixels, 0 or more (got "${bad}")`), r.stderr);
+      assert.ok(r.stderr.includes(`MIN_DIFF_PIXELS must be a whole number of pixels, 0 or more (got "${bad}")`), r.stderr);
     }
     for (const bad of ['abc', '2', '-0.1', 'NaN', '0x1']) {
       const r = diff({ PIXELMATCH_THRESHOLD: bad });
       assert.equal(r.status, 1, bad);
-      assert.ok(r.stderr.includes(`pixelmatch-threshold must be a number from 0 to 1 (got "${bad}")`), r.stderr);
+      assert.ok(r.stderr.includes(`PIXELMATCH_THRESHOLD must be a number from 0 to 1 (got "${bad}")`), r.stderr);
     }
     for (const good of ['0', '1', '.5', '0.25']) ok(diff({ PIXELMATCH_THRESHOLD: good }));
   });
