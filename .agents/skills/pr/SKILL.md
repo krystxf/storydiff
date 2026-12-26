@@ -99,10 +99,7 @@ marked as ready for review.
    merge as soon as the required checks pass.
 5. After a merge without a sync, watch the run on `main`. If it fails, fix it or revert the merge at
    once: nothing else merges on a red `main`.
-   There, `e2e (web, macos)` tests the newest `main`, not the merge it shows on. Its checkout step prints
-   the commit: any merge up to that one can be the cause, so find it before you revert.
-   A cancelled one tested nothing: another push replaced it (watch that push's run), or GitHub had
-   no machine and the run is red (re-run the job).
+   A cancelled job tested nothing: GitHub had no Mac for it. Re-run it.
 
 ## Stacked pull requests
 
