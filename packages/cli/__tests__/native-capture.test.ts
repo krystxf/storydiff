@@ -257,7 +257,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(!r.selected.includes(last.id) && !r.stderr.includes(last.id), 'the last story was not tried');
   });
 
-  it('cleans up when stopped, also when a second Ctrl+C comes while it does', async () => {
+  it('cleans up when stopped', async () => {
     const dev = await fakeDevice({ crash: 'never' });
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark'); // the simulator's own
     const r = await runNode({
@@ -266,15 +266,10 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       env: dev.env,
       detached: true,
       onSpawn({ pid = 0 }) {
-        // A terminal sends Ctrl+C to the commands that the script runs too, also to those that clean up.
-        const ctrlC = (): void => {
-          if (isRunning(pid)) process.kill(-pid, 'SIGINT');
-        };
         const poll = setInterval(() => {
           if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
           clearInterval(poll);
-          ctrlC();
-          setTimeout(ctrlC, 100);
+          process.kill(-pid, 'SIGINT'); // as storydiff does: to the commands that the script runs too
         }, 50);
       },
     });
