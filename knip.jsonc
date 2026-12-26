@@ -1,5 +1,5 @@
 // knip: unused files, exports and dependencies. `pnpm knip`.
-// Entries are what runs a file without importing it: the action.yml files and shell scripts run
+// Entries are what runs a file without importing it: action.yml and the shell scripts run
 // scripts by path (`node …/status.ts`), the tests run by glob, and people run the dev scripts.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",

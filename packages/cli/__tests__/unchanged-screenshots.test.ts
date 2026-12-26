@@ -78,7 +78,7 @@ describe('screenshots of unchanged stories', () => {
     assert.deepEqual(pngs(kept.out).toSorted(), ['ui--issues__light.after.png', 'ui--plain__light.after.png']);
   });
 
-  it('keeps none unless asked to, as in the actions, except to outline accessibility issues on', () => {
+  it('keeps none unless asked to, except to outline accessibility issues on', () => {
     const { out, items } = diff('off');
     assert.equal(items.get('plain')!.images, undefined);
     assert.deepEqual(pngs(out), ['ui--issues__light.after.png']);
