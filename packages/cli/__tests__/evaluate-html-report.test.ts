@@ -24,9 +24,9 @@ describe('evaluate.ts against the API', () => {
     const ghe = { GITHUB_SERVER_URL: 'https://ghe.example' };
     const htmlReportUrl = 'https://ghe.example/o/r/actions/runs/12/artifacts/34';
     await evaluate({ ...reportOf([item({})]), htmlReportUrl }, ghe);
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}"><b>Open the report</b></a>`));
     await evaluate({ ...reportOf([item({})]), htmlReportUrl });
-    assert.equal(gh.bodiesBy()[0]?.includes('Open the HTML report'), false, 'the run is on github.com');
+    assert.equal(gh.bodiesBy()[0]?.includes('Open the report'), false, 'the run is on github.com');
   });
 
   it('--start makes the comment that the run then fills, with the newest build for the reports that are open', async () => {
@@ -47,13 +47,9 @@ describe('evaluate.ts against the API', () => {
     assert.deepEqual(gh.statuses, []);
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
     await evaluate(report);
-    assert.match(
-      gh.bodiesBy()[0] ?? '',
-      /This commit has no report to review in\. Push to the pull request to get one\./,
-      'of an older version',
-    );
+    assert.match(gh.bodiesBy()[0] ?? '', /This commit has no report to review in: push again to get one\./, 'of an older version');
     await evaluate(started);
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${report.htmlReportUrl}">Open the report</a>, decide there`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`Approve or reject in <a href="${report.htmlReportUrl}">the report</a>`));
     assert.equal(gh.comments.length, 1);
     const { at, ...latest } = readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB) ?? assert.fail('no line');
     assert.match(latest.review, /^[0-9a-f]{16}$/);
@@ -96,7 +92,7 @@ describe('evaluate.ts against the API', () => {
     assert.equal(second.isAsking, true);
     await evaluate(second.json, { HTML_REPORT_URL: urlOf(3) });
     assert.equal(linked(), urlOf(3));
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}"><b>Open the report</b></a>`));
 
     // The next job has the report.json of the pull request's run again.
     assert.equal((await start(saved, 4)).isAsking, false, 'the newest report has the review');
@@ -109,6 +105,43 @@ describe('evaluate.ts against the API', () => {
     assert.equal(again.isAsking, true);
     await evaluate(again.json, { HTML_REPORT_URL: urlOf(6) });
     assert.equal(linked(), urlOf(6));
+  });
+
+  it('has no HTML report when nothing changed, not even that of an earlier run of the commit', async () => {
+    const htmlReportUrl = 'https://github.com/o/r/actions/runs/1/artifacts/2';
+    const build = { run: 1, attempt: 1, at: 1, commit: 'abcdef1234', review: 'a'.repeat(16) };
+    const first = { ...reportOf([item({})]), htmlReportUrl, build };
+    await evaluate(first);
+    assert.ok(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), 'the first run saw a change');
+    const data = path.join(path.dirname(reportFile), 'review-data.json');
+    fs.rmSync(data, { force: true });
+    const unchanged = reportOf([item({ status: 'unchanged' })]);
+    await evaluate(unchanged, {}, { ok: true, args: ['--start'] });
+    assert.equal(fs.existsSync(data), false);
+    await evaluate(unchanged);
+    assert.match(gh.bodiesBy()[0] ?? '', /\n✅ \*\*No visual changes\*\* in 1 screenshot · `abcdef1`\n+$/);
+    assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
+  });
+
+  it('--record-looks says whether there is something to report', async () => {
+    const output = path.join(tmp, 'output');
+    const added = { stories: 1, violations: 2, new: 1 };
+    const failed = { key: 'k2', title: 'T', name: 'N', theme: 'light', side: 'head' as const, error: 'broken' };
+    const cases = [
+      [reportOf([item({ status: 'unchanged' })]), false],
+      [reportOf([item({ status: 'changed' })]), true],
+      [reportOf([item({ status: 'added' })]), true],
+      [{ ...reportOf([item({ status: 'unchanged' })]), errors: [failed] }, true],
+      [{ ...reportOf([item({ status: 'unchanged' })]), a11yTotals: added }, true],
+      [{ ...reportOf([item({ status: 'unchanged' })]), a11yTotals: { ...added, new: 0 } }, false],
+    ] as const;
+    for (const [report, isReported] of cases) {
+      fs.writeFileSync(output, '');
+      fs.writeFileSync(reportFile, JSON.stringify(report));
+      const res = await run('evaluate.ts', { REPORT: reportFile, GITHUB_OUTPUT: output }, { cwd: tmp, args: ['--record-looks'] });
+      assert.equal(res.code, 0, res.stderr);
+      assert.equal(fs.readFileSync(output, 'utf8'), `has-changes=${isReported}\n`);
+    }
   });
 
   it('--start posts nothing in a dry run', async () => {
@@ -139,6 +172,8 @@ describe('evaluate.ts against the API', () => {
       item({ key: 'k3', look: undefined, images: { before: 'b.png', after: '../k1.after.png', diff: 'd.png' } }),
       item({ key: 'k4', look: undefined, status: 'added', images: { after: 'k1.after.png' } }),
       item({ key: 'k5', look: undefined, images: { before: 'b.png', after: 'link.png', diff: 'd.png' } }),
+      // The error for a name this long would print it, line breaks and all.
+      item({ key: 'k6', look: undefined, images: { before: 'b.png', after: `\n::error::${'x'.repeat(300)}`, diff: 'd.png' } }),
     ]);
     const file = path.join(dir, 'report.json');
     fs.writeFileSync(file, JSON.stringify(report));
@@ -149,7 +184,7 @@ describe('evaluate.ts against the API', () => {
     const expected = (key: string, bytes: string) => createHash('sha256').update(key).update('\0').update(bytes).digest('hex').slice(0, 16);
     assert.deepEqual(
       items.map((i) => i.look),
-      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined, undefined],
+      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined, undefined, undefined],
     );
   });
 });

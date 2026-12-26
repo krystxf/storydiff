@@ -13,10 +13,11 @@ import { because } from '../messages.ts';
 import { openInBrowser } from '../processes.ts';
 import { NOTHING, type ReviewOutcome } from '../run-result.ts';
 import type { Settings } from '../settings.ts';
-import { approvalsPath, readApprovals, resetRejections, type Approval } from './approvals.ts';
+import { approvalsPath, readApprovals, resetRejections } from './approvals.ts';
 import { endDecided, endReview, type EndedBy } from './end.ts';
-import { decideStories, groupStories, plural, reviewListSchema, type ReviewItem, type ReviewResult } from './result.ts';
+import { groupStories, plural, reviewListSchema } from './result.ts';
 import { checkPort, startReview, type ReviewServer } from './server.ts';
+import { resultOf } from './session.ts';
 import { focusTerminal } from './terminal.ts';
 
 /** Whether a signal ends a review, which then says itself how far it came. */
@@ -32,8 +33,8 @@ const savedApprovals = (file: string) => readApprovals(file).pipe(cannotKeep);
  * Where the approvals of the checkout are kept. Fails when no review can follow: now, not after the builds and the
  * screenshots, which take minutes.
  */
-export const prepareReview = Effect.fnUntraced(function* (port: string | boolean | undefined, repoRoot: string) {
-  if (typeof port === 'string') yield* checkPort(Number(port));
+export const prepareReview = Effect.fnUntraced(function* (port: string | undefined, repoRoot: string) {
+  if (port !== undefined) yield* checkPort(Number(port));
   const file = yield* approvalsPath(repoRoot).pipe(cannotKeep);
   yield* savedApprovals(file);
   return file;
@@ -52,18 +53,6 @@ const takeReviewPage = Effect.fnUntraced(function* ({ reportHtml, token, live }:
     .replace(`,"live":${JSON.stringify(live)}`, '');
   yield* disk.writeFileString(reportHtml, plain.replaceAll(token, ''));
   return reviewPage;
-});
-
-/** Where a review stands when nobody has decided anything in it yet. */
-const resultOfSaved = (items: readonly ReviewItem[], saved: Record<string, Approval>): ReviewResult => ({
-  approved: items.filter((i) => i.look in saved),
-  rejected: [],
-  undecided: items.filter((i) => !(i.look in saved)),
-  stories: decideStories(
-    items,
-    (i) => i.look in saved,
-    () => undefined,
-  ),
 });
 
 /** Have the changes reviewed. `finish` gets the exit code and the outcome, before the terminal is brought to the front. */
@@ -86,7 +75,7 @@ export const runReview = Effect.fnUntraced(function* (
     return finish(end.code, end.outcome);
   }
   console.log(`Approvals are saved in ${approvalsFile}`);
-  const savedNow = Effect.map(savedApprovals(approvalsFile), (saved) => resultOfSaved(items, saved));
+  const savedNow = Effect.map(savedApprovals(approvalsFile), (saved) => resultOf(items, { saved, rejected: {} }));
   const before = yield* savedNow;
   if (before.undecided.length === 0) {
     yield* resetRejections(approvalsFile);

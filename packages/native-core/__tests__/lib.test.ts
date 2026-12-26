@@ -246,6 +246,15 @@ test('android: a device that hangs while its settings are put back is not waited
   }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
 });
 
+test('android: a device that hangs while its settings are read is not waited for', async () => {
+  const reading = Effect.scoped(keepScreen(() => Effect.never, '/sdk/adb', 'R58M123'));
+  await Effect.gen(function* () {
+    const stopped = yield* Effect.forkChild(Effect.timeoutOption(reading, '1 second'));
+    yield* TestClock.adjust('1 second');
+    assert.ok(stopped.pollUnsafe());
+  }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
 test('android: the APKs of a variant, with any number of flavor dimensions', async () => {
   const root = tempDir();
   const build = (dir: string, variantName: string, apk: string): string => {

@@ -5,10 +5,12 @@
 import http from 'node:http';
 
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 
 import { messageOf } from '../errors.ts';
 import { portOf } from '../free-port.ts';
-import type { ReviewState } from '../report-data.ts';
+import { decideRequestSchema, type ReviewState } from '../report-data.ts';
 import { Failure } from '../runtime.ts';
 import { checkPost, hostOk, readBody, RequestError } from './guards.ts';
 import { groupStories, type ReviewItem, type ReviewResult } from './result.ts';
@@ -87,16 +89,15 @@ const send = (res: http.ServerResponse, status: number, body: unknown): void => 
 /** The state as the event that open pages follow. */
 const stateEvent = (state: ReviewState): string => `event: state\ndata: ${JSON.stringify(state)}\n\n`;
 
+const decodeRequest = Schema.decodeUnknownOption(decideRequestSchema);
+
 /** The decision that a request asks for, and the looks it is on: whole stories of the review. Throws for anything else. */
-function readDecision(body: Record<string, unknown>, items: readonly ReviewItem[]): { which: string[]; taken: Decision } {
+function readDecision(body: Record<string, unknown>, items: readonly ReviewItem[]): { which: readonly string[]; taken: Decision } {
   const known = new Set(items.map((i) => i.look));
-  // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
-  const { look, looks, decision, reason } = body;
-  const which = looks !== undefined ? looks : [look];
-  if (!Array.isArray(which) || !which.length || !which.every((l): l is string => typeof l === 'string' && known.has(l)))
-    throw new RequestError(400, 'Unknown change');
-  if (decision !== 'approved' && decision !== 'rejected' && decision !== null) throw new RequestError(400, 'Unknown decision');
-  if (reason !== undefined && typeof reason !== 'string') throw new RequestError(400, 'The reason must be text');
+  const request = Option.getOrUndefined(decodeRequest(body));
+  if (!request) throw new RequestError(400, 'Unknown decision');
+  const { looks: which } = request;
+  if (!which.length || !which.every((look) => known.has(look))) throw new RequestError(400, 'Unknown change');
   // Its other themes would stay undecided, or be approved while this one is rejected, with nobody told.
   const partial = groupStories(items).find(
     (story) => story.items.some((i) => which.includes(i.look)) && !story.items.every((i) => which.includes(i.look)),
@@ -105,7 +106,7 @@ function readDecision(body: Record<string, unknown>, items: readonly ReviewItem[
     const { title, name, themes } = partial;
     throw new RequestError(400, `Decide ${title} › ${name} in all its themes at once (${themes.join(', ')})`);
   }
-  return { which, taken: decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision };
+  return { which, taken: request.decision === 'rejected' ? { reason: request.reason.slice(0, MAX_REASON) } : request.decision };
 }
 
 /** The review server, until the scope closes. */

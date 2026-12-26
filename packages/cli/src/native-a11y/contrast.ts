@@ -3,7 +3,7 @@
 
 import { node, toPixels } from './a11y-node.ts';
 import { composite, contrastRatio, distance, hex, parseColor, type Rgb, type Rgba } from './color.ts';
-import { measureTextColors, offBlend, type ColorMeasurement, type Image } from './measure.ts';
+import { blendCurve, measureTextColors, offBlend, type ColorMeasurement, type Image } from './measure.ts';
 import type { Collector } from './rules.ts';
 import type { CheckOptions, NativeFrame, NativeTextElement } from './types.ts';
 
@@ -31,7 +31,7 @@ const overlap = (a: NativeFrame, b: NativeFrame) =>
  */
 function mayBeDrawn(e: NativeTextElement, declared: Rgba | null, m: ColorMeasurement, texts: NativeTextElement[]): boolean {
   if (m.status !== 'measured' || !declared || declared.a < INVISIBLE) return false;
-  if (offBlend(m.fg, blendPoints(m.bg, composite(declared, m.bg, 1))) > 12) return false;
+  if (offBlend(m.fg, blendCurve(m.bg, composite(declared, m.bg, 1))) > 12) return false;
   return !texts.some((t) => t !== e && (t.opacity ?? 1) >= INVISIBLE && overlap(t.frame, e.frame));
 }
 
@@ -45,7 +45,10 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
   if (m.status === 'undetermined' && m.code === 'no-text' && m.bg && declaredColor) {
     // Nothing differs from the background, and the declared color says why: it is the background.
     const expected = composite(declaredColor, m.bg, e.opacity ?? 1);
-    if (distance(expected, m.bg) <= 10) {
+    // Not when the text was given another background: something of the text's color covers both.
+    const declaredBg = parseColor(e.backgroundColor);
+    const isCovered = declaredBg?.a === 1 && distance(declaredBg, m.bg) > 10;
+    if (distance(expected, m.bg) <= 10 && !isCovered) {
       const ratio = contrastRatio(expected, m.bg);
       out.add(
         'violations',
@@ -60,6 +63,7 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
     }
   }
   if (m.status === 'undetermined') {
+    if (m.code === 'offscreen') return; // mostly off the screenshot, or too small to measure
     out.add('incomplete', 'native-text-contrast', node(e, o, `Could not measure the contrast: ${m.reason}.`));
     return;
   }
@@ -74,7 +78,7 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
       notes.push(`matches the declared color ${e.color}${opacity < 1 ? ` at opacity ${Math.round(opacity * 100) / 100}` : ''}`);
     } else if (
       m.strokeWidth <= THIN_STROKE &&
-      offBlend(m.fg, blendPoints(m.bg, expected)) <= 12 &&
+      offBlend(m.fg, blendCurve(m.bg, expected)) <= 12 &&
       contrastRatio(expected, m.bg) > contrastRatio(m.fg, m.bg)
     ) {
       // Hairline glyphs never reach the declared color: the declared one is the truth. Thicker
@@ -104,13 +108,4 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
     return;
   }
   out.add('violations', 'native-text-contrast', node(e, o, summary));
-}
-
-function blendPoints(bg: Rgb, fg: Rgb): Rgb[] {
-  const out: Rgb[] = [];
-  for (let i = 0; i <= 48; i++) {
-    const t = i / 48;
-    out.push({ r: bg.r + (fg.r - bg.r) * t, g: bg.g + (fg.g - bg.g) * t, b: bg.b + (fg.b - bg.b) * t });
-  }
-  return out;
 }

@@ -9,10 +9,19 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import type { JsonResult } from '../src/run-result.ts';
 import { androidProject, assertPutBack, AVD, ends, log, png, SERIAL, SETTINGS, signalWhen, stories, storydiff } from './fake-device.ts';
-import { isRunning, type Result } from './helpers.ts';
+import { gitIn, isRunning, type Result } from './helpers.ts';
 
 const WAITS = /Another storydiff run \(pid \d+\) is taking screenshots of this app: waiting for that/;
+/** Metro writes this file of the user's app in each run. */
+const REQUIRES = '.rnstorybook/storybook.requires.ts';
+function commitRequires(app: string): void {
+  fs.writeFileSync(path.join(app, REQUIRES), '// committed');
+  gitIn(app)('add', REQUIRES);
+  gitIn(app)('commit', '-q', '-m', 'requires');
+}
+
 /** A project, and a second device to run it on, whose screen shows something else. */
 async function twoDevices() {
   const [dev, other] = [await androidProject(), await androidProject()];
@@ -27,7 +36,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
     const r = await storydiff(dev, ['--device', AVD, '--json', '--themes', 'light,dark']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as { devices: unknown; totals: unknown };
+    const json = JSON.parse(r.stdout) as JsonResult;
     assert.deepEqual(json.devices, [{ name: AVD, os: 'Android 16', udid: 'emulator-5558', scale: 2.625 }]);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 4 });
     assert.match(dev.read('emulator-args'), /^-no-window .*-no-snapshot .*-avd Pixel_9_API_36$/);
@@ -40,6 +49,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(dev.read('appearance'), 'dark');
     assert.match(dev.read('adb'), /shell cmd uimode night yes\n.* shell sleep 2\n.* emu kill\n/, 'Android has saved its settings by then');
     assertPutBack(dev, []);
+    assert.ok(!fs.existsSync(path.join(dev.app, REQUIRES)), 'there was none before');
     assert.ok(await ends(Number(dev.read('emulator-pid'))));
     const helper = Number(dev.read('helper-pid'));
     t.after(() => isRunning(helper) && process.kill(helper));
@@ -48,8 +58,10 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
 
   it('uses an emulator that runs, by name or serial, and leaves it running', async () => {
     const dev = await androidProject({ running: true });
+    commitRequires(dev.app);
     const first = await storydiff(dev, ['--device', SERIAL]);
     assert.equal(first.status, 0, log(first));
+    assert.equal(gitIn(dev.app)('status', '--porcelain').stdout, '');
     assert.equal(dev.read('emulator-args'), '', 'none is started');
     assertPutBack(dev, [SERIAL]);
 
@@ -58,7 +70,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.writeFileSync(path.join(dev.state, 'density'), '320');
     const other = await storydiff(dev, ['--device', AVD, '--json']);
     assert.doesNotMatch(other.stderr, /Reusing the cached/, 'another density is another screenshot');
-    assert.equal((JSON.parse(other.stdout) as { devices: { scale: number }[] }).devices[0]?.scale, 2);
+    assert.equal((JSON.parse(other.stdout) as JsonResult).devices?.[0]?.scale, 2);
   });
 
   it('captures the stories on several devices, one after the other, from one checkout of the base', async () => {
@@ -72,10 +84,9 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.copyFileSync(path.join(dev.frames, 'crash.png'), path.join(dev.frames, `${stories[0]?.id}__light.png`));
     const second = await run();
     assert.equal(second.stderr.match(/Reusing the cached screenshots/g)?.length, 2, log(second));
-    type Json = { devices: { name: string }[]; totals: unknown; changes: { key: string; device: string; images: { after: string } }[] };
-    const { devices, totals, changes } = JSON.parse(second.stdout) as Json;
+    const { devices, totals, changes } = JSON.parse(second.stdout) as JsonResult;
     assert.deepEqual(
-      devices.map(({ name }) => name),
+      devices?.map(({ name }) => name),
       ['Tablet', AVD],
     );
     assert.deepEqual(totals, { changed: 2, added: 0, removed: 0, unchanged: 2 });
@@ -83,7 +94,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
       changes.map(({ key, device }) => [key, device]),
       [AVD, 'Tablet'].map((name) => [`${stories[0]?.id}__${name}__light`, name]),
     );
-    assert.ok(changes.every(({ images }) => fs.existsSync(images.after)));
+    assert.ok(changes.every(({ images }) => images.after && fs.existsSync(images.after)));
   });
 
   it('waits for a run on another device in the same folder, and compares only its own screenshots', async () => {
@@ -144,10 +155,12 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.ok(await ends(Number(booting.read('emulator-pid'))));
 
     const capturing = await androidProject();
+    commitRequires(capturing.app);
     const isCapturing = (): boolean => capturing.read('selections') !== '';
     const s = await storydiff(capturing, ['--device', AVD], {}, signalWhen(isCapturing, 'SIGTERM'));
     assert.equal(s.status, 143, log(s));
     assertPutBack(capturing, []);
+    assert.equal(gitIn(capturing.app)('status', '--porcelain').stdout, '');
   });
 
   it('puts everything back when a second Ctrl+C reaches the commands that do it', async () => {
@@ -170,6 +183,13 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(r.status, 143, log(r));
     assert.ok(await ends(Number(dev.read('pinning-pid'))), 'or it turns demo mode on again');
     assertPutBack(dev, [SERIAL]);
+  });
+
+  it('says what adb says when the emulator is gone before its status bar is pinned', async () => {
+    const r = await storydiff(await androidProject({ running: true, isGone: true }), ['--device', AVD]);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /adb: device offline/);
+    assert.doesNotMatch(r.stderr, /status bar/);
   });
 
   it('keeps the crash log of Expo Go when the capture fails, and of no other app', async () => {

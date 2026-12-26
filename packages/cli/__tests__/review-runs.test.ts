@@ -11,11 +11,10 @@ import { after, before, describe, it } from 'node:test';
 import * as Effect from 'effect/Effect';
 import type { Page } from 'playwright';
 
+import type { JsonResult } from '../src/run-result.ts';
 import { resetFolder } from '../src/work-folder.ts';
 import { HEAD, ok, root, run, tempDir, type FixtureStory } from './helpers.ts';
 import { reviewSession } from './review-session.ts';
-
-type Json = { report: string; reportJson: string; changes: { key: string; images: Record<string, string | undefined> }[] };
 
 describe('a review next to other work in the repository', () => {
   const session = reviewSession(tempDir('storydiff-review-runs-'));
@@ -27,7 +26,7 @@ describe('a review next to other work in the repository', () => {
   const write = (stories: FixtureStory[]): void => fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
   /** Button › Primary in a colour of its own. */
   const withButton = (color: string): FixtureStory[] => HEAD.map((s) => (s.id === 'button--primary' ? { ...s, color } : s));
-  const jsonOf = (cli: { out(): string }): Json => JSON.parse(cli.out()) as Json;
+  const jsonOf = (cli: { out(): string }): JsonResult => JSON.parse(cli.out()) as JsonResult;
 
   before(async () => {
     ({ page } = await session.setUp());
@@ -47,13 +46,15 @@ describe('a review next to other work in the repository', () => {
       await cli.exited;
     }
     const [ofA, ofB] = [jsonOf(a), jsonOf(b)];
+    assert.ok(ofA.report);
     assert.notEqual(ofA.report, ofB.report);
     assert.ok(ofA.report.startsWith(fs.realpathSync(reviews) + path.sep), ofA.report);
     assert.ok(a.err().includes(ofA.report), 'the terminal says where the report is');
     assert.equal(fs.existsSync(ofA.report) && fs.existsSync(ofA.reportJson), true);
     const files = ofA.changes.flatMap(({ images }) => Object.values(images).filter((f) => f !== undefined));
     assert.ok(files.length > 0 && files.every((f) => fs.existsSync(f)), 'every picture it names is there');
-    const button = (json: Json): Buffer => fs.readFileSync(json.changes.find((c) => c.key === 'button--primary__dark')!.images.after!);
+    const button = (json: JsonResult): Buffer =>
+      fs.readFileSync(json.changes.find((c) => c.key === 'button--primary__dark')!.images.after!);
     assert.equal(button(ofA).equals(button(ofB)), false, 'each kept its own');
     assert.equal(fs.readFileSync(plain, 'utf8'), before, 'the report of the plain run is untouched');
   });

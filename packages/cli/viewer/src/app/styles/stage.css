@@ -161,7 +161,7 @@
   .stage.crisp .canvas img {
     image-rendering: pixelated;
   }
-  /* A rendered story: a sandboxed frame the size of the story. It takes pointer events (hover works), except while Space is held. */
+  /* A rendered story: a sandboxed frame the size of the capture's window, cut to the story. It takes pointer events (hover works), except while Space is held. */
   /* Nothing behind the frame: the pane already has the story's background, and a fill here showed as a
    hairline at the frame's edges whenever the story sat on a half pixel. */
   .canvas iframe {

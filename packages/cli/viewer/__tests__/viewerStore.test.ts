@@ -5,15 +5,16 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { Item, ReportData } from '../src/lib/model.ts';
-import { goToNextUnviewed, setFilter, stepStory, switchToNext } from '../src/stores/navigation.ts';
+import { goToNextUnviewed, setFilter, setSearch, stepStory, switchToNext } from '../src/stores/navigation.ts';
 import { followLink, initViewer } from '../src/stores/report.ts';
-import { applyReview } from '../src/stores/review.ts';
+import { applyReview, requestReview, setReviewBackend } from '../src/stores/review.ts';
 import { markViewed } from '../src/stores/viewed.ts';
 import { viewerStore } from '../src/stores/viewer.ts';
-import { setMode } from '../src/stores/viewSwitches.ts';
+import { setListOpen, setMode } from '../src/stores/viewSwitches.ts';
 
 const capture = (name: string, theme: string, status: Item['status']): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
+  id: `ui-${name.toLowerCase()}`,
   title: 'UI',
   name,
   theme,
@@ -59,6 +60,20 @@ describe('the compare mode', () => {
   });
 });
 
+it('keeps the list open on a phone while it is searched and filtered, and closes it for the next story', () => {
+  initViewer(createData([capture('Badge', 'dark', 'added'), capture('Switch', 'dark', 'changed')]), { kind: 'none' }, '#ui-switch__dark');
+  setListOpen(true);
+  setSearch('b');
+  assert.deepEqual([get().key, get().isListOpen], ['ui-badge__dark', true]);
+  setSearch('');
+  assert.deepEqual([get().key, get().isListOpen], ['ui-switch__dark', true]);
+  setFilter('added');
+  assert.deepEqual([get().key, get().isListOpen], ['ui-badge__dark', true]);
+  setFilter('all');
+  stepStory(-1);
+  assert.deepEqual([get().key, get().isListOpen], ['ui-switch__dark', false]);
+});
+
 describe('with several devices', () => {
   const on = (name: string, device: string, status: Item['status'], theme = 'dark'): Item => ({
     ...capture(name, theme, status),
@@ -97,6 +112,26 @@ it('starts a review on the capture that changed again, not on the one that is ap
   initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '');
   applyReview({}, new Set(['A-dark']));
   assert.equal(get().key, 'ui-a__light');
+});
+
+it('moves on after a decision that is saved while an earlier one fails', async () => {
+  const items = [capture('A', 'dark', 'changed'), capture('B', 'dark', 'changed'), capture('C', 'dark', 'changed')] as const;
+  const data = createData([...items]);
+  initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '#ui-a__dark');
+  const answers: ((error: string | null) => void)[] = [];
+  const answer = () => new Promise<string | null>((resolve) => answers.push(resolve));
+  setReviewBackend({ decide: answer, approveAll: answer, submit: answer });
+  const approve = (item: Item) =>
+    requestReview({ send: ({ decide }) => decide([], { verdict: 'approved' }), what: '', moveOn: { item, wanted: 'approved' } });
+  const first = approve(items[0]);
+  stepStory(1);
+  const second = approve(items[1]);
+  answers[0]?.('EACCES');
+  await first;
+  applyReview({}, new Set(['B-dark']));
+  answers[1]?.(null);
+  await second;
+  assert.equal(get().key, 'ui-c__dark');
 });
 
 it('goes back to the chosen theme after a story that changed in another one only', () => {

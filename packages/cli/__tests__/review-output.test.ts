@@ -12,38 +12,11 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
+import type { JsonResult } from '../src/run-result.ts';
 import { ok, tempDir } from './helpers.ts';
 import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-output-');
-
-type Json = {
-  version: number;
-  base: string;
-  report: string;
-  reportJson: string;
-  totals: Record<string, number>;
-  changes: { key: string; title: string; name: string; theme: string; status: string; images: Record<string, string | undefined> }[];
-  a11y?: {
-    stories: number;
-    violations: number;
-    new: number;
-    issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[];
-  };
-  review: {
-    result: string;
-    approved: string[];
-    rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
-    notReviewed: string[];
-    stories: {
-      approved: string[];
-      rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
-      notReviewed: string[];
-      notCaptured: string[];
-    };
-    storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
-  };
-};
 
 describe('storydiff --review', () => {
   const { sync, start, text, progress, openAt, setUp, tearDown } = reviewSession(tmp);
@@ -56,7 +29,7 @@ describe('storydiff --review', () => {
 
   it('prints one JSON object on stdout with --json, for a plain run', () => {
     const plain = ok(sync('--json'));
-    const j = JSON.parse(plain.stdout) as Json; // stdout is the JSON and nothing else
+    const j = JSON.parse(plain.stdout) as JsonResult; // stdout is the JSON and nothing else
     assert.equal(plain.stdout.trim().split('\n').length, 1);
     assert.match(plain.stderr + '', /^$|./); // progress goes to stderr
     assert.ok(plain.stderr.includes('Comparing'));
@@ -64,7 +37,7 @@ describe('storydiff --review', () => {
     assert.match(j.base, /^HEAD@[0-9a-f]{40}$/);
     assert.deepEqual(j.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     assert.equal(j.changes.length, 9);
-    assert.ok(fs.existsSync(j.report) && fs.existsSync(j.reportJson));
+    assert.ok(j.report && fs.existsSync(j.report) && fs.existsSync(j.reportJson));
     for (const c of j.changes) {
       assert.ok(c.key && c.title && c.name && c.theme && c.status);
       for (const f of Object.values(c.images)) if (f) assert.ok(path.isAbsolute(f) && fs.existsSync(f), f);
@@ -99,7 +72,7 @@ describe('storydiff --review', () => {
     await progress('5 of 5 decided: 4 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal(await cli.exited, 1);
-    const r = JSON.parse(cli.out()) as Json;
+    const r = JSON.parse(cli.out()) as JsonResult;
     assert.equal(r.review.result, 'rejected');
     // Per capture, as before: the rejected story in both its themes, each with the reason.
     assert.deepEqual(r.review.rejected.map((x) => [x.key, x.title, x.name, x.theme, x.reason]).sort(), [
@@ -167,9 +140,7 @@ describe('storydiff --review', () => {
     assert.match(err, /storydiff: review submitted: 1 of 5 stories decided \(1 approved, 0 rejected, 4 not reviewed\)\n/);
     assert.ok(!err.includes('Fix the rejected'), err);
     assert.match(err, /\n\n4 stories were not reviewed\. Run again to finish: approved stories stay approved\.\n$/);
-    const r = JSON.parse(cli.out()) as {
-      review: { result: string; notReviewed: string[]; stories: { approved: string[]; notReviewed: string[] }; storyCounts: object };
-    };
+    const r = JSON.parse(cli.out()) as JsonResult;
     assert.equal(r.review.result, 'incomplete');
     assert.equal(r.review.notReviewed.length, 7, 'per capture');
     assert.deepEqual(r.review.stories.approved, ['button--primary']);

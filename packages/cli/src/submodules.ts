@@ -111,6 +111,9 @@ export const checkOutSubmodules = Effect.fnUntraced(function* ({
         continue;
       }
     }
+    // The clone comes from this disk, but the relative addresses of its own submodules count from the server.
+    const origin = isCopied && (yield* git(['config', '--get', 'remote.origin.url'], here));
+    if (origin) yield* git(['remote', 'set-url', 'origin', origin], there);
     const inner = yield* checkOutSubmodules({ repo: here, tree: there, sha: commit });
     filled.push(at, ...inner.filled.map((one) => path.posix.join(at, one)));
     missing.push(...inner.missing.map((one) => ({ ...one, at: path.posix.join(at, one.at) })));

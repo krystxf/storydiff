@@ -1,13 +1,13 @@
 # storydiff
 
 A reusable GitHub Action for **Chromatic-style visual regression on Storybook** — posted as a
-**single, auto-updating PR comment** with before/after/diff images, gated by review.
+**single, auto-updating PR comment** that shows what changed, gated by review.
 No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 
-This repository holds the whole storydiff family. They share the comment
-and the diffing, and each reports under its own status, so they can run side by side:
+This repository holds the whole storydiff family. Each action reports under its own status, so
+they can run side by side:
 
 | Action                              | For                                                                | Status              | Docs                                           |
 | ----------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
@@ -35,17 +35,15 @@ and so on): see [Upgrading](#upgrading).
 > 1. Replace `krystxf/storybook-vrt@…` with `krystxf/storydiff@…`.
 > 2. In branch protection, require the **`storydiff`** status instead of `visual-regression`
 >    (since v2.4.0).
-> 3. Optionally rename your `VRT_ATTACHMENT_TOKEN` secret to `STORYDIFF_ATTACHMENT_TOKEN`. The
->    secret name only appears in your workflow, so this is cosmetic.
 >
 > Inputs and approval comments are unchanged. Existing report comments are rewritten in place.
 > Old references keep working from the archived repo, but new releases ship here.
 
 ## Quickstart
 
-Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN` containing a user PAT or OAuth
-token with push access to the repository. The built-in Actions `GITHUB_TOKEN` cannot upload
-attachments. Keep this token scoped to repositories that need screenshot publishing.
+> **On main, coming in v3.** This workflow is for `main`: [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#quickstart) has the one for `@v2`, which also needs a
+> token for the screenshots in its comment.
 
 Add one workflow to your repo (e.g. `.github/workflows/storydiff.yml`):
 
@@ -100,18 +98,16 @@ jobs:
         if: github.event_name == 'pull_request' # a review needs nothing of yours
       - uses: krystxf/storydiff@v2
         with:
-          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
           build-command: pnpm build-storybook
           ignore-story-names: "All Variants" # optional; comma-separated, case-insensitive
 ```
 
-> **On main, coming in v3.** This workflow is for `main`. With `@v2`, write `approve change` in the
-> four places that say `storydiff-review:`, and approve with comments as [the README of
-> v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking) says.
-
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
+
+The action supports one Storybook per repository: a second one shares the `storydiff` status and the
+comment, and hides the changes of the first.
 
 > **On main, coming in v3.** The HTML report below and the [accessibility checks](#accessibility)
 > (the `a11y` input) are in the action on `main`, not in `@v2`: there, the comment and the status
@@ -119,8 +115,8 @@ approved.
 > `@main` in a workflow you rely on). The [CLI](#local-preview) makes the same report on your
 > machine today.
 
-Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
-comment and the run summary. It is one self-contained file (it loads only the font of its
+When something changed, the run also uploads `storydiff-report.html` as a workflow artifact, linked
+from the report comment and the run summary. It is one self-contained file (it loads only the font of its
 title, from Google Fonts, and works without it): a story list next to a compare
 view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
 or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
@@ -149,7 +145,7 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
   diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
-  run also saves them as WebP files next to the report; the ones in a pull request's comment are PNG.
+  run also saves them as WebP files next to the report.
 
 ## Local preview
 
@@ -188,9 +184,10 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--cache-limit <MB>`          | `1000`                | Size of the base screenshots that are kept, for all worktrees together. The least recently used go first; those of the current run always stay.                                              |
 | `--clear-cache`               |                       | Remove the base screenshots that are kept, say how much that freed, and exit.                                                                                                                |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
+| `--no-html`                   |                       | Write `report.json`, the PNG screenshots and the snapshots, without the HTML report. Not with `--review`; `--json` then has no `report`.                                                     |
 | `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured. Not with `--review`, whose exit code says if they were approved.                                      |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
-| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
+| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only). Leave it out in a hook: two worktrees can run at the same time.                                                                              |
 | `--timeout <minutes>`         | `0`                   | With `--review`: exit 1 when this long has passed. `0` is no limit.                                                                                                                          |
 | `--clear-approvals`           |                       | Forget the saved approvals of this checkout and exit.                                                                                                                                        |
 | `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
@@ -252,8 +249,8 @@ on the same machine, so unchanged stories match exactly. At `0.1` a white box th
 counts as unchanged, and so do the corners of a button with a light border. Pass `--threshold 0.1` to
 compare as the action does.
 
-When the base commit has no Storybook in this folder yet, there is nothing to compare with: storydiff
-says so and shows every story as added.
+When the base commit does not have this folder, or has no Storybook in it yet, there is nothing to
+compare with: storydiff says so and shows every story as added.
 
 A screenshot is Storybook's root element together with what the story draws outside it: a dialog
 portalled to the body, a positioned child, content wider than the page (up to 6400 px). Shadows and
@@ -442,7 +439,8 @@ emulator or a phone (the Android SDK, and a JDK for Gradle; on macOS or Linux), 
 commit in a temporary git
 worktree, and opens the report. The branch argument, `--review`, `--json`, the approvals and
 [the device](#which-device) are as for React Native, except that an Android app runs on the emulator that
-runs, else the first virtual device, on macOS too.
+runs, else the first virtual device, on macOS too, and an iOS app only on a simulator whose iOS is not newer
+than the SDK of the selected Xcode.
 
 | Option              | Default                 | Description                                                                                                                                                                                          |
 | ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -702,28 +700,38 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 3. Press **Submit review**. The report makes a comment of your review: post it on the pull request.
 
 The status `storydiff` is `pending` until every changed story is approved, `failure` while one is
-rejected, and `success` after that. The pull request comment lists who reviewed what, and so does the
-report. A comment that says nothing about a review changes nothing.
+rejected, and `success` after that. The pull request comment is short: how many stories are rejected (with
+the reasons), wait for a review and are approved, and who reviewed. The screenshots and every message
+are in the report. A comment that says nothing about a review changes nothing.
+
+Each changed story needs **at least one approval and no rejection from a code owner**. Where
+`CODEOWNERS` names no user for the file, everyone with write access counts as one.
 
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
   is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
   admin). A code owner needs write access too. Reviews of anyone else are shown but do not count, and
-  those of bots neither. With a `CODEOWNERS`, a story whose file storydiff did not find cannot be
-  approved: the comment says so.
+  those of bots neither. With a `CODEOWNERS`, a web story whose file storydiff did not find cannot
+  be approved: the comment says so. An iOS or Android app does not say which file a story is
+  in, so everyone with write access can approve its stories, whatever `CODEOWNERS` says.
 - **What a review covers:** the stories as they look in the report it was made in. It keeps counting
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
-- **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
+- **When people disagree:** the latest review of each person counts, and one rejection is enough to block,
+  however many approved.
 - **Revoking:** delete the comment, or post a new review. Hiding a comment changes nothing.
 - **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
-  reviewer said before it does not count any more: their stories wait for a new review.
+  reviewer said before it does not count any more: their stories wait for a new review. When reviewers
+  edit an approval of their own, it does not get newer: it stays behind a rejection they posted after it.
+  A rejection does get newer when they edit it.
 - **The check trusts everyone with write access:** it does not notice when one of them deletes the
   rejection of somebody else. After you change the base branch of a pull request, push again: its
   `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
 - **The report must come from the same workflow file:** a review is checked against the report that a
   `pull_request` run of that file made for the pull request's latest commit. Keep both triggers in one
   file. When there is no such report, run the workflow again.
+- **The status belongs to the commit:** two open pull requests with the same head commit share it, and
+  the run that ends last decides for both. Open the second one from a branch with a commit of its own.
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
     report cannot be downloaded or read (for example because another version of the action made it) or GitHub's API
@@ -748,8 +756,9 @@ report. A comment that says nothing about a review changes nothing.
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff` status alone.
 
-Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
-fails the job. That blocks too, and no review covers it: fix the cause or re-run the job.
+Added and removed stories never block, but a web pull request without any story fails the job. A
+story that cannot be captured, on the PR or on its base, fails the job too. That blocks, and no
+review covers it: fix the cause or re-run the job.
 A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
 skip it by adding its name to `ignore-story-names`.
 
@@ -760,7 +769,7 @@ skip it by adding its name to `ignore-story-names`.
 
 Every story is also checked with [axe-core](https://github.com/dequelabs/axe-core), through `@axe-core/playwright`, with the same defaults as Storybook's a11y addon: the story's body without Storybook's own chrome, the `region` rule off (a component rarely has landmarks), and both violations and "needs review" results.
 
-The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment gets one line with the totals.
+The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment says how many are new.
 
 It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
 
@@ -821,7 +830,6 @@ reason) say so rather than showing zero issues.
 | `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                                                 |
 | `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                                                   |
 | `a11y`                 | `true`                | **On main, coming in v3.** Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
-| `attachment-token`     | required              | User PAT or OAuth token with repository push access for image uploads.                                                             |
 | `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read.                                                            |
 
 ## Upgrading
@@ -858,7 +866,7 @@ their addresses gain `actions/`. Change the `uses:` lines of your workflows:
 
 `@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
 at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
+changes of v3. The native actions' inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
 - accessibility checks, with an `a11y` input, in the web and React Native actions;
@@ -887,7 +895,9 @@ the comment it makes (see [Approving / revoking](#approving--revoking)). To upgr
    the action reads `CODEOWNERS` with it, and fails without it.
 2. When you have a `CODEOWNERS`, check that it names the people who are to approve stories: from now on
    only they can.
-3. Push to each open pull request. Its old report has no review, and approvals that were given as comments
+3. Take `attachment-token` out of the workflow: the comment has no screenshots any more, the report has
+   them. Delete the `STORYDIFF_ATTACHMENT_TOKEN` secret, unless one of the native actions uses it.
+4. Push to each open pull request. Its old report has no review, and approvals that were given as comments
    do not carry over.
 
 A change that nobody has reviewed now has the status `pending`, not `failure`. As a required check it
@@ -896,9 +906,9 @@ blocks the merge all the same.
 ## Privacy
 
 storydiff has no service of its own and sends nothing to one. The action talks only to GitHub:
-it uploads the screenshots as pull request attachments, posts the comment and the status, and
-keeps the reports as workflow artifacts. The CLI uploads nothing; its first run downloads
-Chromium.
+it posts the comment and the status, and keeps the reports, which hold the screenshots, as workflow
+artifacts. The native actions also upload the screenshots as pull request attachments, for their
+comment. The CLI uploads nothing; its first run downloads Chromium.
 
 The HTML report, like this project's website, loads one font from Google Fonts, for the
 "storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
@@ -918,18 +928,15 @@ it asks GitHub's API, without a key, whether there is a newer report.
   the other commit has. If git still refuses the checkout, all changes to tracked files are dropped;
   that is always so when one of the differing files was committed with CRLF line endings although
   `.gitattributes` marks it as `text`. The run shows a warning that names the files.
+- The run of a review needs the GitHub CLI (`gh`) on the runner. GitHub's own runners have it.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before reviews take effect.
 - To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check
   in branch protection (needs GitHub Pro or a public repo for private repositories).
-- While the job runs, the `storydiff` status is pending and shows progress, such as
-  `Uploading images: batch 2/6`. If the job fails or is cancelled, the status becomes `error`.
-- Create a `STORYDIFF_ATTACHMENT_TOKEN` repository secret containing a user PAT with repository push access.
-  GitHub App installation tokens, including Actions `GITHUB_TOKEN`, cannot upload attachments.
-  The separate `github-token` input still defaults to the normal workflow token for comments and statuses.
-- GitHub CLI ≥ 2.99 with `gh pr comment --attach` support is required. The publisher batches uploads
-  at 50 images per command and rejects images over 10 MiB.
-- Temporary upload comments are deleted only after the sticky report embeds their hosted image URLs.
+- While the job runs, the `storydiff` status is pending. If the job fails or is cancelled, the status
+  becomes `error`.
+- **On main, coming in v3:** a run where nothing changed makes no HTML report: the comment only says so.
+  New accessibility issues count as changes here.
 - **On main, coming in v3:** a review that says something new makes a new HTML report, with the review in
   it, and the comment then links to that one. Each is a full copy of the report in the repository's
   artifact storage, and the older ones stay until the retention policy removes them. Set a shorter
@@ -939,7 +946,7 @@ it asks GitHub's API, without a key, whether there is a newer report.
   repository's artifact retention policy; after expiry, rerun storydiff before you review.
 - A screenshot covers the story and what it renders outside its root, such as a dialog, popover or
   toast portalled to the body. **On main, coming in v3:** `@v2` leaves out what is outside the root.
-- Fork PR workflows normally lack the secrets and write permissions required to publish reports.
+- Fork PR workflows normally lack the write permissions required to publish reports.
 
 ## Development
 
@@ -1006,11 +1013,8 @@ The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small f
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
-on that React Storybook and checks the comment, the status, the HTML report and the uploads it
-produced. Uploading images as attachments needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this
-repository; without one, a stand-in for `gh` (`packages/cli/__tests__/action/gh-stub.sh`) posts
-the upload comment without the images, which get placeholder addresses, and the rest of the
-action runs for real. It is skipped on pull requests from forks.
+on that React Storybook and checks the comment, the status and the HTML report it produced. It is
+skipped on pull requests from forks.
 
 The website's home page embeds a sample report. `pnpm site:build` makes it by running the
 real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.

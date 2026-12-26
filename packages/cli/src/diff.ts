@@ -217,10 +217,10 @@ const compareStory = Effect.fnUntraced(function* (
   }
   // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
   // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
-  // story with accessibility issues, to outline them on.
+  // story with accessibility issues, to outline them on, or that threw, whose error screen no snapshot has.
   const snapshots = yield* snapshotsOf(dirs, item.key, undefined, h);
   let images: { images?: { after: string } } = {};
-  if (!snapshots.snapshots && (shouldKeepUnchanged || h.a11y?.violations.length)) {
+  if (!snapshots.snapshots && (shouldKeepUnchanged || h.error || h.a11y?.violations.length)) {
     const after = `${item.key}.after.png`;
     images = { images: { after } };
     yield* fs.copyFile(headFile, path.join(dirs.out, after));
@@ -242,7 +242,13 @@ const compareCaptures = Effect.gen(function* () {
   const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
 
   const base = capturesOf(yield* readManifest(baseDir));
-  const head = capturesOf(yield* readManifest(headDir));
+  const headManifest = yield* readManifest(headDir);
+  // Every story would count as removed, which blocks nothing. The CLI stops before this.
+  if (!headManifest.length)
+    return yield* new Failure({
+      message: 'No stories found in the pull request: check the `stories` globs in .storybook/main and ignore-story-names.',
+    });
+  const head = capturesOf(headManifest);
   const keys = [...new Set([...base.captured.keys(), ...head.captured.keys(), ...base.failed.keys(), ...head.failed.keys()])].sort();
   const dirs = { base: baseDir, head: headDir, out: outDir };
   const items: ReportItem[] = [];

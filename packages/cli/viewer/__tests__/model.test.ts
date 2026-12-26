@@ -23,6 +23,7 @@ import {
 
 const capture = (name: string, theme: string, status: Item['status'], extra: Partial<Item> = {}): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
+  id: `ui-${name.toLowerCase()}`,
   title: 'UI/Button',
   name,
   theme,
@@ -45,10 +46,9 @@ const DATA: ReportData = {
 };
 
 describe('the model', () => {
-  it('reads folders and story ids', () => {
+  it('reads folders', () => {
     assert.deepEqual(getFolders('UI/ Forms /Input'), ['UI', 'Forms', 'Input']);
     assert.deepEqual(getFolders(''), ['Stories']);
-    assert.equal(getStoryId(capture('Primary', 'dark', 'changed')), 'ui-primary');
   });
 
   it('counts every element of a rule, also the ones it does not list', () => {

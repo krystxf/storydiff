@@ -67,7 +67,7 @@ function checkInputName(e: NativeInputElement, { tree, platform, o, out }: Story
 /** Check one story. `img` is the screenshot capture took, decoded; `options.scale` its pixels per point. */
 export function checkNativeA11y(tree: NativeTree, img: Image, options: CheckOptions): NativeA11yResults {
   const out = new Collector();
-  const platform = options.platformTarget ?? (tree.platform === 'android' ? 'android' : 'ios');
+  const platform = options.platformTarget ?? 'ios';
   const onScreen = (f: NativeFrame) => f.width > 0 && f.height > 0;
 
   const texts = tree.elements.filter((e): e is NativeTextElement => e.kind === 'text' && onScreen(e.frame));
