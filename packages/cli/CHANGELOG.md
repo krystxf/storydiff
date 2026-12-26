@@ -1,5 +1,150 @@
 # Changelog
 
+## [0.9.0](https://github.com/krystxf/storydiff/compare/storydiff-cli-v0.8.0...storydiff-cli-v0.9.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **action:** the web action has one input for its options, `args`, with the options of the CLI. `build-command`, `static-dir`, `themes`, `min-diff-pixels`, `ignore-story-names` and `pixelmatch-threshold` (now `--threshold`) are written there, such as `--build-command "pnpm build-storybook"`. The threshold is 0.03 by default, not 0.1. Files that an earlier step generated or changed are not in the build of the base any more: make them in `--build-command`, or for the base in `--base-install`, which the base also needs to show what an upgraded dependency changes.
+* **action:** the web action has no `attachment-token` input any more. Remove it from the workflow.
+* **cli:** `--json` has a list of `devices` in place of `device`, and the keys of stories on a device hold its name, so their saved approvals are asked for once more.
+* **cli:** `--build-command` and `--static-dir` end a React Native run with an error, where they were ignored: leave them out for React Native stories, also in a git hook.
+* **action:** only in the web action on `main`, which comes as v3. `krystxf/storydiff@v2` is as it was: leave its workflow alone. The action on `main` no longer reads `approve changes` comments. In a workflow that uses it, replace `approve change` with `storydiff-review:`, keep `contents: read`, and push to open pull requests. Where CODEOWNERS names users for a story's file, only they can approve it. An unreviewed change is now `pending`, not `failure`.
+* **cli:** the CLI is written with Effect now, which asks for a newer Node and takes more space:
+    * It needs Node 22.19 or newer (was 22.12): upgrade Node before you upgrade storydiff. So do the actions on `main`; those of `@v2` are as they were.
+    * An install of `storydiff-cli` takes about 146 MB (was 53 MB): a CI job that caches it needs that room.
+    * An error is printed without a stack trace, and a failed command as `Command failed (exit code N): …`: change a script that searches the log for the old text.
+
+### Features
+
+* **action:** capture Android stories on Android 15 ([#415](https://github.com/krystxf/storydiff/issues/415)) ([81e091d](https://github.com/krystxf/storydiff/commit/81e091da4a4e1be607a82276ad7c02b2ea9147a0))
+* **action:** capture iOS, Android and React Native stories too ([#408](https://github.com/krystxf/storydiff/issues/408)) ([fde05ac](https://github.com/krystxf/storydiff/commit/fde05acc93db71f63f8308c7725e03f806060afa))
+* **action:** decide by the reviews of the report ([#211](https://github.com/krystxf/storydiff/issues/211)) ([3cdc838](https://github.com/krystxf/storydiff/commit/3cdc838cdb5672093b110c875750edfc5cfe68d0))
+* **action:** let every writer approve the stories of an iOS or an Android app ([#393](https://github.com/krystxf/storydiff/issues/393)) ([35394ea](https://github.com/krystxf/storydiff/commit/35394eaa8d915995cd3ac1463210e39cce2ade3f))
+* **action:** make no HTML report when nothing changed ([#316](https://github.com/krystxf/storydiff/issues/316)) ([bd07187](https://github.com/krystxf/storydiff/commit/bd07187d4e32b5a80bed6b4b10ec3db7aabc9ccf))
+* **action:** make the comment short enough to read at a glance ([#283](https://github.com/krystxf/storydiff/issues/283)) ([9daf89a](https://github.com/krystxf/storydiff/commit/9daf89a81f4a1b7f4beab872e4baf8b41f9f7635))
+* **action:** name the newest report in the comment ([#207](https://github.com/krystxf/storydiff/issues/207)) ([7a1a0b6](https://github.com/krystxf/storydiff/commit/7a1a0b6af9767bb1befd69e483be9ce9ef24ab1a))
+* **action:** put a new review into the HTML report ([#214](https://github.com/krystxf/storydiff/issues/214)) ([a9becef](https://github.com/krystxf/storydiff/commit/a9becefa1502a9e288a23644e40a3b48e14dedba))
+* **action:** take the web screenshots with the CLI ([81153d3](https://github.com/krystxf/storydiff/commit/81153d33a288c50ccd25ac9421e76fb55e5ce405))
+* **action:** upload no screenshots to the pull request ([a031960](https://github.com/krystxf/storydiff/commit/a03196091041df7c1ac00bf6867868ebd8eb84de))
+* **cli:** capture android stories on a phone ([#231](https://github.com/krystxf/storydiff/issues/231)) ([19d2748](https://github.com/krystxf/storydiff/commit/19d2748ec040bc4fec629b1b72b1271ec9f5a225))
+* **cli:** capture stories at a fixed time, 1 January 2030, and with a repeatable random: a story that shows either is approved once more ([#258](https://github.com/krystxf/storydiff/issues/258)) ([ae813b3](https://github.com/krystxf/storydiff/commit/ae813b32b84a6c18f2a314e49d3ce83fe2f4f34c))
+* **cli:** capture stories on several devices in one run ([17bc748](https://github.com/krystxf/storydiff/commit/17bc7483a564300a0852f7af3eac1bf61d873f43))
+* **cli:** compare the stories of ios and android projects ([#222](https://github.com/krystxf/storydiff/issues/222)) ([0a543c9](https://github.com/krystxf/storydiff/commit/0a543c9a7e9be5f82961238395f048502c1917d2))
+* **cli:** leave out the HTML report with --no-html ([#394](https://github.com/krystxf/storydiff/issues/394)) ([1569ed0](https://github.com/krystxf/storydiff/commit/1569ed0f9d568b2e2c57c6288cc65c805f0cc150))
+* **cli:** let several jobs of a workflow share one report ([#413](https://github.com/krystxf/storydiff/issues/413)) ([0c2a8da](https://github.com/krystxf/storydiff/commit/0c2a8da3934afc7925754a2a5e1199b6ef4eeb85))
+* **cli:** show the stories of a new app folder as added on devices too ([#395](https://github.com/krystxf/storydiff/issues/395)) ([7fce276](https://github.com/krystxf/storydiff/commit/7fce2765d8498dcf765ce34e389c2a25a7defc83))
+* **native:** capture a React Native story that scrolls as one long screenshot ([#272](https://github.com/krystxf/storydiff/issues/272)) ([c832ec7](https://github.com/krystxf/storydiff/commit/c832ec75b57cf5356c6c0b5d7fc597dc714a8557))
+* **native:** cut a React Native screenshot to the story, which changes every one of them once when the app has storydiff's decorator ([#271](https://github.com/krystxf/storydiff/issues/271)) ([917bd26](https://github.com/krystxf/storydiff/commit/917bd26027c28f7ea41bc924f9eb371773661718))
+* **report:** go to the newest report of the pull request ([#206](https://github.com/krystxf/storydiff/issues/206)) ([d8bf83b](https://github.com/krystxf/storydiff/commit/d8bf83b72ceee3f6e9ce0411cbd37fcee3319bf1))
+* **report:** review a pull request in its report ([#202](https://github.com/krystxf/storydiff/issues/202)) ([e68cd2f](https://github.com/krystxf/storydiff/commit/e68cd2f64076673d0db71b7aaa410910e57596f6))
+* **report:** say something about a story in a review of a pull request ([#204](https://github.com/krystxf/storydiff/issues/204)) ([8fcf45d](https://github.com/krystxf/storydiff/commit/8fcf45d1077e2876854c3596d29759b45ab0a9a0))
+* **report:** show a story's comments in the sidebar ([#317](https://github.com/krystxf/storydiff/issues/317)) ([61b9771](https://github.com/krystxf/storydiff/commit/61b9771f630ae94788ce80eec311ce44f5f420e8))
+* **report:** show the review of the pull request in its report ([#205](https://github.com/krystxf/storydiff/issues/205)) ([c5b6e04](https://github.com/krystxf/storydiff/commit/c5b6e04a9e8b0cb143f775763e3f6d3cd79fe867))
+
+
+### Bug Fixes
+
+* **action:** compare with the base that GitHub merged the pull request into ([#225](https://github.com/krystxf/storydiff/issues/225)) ([6345bfd](https://github.com/krystxf/storydiff/commit/6345bfdc159cc2e737f463bbd402f02f1445bccb))
+* **action:** cut a long message in the comment without half an emoji ([#263](https://github.com/krystxf/storydiff/issues/263)) ([61346c5](https://github.com/krystxf/storydiff/commit/61346c53965c3dff9fe9b779acd0b89e2e5ad04d))
+* **action:** evaluate when the access of a commenter is unknown ([#259](https://github.com/krystxf/storydiff/issues/259)) ([9b2fd2f](https://github.com/krystxf/storydiff/commit/9b2fd2f49c91e59a933d0b87b175e83bc3f90bc9))
+* **action:** fail when the pull request has no stories ([#308](https://github.com/krystxf/storydiff/issues/308)) ([0ffb932](https://github.com/krystxf/storydiff/commit/0ffb93205a01bca9ace18da77a5e1f675e932a15))
+* **action:** keep a rejection when its author edits an older approval ([#331](https://github.com/krystxf/storydiff/issues/331)) ([5f7054e](https://github.com/krystxf/storydiff/commit/5f7054ec98c0d4db8c8f006a1eb30e6fdba363c8))
+* **action:** keep a story that throws unchanged when nothing changed ([#220](https://github.com/krystxf/storydiff/issues/220)) ([45faeda](https://github.com/krystxf/storydiff/commit/45faeda1f199b853e407fb8e255495e9d580b0ae))
+* **action:** keep the order of reviews when a comment is hidden ([#221](https://github.com/krystxf/storydiff/issues/221)) ([618ff7b](https://github.com/krystxf/storydiff/commit/618ff7b2f82ef8d53989557f60efb22442bf844c))
+* **action:** name the request and the reason of a failed connection ([#266](https://github.com/krystxf/storydiff/issues/266)) ([c5340e1](https://github.com/krystxf/storydiff/commit/c5340e12c3430255be09a78237bc39604ffd5950))
+* **action:** quote the name of an image that has no address ([#326](https://github.com/krystxf/storydiff/issues/326)) ([eb95bc2](https://github.com/krystxf/storydiff/commit/eb95bc24c6e4901a74ce5e3b0640eb731c6bd2ee))
+* **action:** read the comments once, so that a deleted one hides no rejection ([#298](https://github.com/krystxf/storydiff/issues/298)) ([344fe71](https://github.com/krystxf/storydiff/commit/344fe71d5de0a22371e75de7eb98858a6cebb2c3))
+* **action:** set an error status when GitHub does not answer ([#256](https://github.com/krystxf/storydiff/issues/256)) ([94af585](https://github.com/krystxf/storydiff/commit/94af58573273700bd50c96ac45df6cac1cf40d67))
+* **action:** stop when GitHub does not say whether there are more comments ([#284](https://github.com/krystxf/storydiff/issues/284)) ([6acc558](https://github.com/krystxf/storydiff/commit/6acc558975c6d2678ea224e125fd045b38eccef9))
+* **action:** stop when the commit of the status is not given ([#375](https://github.com/krystxf/storydiff/issues/375)) ([0fa10b1](https://github.com/krystxf/storydiff/commit/0fa10b1f47d20edfe109c2c6485c17ede7979311))
+* **action:** use one look for the HTML report and the approval check ([#200](https://github.com/krystxf/storydiff/issues/200)) ([395d97e](https://github.com/krystxf/storydiff/commit/395d97e9ed7911bfea1e09a9dd95dbe2cda6d96c))
+* **capture:** stop SVG animations before the screenshot ([#350](https://github.com/krystxf/storydiff/issues/350)) ([3463379](https://github.com/krystxf/storydiff/commit/34633791caee472f8269afbe65a9e91dd0a60393))
+* **cli:** build the base with its own package of the repository root ([#287](https://github.com/krystxf/storydiff/issues/287)) ([4c6b3fa](https://github.com/krystxf/storydiff/commit/4c6b3faf1f3b742250e89f5a572220784bbd6bfa))
+* **cli:** build the base with your ignored .env files ([#230](https://github.com/krystxf/storydiff/issues/230)) ([d920821](https://github.com/krystxf/storydiff/commit/d920821ba0568678cacd252b2b79cd7667c0fa15))
+* **cli:** build the base without letting pnpm install into your node_modules ([#406](https://github.com/krystxf/storydiff/issues/406)) ([dd97d5f](https://github.com/krystxf/storydiff/commit/dd97d5f790b6717aecefc218d1159eae1474e688))
+* **cli:** end a story, a device command or a download that hangs, instead of waiting without a limit ([35baec2](https://github.com/krystxf/storydiff/commit/35baec25fc75d1142ebfa5a5bb1415c8bea62c3e))
+* **cli:** fetch a nested submodule from its server ([#382](https://github.com/krystxf/storydiff/issues/382)) ([bdaff5c](https://github.com/krystxf/storydiff/commit/bdaff5c829949028b8c09d85f8756fae66a0a5a9))
+* **cli:** give captures that run at the same time different ports ([#235](https://github.com/krystxf/storydiff/issues/235)) ([b63a81a](https://github.com/krystxf/storydiff/commit/b63a81a52ef83763b3b6ce93ea6e5be722e721b2))
+* **cli:** give the base the node_modules of a deep folder ([#296](https://github.com/krystxf/storydiff/issues/296)) ([b0a1eb9](https://github.com/krystxf/storydiff/commit/b0a1eb948b34f762f1447a8b0a4561f816eb33a3))
+* **cli:** keep git's records of other worktrees ([#224](https://github.com/krystxf/storydiff/issues/224)) ([0790965](https://github.com/krystxf/storydiff/commit/079096554941cebbac30b45e343bb42399f608b0))
+* **cli:** keep the links in a cached build on another volume ([#383](https://github.com/krystxf/storydiff/issues/383)) ([55b6dc3](https://github.com/krystxf/storydiff/commit/55b6dc37ac705a128bbca37ec3b77df38ecb847b))
+* **cli:** let a pull request that repairs a throwing story be approved ([#404](https://github.com/krystxf/storydiff/issues/404)) ([4d8346e](https://github.com/krystxf/storydiff/commit/4d8346e404d62381c04e1edef0c04150397bb251))
+* **cli:** let React Native runs in one folder wait for each other ([#229](https://github.com/krystxf/storydiff/issues/229)) ([0197789](https://github.com/krystxf/storydiff/commit/01977891b4a8bc04f9b875cd3c033048b389ef7c))
+* **cli:** name a cached device base by its full commit ([#385](https://github.com/krystxf/storydiff/issues/385)) ([6642e21](https://github.com/krystxf/storydiff/commit/6642e214b49485e4cc247a5d8800592416e2bbf9))
+* **cli:** put the settings of a simulator or emulator back, also after a second Ctrl+C ([35baec2](https://github.com/krystxf/storydiff/commit/35baec25fc75d1142ebfa5a5bb1415c8bea62c3e))
+* **cli:** remove the folder of a killed run with the same pid ([#384](https://github.com/krystxf/storydiff/issues/384)) ([44b6ed7](https://github.com/krystxf/storydiff/commit/44b6ed7d94ee27d1546593380518be40ebe2d47f))
+* **cli:** repair a half-installed Chromium ([#379](https://github.com/krystxf/storydiff/issues/379)) ([8733426](https://github.com/krystxf/storydiff/commit/87334264996930d30b9f24d8369eb3a846f74dec))
+* **cli:** report the result of this run, not of one that ends at the same time ([#306](https://github.com/krystxf/storydiff/issues/306)) ([6304a9d](https://github.com/krystxf/storydiff/commit/6304a9d9c2c964c4f74839981569c7aac8950bf1))
+* **cli:** reserve the port of a capture until it ends ([#244](https://github.com/krystxf/storydiff/issues/244)) ([73d234f](https://github.com/krystxf/storydiff/commit/73d234f160be989db512ddb6361dfc8a3bca18ed))
+* **cli:** say why git does not take the folder for a repository ([#265](https://github.com/krystxf/storydiff/issues/265)) ([078fcb6](https://github.com/krystxf/storydiff/commit/078fcb649bcbac904becf21a362e8ea787a388af))
+* **cli:** serve WebAssembly with its type in a capture ([#381](https://github.com/krystxf/storydiff/issues/381)) ([bef9dd3](https://github.com/krystxf/storydiff/commit/bef9dd391d9d200a508ed7e8ae430723ae16d47d))
+* **cli:** show adb's own error when pinning the status bar fails ([#347](https://github.com/krystxf/storydiff/issues/347)) ([7eefade](https://github.com/krystxf/storydiff/commit/7eefade7405df79cc81cfa44d62cb0f7d168a41b))
+* **cli:** stop everything that a failed build left running, and end the capture when the browser dies ([35baec2](https://github.com/krystxf/storydiff/commit/35baec25fc75d1142ebfa5a5bb1415c8bea62c3e))
+* **cli:** stop taking screenshots when storydiff was killed ([#227](https://github.com/krystxf/storydiff/issues/227)) ([43cb7b6](https://github.com/krystxf/storydiff/commit/43cb7b618d9c0c798e96d9ebc8f893aeff958f81))
+* **cli:** stop when git cannot read the base, instead of calling it empty ([#289](https://github.com/krystxf/storydiff/issues/289)) ([13fe565](https://github.com/krystxf/storydiff/commit/13fe56586d621c3a9c1dd208506b11a573bf9db3))
+* **cli:** suggest an install command that works at the base ([#386](https://github.com/krystxf/storydiff/issues/386)) ([2417eee](https://github.com/krystxf/storydiff/commit/2417eee6f106dac9b584959ae8ded644efbb0fd0))
+* **cli:** take the screenshots in UTC ([#380](https://github.com/krystxf/storydiff/issues/380)) ([b1180de](https://github.com/krystxf/storydiff/commit/b1180de87cf6fe6884fc3fb80a8639d4bfb51b65))
+* **cli:** warn about a story captured before it finished rendering ([#262](https://github.com/krystxf/storydiff/issues/262)) ([e8f972b](https://github.com/krystxf/storydiff/commit/e8f972b47754cbab2f063f9d498a2011b738b79a))
+* **ios:** do not take the stories of a cloned Swift package for the app's ([#334](https://github.com/krystxf/storydiff/issues/334)) ([db5f549](https://github.com/krystxf/storydiff/commit/db5f549c4a0b308ae43698fd08af8efbec7fba8e))
+* **native-a11y:** accept thin text that is blended in linear light ([#374](https://github.com/krystxf/storydiff/issues/374)) ([bc1291c](https://github.com/krystxf/storydiff/commit/bc1291c1a077efad4c90428cc7686c0f59630e46))
+* **native-a11y:** check nested text at the size and weight it is drawn with ([#364](https://github.com/krystxf/storydiff/issues/364)) ([091275d](https://github.com/krystxf/storydiff/commit/091275d9730619fa8055376317fe3ed8cffc25b6))
+* **native-a11y:** have a status without checks give its reason ([#372](https://github.com/krystxf/storydiff/issues/372)) ([752950b](https://github.com/krystxf/storydiff/commit/752950b162d9ae91aedb7a4a5bbce031a1211071))
+* **native-a11y:** read a color written as a number as React Native does ([#348](https://github.com/krystxf/storydiff/issues/348)) ([fef73e9](https://github.com/krystxf/storydiff/commit/fef73e93d369099dda498a452f25a01d238ef8b3))
+* **native-a11y:** read hsl() colors ([#349](https://github.com/krystxf/storydiff/issues/349)) ([9b3891a](https://github.com/krystxf/storydiff/commit/9b3891a8dc50aa1b99e41bbecd6db28d71eb315f))
+* **native:** choose no simulator that the selected Xcode cannot build an app for ([#396](https://github.com/krystxf/storydiff/issues/396)) ([22d2855](https://github.com/krystxf/storydiff/commit/22d28559c668cefcd3e83d1342ac946d65a9496a))
+* **native:** do not count a hidden comment as an approval ([#228](https://github.com/krystxf/storydiff/issues/228)) ([ac29300](https://github.com/krystxf/storydiff/commit/ac2930043edda28a0cf522cb3140b0e89f8d0702))
+* **native:** do not count an approval that a fence shows as code ([#255](https://github.com/krystxf/storydiff/issues/255)) ([0f93c4c](https://github.com/krystxf/storydiff/commit/0f93c4c344fcdca3043ce88de21a18a90b6ba07f))
+* **native:** do not report covered text as a contrast violation ([#315](https://github.com/krystxf/storydiff/issues/315)) ([bb3fddc](https://github.com/krystxf/storydiff/commit/bb3fddc9ac87170c8cd6e60a71a7ca402372de75))
+* **native:** download Expo Go for the simulator in one run at a time ([#301](https://github.com/krystxf/storydiff/issues/301)) ([87bcce7](https://github.com/krystxf/storydiff/commit/87bcce776c1c45683f4e589cd903f4fcc97be52b))
+* **native:** give the simulator helpers their version comparison back ([#407](https://github.com/krystxf/storydiff/issues/407)) ([63a9ad8](https://github.com/krystxf/storydiff/commit/63a9ad85062fa9ac1b6bdf0b60f292d52a76f439))
+* **native:** give up on a simulator that does not boot ([#304](https://github.com/krystxf/storydiff/issues/304)) ([cbf9df6](https://github.com/krystxf/storydiff/commit/cbf9df6c159a8c6313b6f041da9f538e39deb022))
+* **native:** hide the gesture bar of an Android emulator ([#416](https://github.com/krystxf/storydiff/issues/416)) ([ced449d](https://github.com/krystxf/storydiff/commit/ced449d820f9ee148eb211055636a8955fe4c95a))
+* **native:** keep a base of its own for each name and model of iPhone ([#297](https://github.com/krystxf/storydiff/issues/297)) ([3c48f5d](https://github.com/krystxf/storydiff/commit/3c48f5de139e6d939c9d8c71c358b1f862ff17f1))
+* **native:** keep the mobile signal out of the screenshots of a whole Android screen ([#412](https://github.com/krystxf/storydiff/issues/412)) ([938dbef](https://github.com/krystxf/storydiff/commit/938dbef261fb22ac1f0a5265a4237d9fc06947dc))
+* **native:** let Ctrl+C stop the read of an Android device's settings ([#309](https://github.com/krystxf/storydiff/issues/309)) ([588a78c](https://github.com/krystxf/storydiff/commit/588a78c0fbed3b5abd16792d76fdc562a90fc394))
+* **native:** pin the status bar of an Android 15 or 16 emulator that has just booted ([#411](https://github.com/krystxf/storydiff/issues/411)) ([a50a606](https://github.com/krystxf/storydiff/commit/a50a606d5b8780872361285b6c34b769de9831be))
+* **native:** round a touch area before it is compared with the minimum ([#322](https://github.com/krystxf/storydiff/issues/322)) ([4090128](https://github.com/krystxf/storydiff/commit/4090128f50f2f3a24475870a16454a8a6c6d7bf5))
+* **native:** shut down a simulator that stopped after it was listed ([#398](https://github.com/krystxf/storydiff/issues/398)) ([caf700f](https://github.com/krystxf/storydiff/commit/caf700fb1bb0cae406ec46740d8b797748f320c8))
+* **native:** skip the contrast of text that is off screen ([#324](https://github.com/krystxf/storydiff/issues/324)) ([aa1bfef](https://github.com/krystxf/storydiff/commit/aa1bfef71ccce4b106cac2012ec7f52140939867))
+* **native:** take the base again when Expo Go on the iPhone was updated ([#377](https://github.com/krystxf/storydiff/issues/377)) ([baa895a](https://github.com/krystxf/storydiff/commit/baa895a210b4adb88a8ca749a2a45b6897b0edda))
+* **native:** warn that the base has no stories, also from the cache ([#288](https://github.com/krystxf/storydiff/issues/288)) ([cdeca25](https://github.com/krystxf/storydiff/commit/cdeca252764894524ac0d81d07eab450fd62c08d))
+* **native:** warn when the base is built without the changes of earlier steps ([#376](https://github.com/krystxf/storydiff/issues/376)) ([cd92165](https://github.com/krystxf/storydiff/commit/cd921656fe9491bc0b36ddba2b56569e35133697))
+* **react-native:** find expo in the root of a workspace ([#226](https://github.com/krystxf/storydiff/issues/226)) ([b63390b](https://github.com/krystxf/storydiff/commit/b63390b35ad235ed003f06a8f87a42851726d519))
+* **react-native:** let a11y: 'False' switch the accessibility checks off ([#342](https://github.com/krystxf/storydiff/issues/342)) ([20b7f64](https://github.com/krystxf/storydiff/commit/20b7f642aeb39780eaafb652e58258eb4185c4c1))
+* **react-native:** let links open Expo Go on the simulator without asking ([#278](https://github.com/krystxf/storydiff/issues/278)) ([7887131](https://github.com/krystxf/storydiff/commit/78871315c6b2cd6022b26457207e64121105f803))
+* **react-native:** start again when the start command quits on a slow simulator ([#277](https://github.com/krystxf/storydiff/issues/277)) ([d21e5e5](https://github.com/krystxf/storydiff/commit/d21e5e5830dfb9a9e8abab9808a9e0aacc087ad6))
+* **report:** compare every element of an accessibility rule ([#307](https://github.com/krystxf/storydiff/issues/307)) ([61e264d](https://github.com/krystxf/storydiff/commit/61e264dbd1e9d8ee38872e25598da1f6c6e6f844))
+* **report:** count stories, not captures, when there is nothing to open ([#314](https://github.com/krystxf/storydiff/issues/314)) ([0b93568](https://github.com/krystxf/storydiff/commit/0b9356896b1ffab17a842faed5d6e453625bb680))
+* **report:** draw a story where its screenshot has it ([#392](https://github.com/krystxf/storydiff/issues/392)) ([cee8dee](https://github.com/krystxf/storydiff/commit/cee8deea9ec13c24f7155b2d105d0c2a6cf507b4))
+* **report:** draw the wordmark instead of loading its font ([#410](https://github.com/krystxf/storydiff/issues/410)) ([90af074](https://github.com/krystxf/storydiff/commit/90af07496b88c0398f98d18741b85de450802341))
+* **report:** go to the newer report while the reader waits on the page ([#280](https://github.com/krystxf/storydiff/issues/280)) ([9b305b4](https://github.com/krystxf/storydiff/commit/9b305b46aac2218de4579e639463493e86441e29))
+* **report:** keep the focus on Next and Previous at the ends of the list ([#310](https://github.com/krystxf/storydiff/issues/310)) ([9168dfe](https://github.com/krystxf/storydiff/commit/9168dfe58a69cdba882a65a7d94bb66b3fe5db7e))
+* **report:** keep the story list open on a phone while the reader is in it ([#299](https://github.com/krystxf/storydiff/issues/299)) ([5c2ed5e](https://github.com/krystxf/storydiff/commit/5c2ed5e5e87936bd610ebbe73e8a3245d17c6e53))
+* **report:** leave the browser's Back shortcut alone on the swipe divider ([#361](https://github.com/krystxf/storydiff/issues/361)) ([c58d435](https://github.com/krystxf/storydiff/commit/c58d435cd3cb2c8c3dab9f6cac68420f41d2ba89))
+* **report:** leave Up and Down to the control that has the focus ([#303](https://github.com/krystxf/storydiff/issues/303)) ([63312e3](https://github.com/krystxf/storydiff/commit/63312e3a4900aacd13cc9e9d03ff20e3655727b8))
+* **report:** let a held K repeat after the command menu was opened ([#360](https://github.com/krystxf/storydiff/issues/360)) ([bb7e86f](https://github.com/krystxf/storydiff/commit/bb7e86f9382ef60123bdae2a6f26a19598d14d7f))
+* **report:** move on after a saved decision when an earlier one fails ([#356](https://github.com/krystxf/storydiff/issues/356)) ([bd7c770](https://github.com/krystxf/storydiff/commit/bd7c770b30699af3e9b241cb03e2529d550a7c07))
+* **report:** move on to the story list when a pressed button goes away ([#362](https://github.com/krystxf/storydiff/issues/362)) ([cc7f0fb](https://github.com/krystxf/storydiff/commit/cc7f0fb95be664332256ed872ac9eab5da4be9df))
+* **report:** refuse a page that is no report in the dev script ([#358](https://github.com/krystxf/storydiff/issues/358)) ([ff93145](https://github.com/krystxf/storydiff/commit/ff93145a69496e7df9ef0be93b2f009fa4e48b7a))
+* **report:** show the error of a story that throws ([#368](https://github.com/krystxf/storydiff/issues/368)) ([a133e56](https://github.com/krystxf/storydiff/commit/a133e56fedaad97ae993f7c78dd143abee98ea64))
+* **review:** do not drop a changed story without a look ([#388](https://github.com/krystxf/storydiff/issues/388)) ([e8150a7](https://github.com/krystxf/storydiff/commit/e8150a7c23621f48e12efa568e95d4a40826641b))
+* **review:** do not look for approvals in the shared temp folder ([#285](https://github.com/krystxf/storydiff/issues/285)) ([64daab4](https://github.com/krystxf/storydiff/commit/64daab4b60d98bae0917053450de3ea1b871d89d))
+* **review:** keep the review open when one request fails after the events stop ([#295](https://github.com/krystxf/storydiff/issues/295)) ([0696fc5](https://github.com/krystxf/storydiff/commit/0696fc57e93b24c130aaf5d98ea7629b0b270e84))
+* **review:** let --port 80 open its own review ([#355](https://github.com/krystxf/storydiff/issues/355)) ([10ea330](https://github.com/krystxf/storydiff/commit/10ea33096cc62cb578fed0224fba98f857c1fac3))
+* **review:** name the device in the printed result of a review ([#354](https://github.com/krystxf/storydiff/issues/354)) ([7878e0d](https://github.com/krystxf/storydiff/commit/7878e0dc06e0b6e6c5462aa5deeeb14f1546385c))
+* **review:** refuse a decision whose body comes after the end ([#264](https://github.com/krystxf/storydiff/issues/264)) ([f6573e2](https://github.com/krystxf/storydiff/commit/f6573e290aedb94167f80ae2ef023e30fb31b3c3))
+
+
+### Performance Improvements
+
+* **native-a11y:** compare each color of a text once ([#351](https://github.com/krystxf/storydiff/issues/351)) ([ac22594](https://github.com/krystxf/storydiff/commit/ac22594ba31526ef809b5ceb74644c282265cb34))
+
+
+### Code Refactoring
+
+* **cli:** convert the codebase to effect ([#175](https://github.com/krystxf/storydiff/issues/175)) ([35baec2](https://github.com/krystxf/storydiff/commit/35baec25fc75d1142ebfa5a5bb1415c8bea62c3e))
+
 ## [0.8.0](https://github.com/krystxf/storydiff/compare/storydiff-cli-v0.7.0...storydiff-cli-v0.8.0) (2026-12-23)
 
 
