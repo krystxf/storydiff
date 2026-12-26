@@ -110,17 +110,17 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
       [app, "'am' 'instrument'"],
       [await androidProject({ phone: true }), 'am force-stop', '--start-command', 'sleep 60'], // Metro is never ready
     ] as const) {
-      const started = await new Promise<number[]>((resolve) => {
+      const started = await new Promise<number[]>((resolve, reject) => {
         const kill = (child: ChildProcess) => (signal: NodeJS.Signals) => {
           resolve(descendants(child.pid!));
           child.kill(signal);
         };
         void storydiff(dev, ['--device', PHONE, ...args], {}, (child) =>
           signalWhen(() => dev.read('adb').includes(begun), 'SIGKILL')(child, { kill: kill(child) }),
-        ).then(() => resolve([]));
+        ).then((r) => reject(new Error(`it ended before the capture: ${log(r)}`))); // nothing, after it was killed
       });
       t.after(() => started.filter(isRunning).forEach((pid) => process.kill(pid, 'SIGKILL')));
-      assert.ok(started.length > 0, 'it was not killed during the capture');
+      assert.ok(started.length > 0, 'it had started nothing');
       for (const pid of started)
         assert.ok(await ends(pid), `${begun}: ${spawnSync('ps', ['-o', 'command=', '-p', `${pid}`], { encoding: 'utf8' }).stdout}`);
     }
