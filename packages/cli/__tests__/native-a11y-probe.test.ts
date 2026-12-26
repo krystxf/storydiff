@@ -141,6 +141,12 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.equal(t.mixedColors, undefined);
   });
 
+  it('reads a color written as a number, 0xRRGGBBAA', async () => {
+    const [t] = await elementsOf(h('RCTText', { style: { color: 0x00_cc_cc_ff, backgroundColor: 0xff_ff_ff_80 } }, 'Hi'));
+    assert.ok(t?.kind === 'text');
+    assert.deepEqual([t.color, t.backgroundColor], ['#00ccccff', '#ffffff80']);
+  });
+
   it('does not know the background of text on a system color, whatever is behind that', async () => {
     const card = { style: { backgroundColor: { semantic: ['systemBackground'] } } };
     const [t] = await elementsOf(h('RCTView', { style: { backgroundColor: '#fff' } }, h('RCTView', card, h('RCTText', {}, 'Hello'))));
