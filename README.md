@@ -151,6 +151,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
 
 ## iOS, Android and React Native
 
+> **On main, coming in v3.** In `@v2`, each of these platforms has an action of its own, listed at the top.
+
 The same action takes the screenshots of an app's stories on a simulator or an emulator, for the pull
 request and its base in one job. Set the app up as for the CLI
 ([React Native](#react-native-stories), [iOS and Android](#ios-and-android-apps)), and take the workflow of
