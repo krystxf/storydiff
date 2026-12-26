@@ -50,6 +50,7 @@ export type AndroidModule = {
     adb: string,
     serial: string,
   ) => Effect.Effect<string, E, R | Scope>;
+  DEMO_MODE: string;
 };
 
 /** The repository root from a checkout (src/native), dist/native in the npm package. */
@@ -69,7 +70,8 @@ const hasFunctions = (module: unknown, names: string[]): module is object =>
   typeof module === 'object' && module !== null && names.every((name) => typeof Reflect.get(module, name) === 'function');
 const isSimulators = (module: unknown): module is SimulatorsModule =>
   hasFunctions(module, ['version', 'compareVersions', 'runtimeName', 'iosSimulators']) && 'STATUS_BAR_OVERRIDE' in module;
-export const isAndroid = (module: unknown): module is AndroidModule => hasFunctions(module, ['readyDevices', 'pinScreen', 'keepScreen']);
+export const isAndroid = (module: unknown): module is AndroidModule =>
+  hasFunctions(module, ['readyDevices', 'pinScreen', 'keepScreen']) && 'DEMO_MODE' in module;
 
 export const load = <Module>(name: string, isModule: (module: unknown) => module is Module) =>
   Effect.tryPromise({

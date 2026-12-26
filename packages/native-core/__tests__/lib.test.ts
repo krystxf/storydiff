@@ -10,7 +10,16 @@ import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
-import { ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks, waitForBoot } from '../scripts/android.ts';
+import {
+  DEMO_MODE,
+  ANIMATION_SCALES,
+  adbExecutable,
+  keepScreen,
+  pinScreen,
+  readyDevices,
+  variantApks,
+  waitForBoot,
+} from '../scripts/android.ts';
 import {
   ignoredStoryNames,
   listStories,
@@ -182,7 +191,10 @@ test('android: what pins the screen is put back', () => {
     if (command.startsWith('settings delete')) settings.delete(key);
     if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
     if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
-    if (program === 'am' && args.includes('enter')) isDemo = true;
+    if (command.includes(DEMO_MODE)) {
+      settings.set('sysui_demo_allowed', '1');
+      isDemo = true;
+    }
     if (program === 'am' && args.includes('exit')) isDemo = false;
     return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
   };

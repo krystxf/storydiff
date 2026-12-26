@@ -49,12 +49,19 @@ export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seco
   );
 
 const demo = (command: string): string => `am broadcast -a com.android.systemui.demo -e command ${command}`;
+/** Prints something when the status bar is in demo mode, from Android 12 on. */
+export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep isInDemoMode=true';
 
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
  * dialogs, and a status bar with a fixed clock (9:41), full battery and signal, and no notifications.
+ * It does not end before the status bar runs: the caller sets the limit.
  */
 export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
+  // System UI demo mode: fixed clock and icons, no notifications. Asked for until it is on: on a busy
+  // machine the status bar starts long after the boot, and Android may restart it.
+  yield* shell(`settings put global sysui_demo_allowed 1; until ${DEMO_MODE}; do ${demo('enter')}; sleep 1; done`);
+
   yield* shell('svc power stayon true');
   yield* shell('input keyevent KEYCODE_WAKEUP');
   yield* shell('wm dismiss-keyguard');
@@ -74,9 +81,6 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
   // No banner over a story.
   yield* shell('settings put global heads_up_notifications_enabled 0');
 
-  // System UI demo mode: fixed clock and icons, no notifications.
-  yield* shell('settings put global sysui_demo_allowed 1');
-  yield* shell(demo('enter'));
   yield* shell(demo('clock -e hhmm 0941'));
   yield* shell(demo('battery -e level 100 -e plugged false'));
   yield* shell(demo('network -e wifi show -e level 4'));
