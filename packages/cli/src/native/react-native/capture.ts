@@ -3,8 +3,7 @@
 //   node capture.ts --platform ios|android --device-id <udid|serial> --out <dir>
 //                    [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]
 //
-// Env: STORYDIFF_START_COMMAND  starts Metro and opens the app on the device
-//                         (default: npx expo start --<platform> --localhost --no-dev --minify)
+// Env: STORYDIFF_START_COMMAND  starts Metro, without opening the app
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
 //      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: black)
@@ -12,11 +11,8 @@
 //      STORYDIFF_SCREEN_SCALE   screenshot pixels per point (default: the screenshot's width over the
 //                         app's root view, as the app reports it)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
-//      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
-//                         for a start command that does not open it (the storydiff CLI: Expo CLI
-//                         would pick the simulator itself)
-//      STORYDIFF_KEEP_APP       true: leave the data of Expo Go on the Android device alone (with
-//                         STORYDIFF_APP_URL; see manifestServer in driver.ts)
+//      STORYDIFF_KEEP_APP       true: leave the data of Expo Go on the Android device alone (see
+//                         manifestServer in driver.ts)
 //      STORYDIFF_IGNORE_STORY_NAMES
 //      STORYDIFF_SAME_SCREEN_CHECK  false: never stop a capture whose stories all look the same
 //                         (see "The app stopped rendering" below)
@@ -31,10 +27,9 @@
 //
 // The app stopped rendering: the channel server answers for a story once Storybook's preview took
 // it, also when the screen shows Expo Go's error page instead. So when several stories in a row get
-// the same screenshot, or the pass ends, the app is asked for another story (see native-core's
-// same-screen.ts); if the screen does not move for it either, the app is reopened and those stories
-// are captured again, and the second time the capture fails, with the screen in
-// <out>/stuck-screen.png.
+// the same screenshot, or the pass ends, the app is asked for another story (see same-screen.ts);
+// if the screen does not move for it either, the app is reopened and those stories are captured
+// again, and the second time the capture fails, with the screen in <out>/stuck-screen.png.
 //
 // Writes <out>/<safeId(storyId)>__<theme>.png, <out>/manifest.json (with each story's accessibility
 // results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
@@ -46,10 +41,8 @@ import path from 'node:path';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
-import * as Schedule from 'effect/Schedule';
 import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
-import { messageOf } from '../../errors.ts';
 import { freePort } from '../../free-port.ts';
 import { decodeJson, scriptArgs, storybookIndexSchema } from '../../lib.ts';
 import { nativeA11yRun } from '../../native-a11y/story.ts';
@@ -57,12 +50,12 @@ import { attempt, Failure, runMain } from '../../runtime.ts';
 import { isDevicePlatform, lastLines, parseThemes, stopWithParent, type DevicePlatform } from '../capture-common.ts';
 import { storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
-import { MetroExited, portInUse, startMetro } from './metro.ts';
+import { portInUse, startMetro } from './metro.ts';
 import { STUCK_SCREEN_FILE } from './same-screen.ts';
 import { captureStories } from './stories.ts';
 
 const USAGE =
-  'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
+  'Usage: STORYDIFF_START_COMMAND=<cmd> capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
 
 type Pass = {
   platform: DevicePlatform;
@@ -77,15 +70,6 @@ type Pass = {
   startCommand: string;
 };
 
-/**
- * Expo CLI quits when a slow simulator does not open the app in time ("Operation timed out"): then start
- * it again. Not for an app that the capture opens itself, which tries that again without a new start.
- */
-const restartMetro = Schedule.recurs(2).pipe(
-  Schedule.while(({ input }) => !process.env.STORYDIFF_APP_URL && input instanceof Failure && input.cause instanceof MetroExited),
-  Schedule.tap(({ input }) => Effect.sync(() => console.warn(`${messageOf(input)}\n  ! starting it again`))),
-);
-
 /** Start Metro and the app on the device, capture every story in every theme, and put everything back. */
 const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const { platform, deviceId, outDir, appDir, themes, wsPort, readyTimeoutMs, startCommand } = pass;
@@ -93,14 +77,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const startedAt = yield* Clock.currentTimeMillis;
   // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
   const metroPort = yield* freePort;
-  const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
-  const device = yield* (platform === 'ios' ? iosDriver : androidDriver)({
-    deviceId,
-    outDir,
-    wsPort,
-    metroPort,
-    opensApp: Boolean(appUrl),
-  });
+  const device = yield* (platform === 'ios' ? iosDriver : androidDriver)({ deviceId, outDir, wsPort, metroPort });
   yield* setUpDevice(device, themes[0]);
   const metro = yield* startMetro({ startCommand, appDir, outDir, metroPort, wsPort, readyTimeoutMs });
 
@@ -118,7 +95,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
 
   const { manifest, total } = yield* metro.waitFor('the Storybook channel server', storyIndex(metro.server)).pipe(
     Effect.flatMap((text) => decodeJson('The index of the Storybook channel server', text, storybookIndexSchema)),
-    Effect.flatMap((index) => captureStories(index, { platform, outDir, themes, appUrl, device, metro, a11y })),
+    Effect.flatMap((index) => captureStories(index, { platform, outDir, themes, device, metro, a11y })),
     Effect.catch((cause) =>
       Effect.gen(function* () {
         yield* Effect.ignore(Effect.flatMap(device.screenshot, (png) => fs.writeFile(path.join(outDir, 'failure.png'), png)));
@@ -149,10 +126,11 @@ const capture = Effect.gen(function* () {
   const appDir = args['app-dir'] || '.';
   const configPath = args['config-path'] || '.rnstorybook'; // in appDir
   const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
+  const startCommand = process.env.STORYDIFF_START_COMMAND;
   const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
   const readyTimeoutMs = Number(readyTimeout) * 1000;
 
-  if (!isDevicePlatform(platform) || !deviceId || !outDir) return yield* new Failure({ message: USAGE });
+  if (!isDevicePlatform(platform) || !deviceId || !outDir || !startCommand) return yield* new Failure({ message: USAGE });
   // parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
   if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
     return yield* new Failure({
@@ -160,7 +138,6 @@ const capture = Effect.gen(function* () {
     });
   }
   const themes = yield* attempt(() => parseThemes(args.themes));
-  const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
 
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
@@ -178,10 +155,7 @@ const capture = Effect.gen(function* () {
   }
 
   const pass = { platform, deviceId, outDir, appDir, themes, wsPort, readyTimeoutMs, startCommand };
-  const { manifest, total, a11yStatus } = yield* capturePass(pass).pipe(
-    Effect.retry(restartMetro),
-    Effect.provide(layerWebSocketConstructorGlobal),
-  );
+  const { manifest, total, a11yStatus } = yield* Effect.provide(capturePass(pass), layerWebSocketConstructorGlobal);
   yield* fs.writeFileString(manifestPath, JSON.stringify(manifest, null, 2));
   yield* fs.writeFileString(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
   if (a11yStatus.checked) {

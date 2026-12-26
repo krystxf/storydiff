@@ -19,11 +19,6 @@ import { STUCK_SCREEN_FILE } from './react-native/same-screen.ts';
 
 /** Starts Metro without opening the app: storydiff opens it on the device it chose. */
 export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
-/** Expo Go opens the app on this. On Android the parameters that Expo CLI adds in CI keep the developer menu, its introduction and its floating button off the stories. */
-const APP_URL = {
-  ios: 'exp://127.0.0.1:{port}', // the capture script passes launch arguments for it
-  android: 'exp://127.0.0.1:{port}?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1',
-};
 /** The a11y.json of a capture. */
 const a11yStatusSchema = Schema.fromJsonString(
   Schema.Union([
@@ -165,7 +160,6 @@ export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
         ...(sdk && { ANDROID_HOME: sdk.home }), // where the script finds adb
         ...(device.isPhone && { STORYDIFF_KEEP_APP: 'true' }),
         STORYDIFF_START_COMMAND: options.startCommand,
-        STORYDIFF_APP_URL: APP_URL[device.platform],
         STORYDIFF_WS_PORT: String(wsPort),
         STORYDIFF_SCREEN_SCALE: String(device.scale),
         STORYDIFF_A11Y: String(run.a11y),

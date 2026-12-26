@@ -37,12 +37,11 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
       platform: 'ios',
       outDir,
       themes: ['light'],
-      appUrl: null,
       device: {
         prepare: Effect.void,
         resetApp: Effect.void,
         stopApp: Effect.void,
-        openUrl: () => Effect.void,
+        openApp: Effect.void,
         screenshot: Effect.sync(() => (screens.length > 1 ? screens.shift()! : screens[0]!)),
         saveCrashLogs: () => Effect.succeed([]),
         getAppearance: Effect.succeed('light'),

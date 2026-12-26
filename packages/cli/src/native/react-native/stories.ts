@@ -32,8 +32,6 @@ type StoriesOptions = {
   outDir: string;
   /** Device appearances. */
   themes: ReturnType<typeof parseThemes>;
-  /** The URL that the capture opens the app on, or null: the start command opens it. */
-  appUrl: string | null;
   device: Driver;
   metro: Metro;
   a11y: Effect.Success<ReturnType<typeof nativeA11yRun>>;
@@ -41,7 +39,7 @@ type StoriesOptions = {
 
 /** Capture every story in every theme. */
 export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex, c: StoriesOptions) {
-  const { platform, outDir, themes, appUrl, device, metro, a11y } = c;
+  const { platform, outDir, themes, device, metro, a11y } = c;
   const manifest: DeviceEntry[] = [];
   const stories = storiesOf(index);
   // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
@@ -51,7 +49,7 @@ export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex
   const [firstStory] = stories;
   if (!firstStory) return { manifest, total };
 
-  const app = storybookApp({ device, metro, appUrl, firstStory, launchTheme: themes[0] });
+  const app = storybookApp({ device, metro, firstStory, launchTheme: themes[0] });
   yield* app.launch;
 
   const pass = { platform, outDir, device, metro, a11y, stories, files, app };

@@ -24,8 +24,8 @@ export type Driver = {
   /** Stop the app and drop anything that would let it skip loading this pass's bundle. */
   resetApp: OnDevice<unknown>;
   stopApp: Effect.Effect<unknown, never, NodeServices>;
-  /** Open the app on a URL (the one the start command opened it with). */
-  openUrl(url: string): OnDevice<unknown>;
+  /** Open the app, which loads its bundle from Metro. */
+  openApp: OnDevice<unknown>;
   screenshot: OnDevice<Uint8Array>;
   /** Copy the app's crash logs written since `since` (ms) into `dir`; returns the files. */
   saveCrashLogs(dir: string, since: number): OnDevice<string[]>;
@@ -41,11 +41,9 @@ type DriverOptions = {
   outDir: string;
   wsPort: number;
   metroPort: number;
-  /** The capture opens the app, not the start command. */
-  opensApp: boolean;
 };
 
-export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, opensApp }: DriverOptions) {
+export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, metroPort }: DriverOptions) {
   const fs = yield* FileSystem;
   const simctl = (...a: string[]) => output('xcrun', ['simctl', ...a]);
   const shotFile = path.join(outDir, '.screen.png');
@@ -61,23 +59,20 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
     // Expo Go's launch argument needs no approval; the other arguments set its preferences for this
     // launch only: no introduction to the developer menu (a newly installed Expo Go shows it over the
     // story) and no floating tools button.
-    openUrl: (url) =>
-      opensApp
-        ? simctl(
-            'launch',
-            '--terminate-running-process',
-            udid,
-            'host.exp.Exponent',
-            '-EXDevMenuIsOnboardingFinished',
-            'YES',
-            '-EXDevMenuShowFloatingActionButton',
-            'NO',
-            '-EXDevMenuShowsAtLaunch',
-            'NO',
-            '--initialUrl',
-            url,
-          )
-        : simctl('openurl', udid, url),
+    openApp: simctl(
+      'launch',
+      '--terminate-running-process',
+      udid,
+      'host.exp.Exponent',
+      '-EXDevMenuIsOnboardingFinished',
+      'YES',
+      '-EXDevMenuShowFloatingActionButton',
+      'NO',
+      '-EXDevMenuShowsAtLaunch',
+      'NO',
+      '--initialUrl',
+      `exp://127.0.0.1:${metroPort}`,
+    ),
     screenshot: Effect.gen(function* () {
       yield* simctl('io', udid, 'screenshot', '--type=png', screenshotMask, shotFile);
       const png = yield* fs.readFile(shotFile);
@@ -141,12 +136,12 @@ const manifestServer = Effect.fnUntraced(function* (metroPort: number) {
   );
 });
 
-export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, wsPort, metroPort, opensApp }: DriverOptions) {
+export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, wsPort, metroPort }: DriverOptions) {
   const fs = yield* FileSystem;
   const adbPath = yield* adbExecutable();
   const adb = (...a: string[]) => output(adbPath, ['-s', serial, ...a]);
   const forward = (port: number) => adb('reverse', `tcp:${port}`, `tcp:${port}`);
-  // A phone (the storydiff CLI): what Expo Go has on it is its owner's.
+  // A phone: what Expo Go has on it is its owner's.
   const isDataKept = process.env.STORYDIFF_KEEP_APP === 'true';
   const appPort = isDataKept ? yield* manifestServer(metroPort) : metroPort;
   const appPorts = new Set([metroPort, appPort]);
@@ -163,15 +158,15 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
     }),
     stopApp: Effect.gen(function* () {
       yield* Effect.ignore(adb('shell', 'am', 'force-stop', 'host.exp.exponent'));
-      if (!opensApp) return;
-      // The storydiff CLI: the emulator can be one that goes on running.
+      // The emulator can be one that goes on running.
       for (const port of [wsPort, ...appPorts]) yield* Effect.ignore(adb('reverse', '--remove', `tcp:${port}`));
     }),
-    openUrl: Effect.fnUntraced(function* (url) {
-      if (opensApp) for (const port of appPorts) yield* forward(port); // Expo CLI does it when it opens the app
+    openApp: Effect.gen(function* () {
+      for (const port of appPorts) yield* forward(port);
+      // The parameters are those that Expo CLI adds in CI: they keep the developer menu, its introduction and its floating button off the stories.
+      const url = `exp://127.0.0.1:${appPort}?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1`;
       // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
-      const quoted = `'${url.replaceAll("'", '').replace(`:${metroPort}`, `:${appPort}`)}'`;
-      yield* adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', quoted, 'host.exp.exponent');
+      yield* adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`, 'host.exp.exponent');
     }),
     // A device with several displays (a foldable) warns about them, which adb would mix into the PNG.
     screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap -p 2>/dev/null']),
