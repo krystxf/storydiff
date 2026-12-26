@@ -356,7 +356,7 @@ describe('React Native accessibility results in the report', () => {
       const crowded = page.locator('#a11y-panel .a11y-rule');
       assert.equal(await crowded.locator('.a11y-count').innerText(), '25 elements');
       assert.equal(await crowded.locator('.a11y-node').count(), 20);
-      assert.equal(await crowded.locator('.a11y-more').innerText({ timeout: 5000 }), 'and 5 more');
+      assert.equal(await crowded.locator('.a11y-more').innerText(), 'and 5 more');
       // A rule that lists all of its elements says nothing.
       await open(checked.html, '#link--primary__iPhone-17e__light');
       assert.equal(await crowded.locator('.a11y-node').count(), 1);
