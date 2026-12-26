@@ -49,22 +49,35 @@ export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seco
   );
 
 const demo = (command: string): string => `am broadcast -a com.android.systemui.demo -e command ${command}`;
+/** Prints something when the status bar is in demo mode, from Android 12 on. */
+export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep isInDemoMode=true';
 
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
  * dialogs, and a status bar with a fixed clock (9:41), full battery and signal, and no notifications.
+ * From Android 12 on it does not end before the status bar runs: the caller sets the limit.
  */
 export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
+  // No crash or "isn't responding" dialogs, which a slow start of the status bar can bring too. On a slow
+  // CI emulator the launcher can stop responding while Metro bundles, and its dialog then dims every later
+  // screenshot. With dialogs hidden, Android kills the stuck app instead.
+  yield* shell('settings put global hide_error_dialogs 1');
+
+  // System UI demo mode: fixed clock and icons, no notifications. Asked for until it is on: on a busy
+  // machine the status bar starts long after the boot, and Android may restart it. Allowed with a new value
+  // on each try: the status bar of Android 15 and 16 can miss a write while it starts, and Android does not
+  // announce one that changes nothing.
+  // Before Android 12 (API level 31) it does not say whether it is on: asked for once.
+  yield* shell(
+    `until settings put global sysui_demo_allowed $((n += 1)); ${DEMO_MODE}; do ${demo('enter')}; [ $(getprop ro.build.version.sdk) -ge 31 ] || break; sleep 1; done`,
+  );
+
   yield* shell('svc power stayon true');
   yield* shell('input keyevent KEYCODE_WAKEUP');
   yield* shell('wm dismiss-keyguard');
   for (const key of ANIMATION_SCALES) yield* shell(`settings put global ${key} 0`);
 
-  // No crash or "isn't responding" dialogs. On a slow CI emulator the launcher can stop
-  // responding while Metro bundles, and its dialog then dims every later screenshot. With
-  // dialogs hidden, Android kills the stuck app instead. A dialog that is already open closes
-  // when its app is stopped.
-  yield* shell('settings put global hide_error_dialogs 1');
+  // A dialog that is already open closes when its app is stopped.
   const windows = yield* shell('dumpsys window windows');
   for (const [, proc] of windows.matchAll(/Application (?:Not Responding|Error): ([\w.]+)/g)) {
     log(`Closing the error dialog of ${proc}`);
@@ -74,9 +87,6 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
   // No banner over a story.
   yield* shell('settings put global heads_up_notifications_enabled 0');
 
-  // System UI demo mode: fixed clock and icons, no notifications.
-  yield* shell('settings put global sysui_demo_allowed 1');
-  yield* shell(demo('enter'));
   yield* shell(demo('clock -e hhmm 0941'));
   yield* shell(demo('battery -e level 100 -e plugged false'));
   yield* shell(demo('network -e wifi show -e level 4'));

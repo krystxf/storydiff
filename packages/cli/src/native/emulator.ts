@@ -28,12 +28,6 @@ function defaultSdk(): string {
   return path.join(os.homedir(), 'Android/Sdk');
 }
 
-const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | grep isInDemoMode=true';
-/**
- * Ask for demo mode until it is on. On a busy machine the status bar starts long after the boot, and
- * Android may restart it.
- */
-const ENTER_DEMO_MODE = `settings put global sysui_demo_allowed 1; until ${DEMO_MODE}; do am broadcast -a com.android.systemui.demo -e command enter; sleep 1; done`;
 const DEMO_MODE_MINUTES = 5;
 /** Android 12, the oldest whose status bar says whether it is in demo mode. */
 const OLDEST_API = 31;
@@ -123,7 +117,7 @@ export type ReadyEmulator = {
  */
 export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone: string | undefined, log: (message: string) => void) {
   const sdk = yield* findSdk();
-  const { pinScreen, keepScreen } = yield* loadAndroid;
+  const { pinScreen, keepScreen, DEMO_MODE } = yield* loadAndroid;
   if (phone) yield* lockDevice(`phone-${phone.replace(/[^\w.-]/g, '-')}`, `The phone ${name}`);
   else yield* lockDevice(`emulator-${name}`, `The emulator ${name}`);
   // Once it is locked: another run may have been about to stop it.
@@ -169,7 +163,7 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     // "Physical density: 420", then "Override density: 320" when someone changed it.
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
     screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer, chosen].join('\n'),
-    pin: shell(ENTER_DEMO_MODE).pipe(
+    pin: pinScreen(shell, log).pipe(
       Effect.timeoutOrElse({
         duration: phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`,
         orElse: () =>
@@ -179,7 +173,6 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
               : `The status bar of ${name} did not start within ${DEMO_MODE_MINUTES} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
           }),
       }),
-      Effect.andThen(pinScreen(shell, log)),
       Effect.andThen(isUnlocked),
     ),
     isPinned: Effect.map(shell(`${DEMO_MODE} || true`), (said) => said !== ''),

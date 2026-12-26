@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, test } from 'node:test';
@@ -10,7 +11,16 @@ import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
-import { ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks, waitForBoot } from '../scripts/android.ts';
+import {
+  DEMO_MODE,
+  ANIMATION_SCALES,
+  adbExecutable,
+  keepScreen,
+  pinScreen,
+  readyDevices,
+  variantApks,
+  waitForBoot,
+} from '../scripts/android.ts';
 import {
   ignoredStoryNames,
   listStories,
@@ -182,7 +192,10 @@ test('android: what pins the screen is put back', () => {
     if (command.startsWith('settings delete')) settings.delete(key);
     if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
     if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
-    if (program === 'am' && args.includes('enter')) isDemo = true;
+    if (command.includes(DEMO_MODE)) {
+      settings.set('sysui_demo_allowed', '1');
+      isDemo = true;
+    }
     if (program === 'am' && args.includes('exit')) isDemo = false;
     return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
   };
@@ -202,6 +215,38 @@ test('android: what pins the screen is put back', () => {
     putBack();
     assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
   }
+});
+
+/** What asking for demo mode prints on a device with these commands. */
+const askForDemoMode = async (device: string): Promise<string[]> => {
+  const loops: string[] = [];
+  const shell = (command: string) =>
+    Effect.sync(() => {
+      if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
+      return '';
+    });
+  await run(pinScreen(shell, () => {}));
+  return loops;
+};
+
+test('android: demo mode is asked for until the status bar has it, also when that misses the first writes of what allows it', async () => {
+  // As on Android 15, whose status bar has just started. Android does not announce a value that is there already.
+  const device = `
+    settings() { writes=$((writes + 1)); [ $writes -gt 2 ] && [ "$4" != "$stored" ] && isAllowed=true; stored=$4; }
+    am() { asked=$((asked + 1)); [ $asked -lt 5 ] || exit 1; [ -n "$isAllowed" ] && isDemo=true; }
+    dumpsys() { echo "isInDemoMode=\${isDemo:-false}"; }
+    getprop() { echo 35; }
+    sleep() { :; }`;
+  assert.deepEqual(await askForDemoMode(device), ['isInDemoMode=true\n']);
+});
+
+test('android: demo mode that is on already is allowed again, because the status bar ignores the clock without that', async () => {
+  assert.deepEqual(await askForDemoMode('settings() { echo "$4"; }; dumpsys() { echo isInDemoMode=true; }'), ['1\nisInDemoMode=true\n']);
+});
+
+test('android: demo mode is asked for once where the status bar does not say whether it has it', async () => {
+  const device = 'settings() { :; }; am() { echo asked; }; dumpsys() { :; }; getprop() { echo 30; }; sleep() { exit 1; }';
+  assert.deepEqual(await askForDemoMode(device), ['asked\n']);
 });
 
 test('android: a command that is stopped is run again, and one that fails keeps no other setting from being put back and is named', async (t) => {

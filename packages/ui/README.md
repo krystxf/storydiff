@@ -3,7 +3,8 @@
 The Storydiff design, defined once and used by the report viewer (`packages/cli/viewer`) and the
 website (`apps/github-pages`).
 
-- `wordmark.css`: `--font-wordmark`, the font for the name "storydiff" (Libre Baskerville Bold; each page loads it from Google Fonts with a `<link>`).
+- `wordmark.css`: `--font-wordmark`, the font of the website's headings and of the name in its header (Libre
+  Baskerville Bold; the page loads it from Google Fonts with a `<link>`). The report draws the name and needs no font.
 - `tokens.css`: color roles from one seed hue (`--hue`), light and dark by `prefers-color-scheme`,
   surfaces, outline, status tones, fonts, motion (`--spring`, `--fade`).
 - `tailwind.css`: the same tokens as a Tailwind v4 theme, for the website and the report viewer's

@@ -457,10 +457,8 @@ describe('capture → diff → reports', () => {
       assert.deepEqual(card.a11y!.newViolations, ['image-alt']);
     });
 
-    it('is one self-contained file, apart from the wordmark font', () => {
-      const withoutFont = html.replace(/<link rel="(preconnect|stylesheet)" href="https:\/\/fonts\.(googleapis|gstatic)\.com[^>]*>/g, '');
-      assert.equal(html.length - withoutFont.length > 0, true, 'the font links are there');
-      assert.doesNotMatch(withoutFont, /<(img|script|link)[^>]+(src|href)="(?!data:)/);
+    it('is one self-contained file', () => {
+      assert.doesNotMatch(html, /<(img|script|link)[^>]+(src|href)="(?!data:)/);
       assert.doesNotMatch(html, /__(TITLE|CSS|JS|DATA)__/);
       assert.doesNotMatch(html, /@import|url\(\s*['"]?https?:/);
     });

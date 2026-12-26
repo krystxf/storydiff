@@ -10,7 +10,6 @@
 @source "../";
 @import "@storydiff/ui/tokens.css";
 @import "@storydiff/ui/grain.css";
-@import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
 @import "@storydiff/ui/react.css";
 /* NOTE: a bridge, until the files of ./styles are converted to utilities; it goes then. The utilities
