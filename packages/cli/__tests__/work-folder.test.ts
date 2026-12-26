@@ -148,8 +148,9 @@ describe('the folder of one run', () => {
       const dir = path.join(run, 'base');
       Effect.runSync(resetFolder(dir));
       fs.writeFileSync(path.join(dir, 'manifest.json'), text);
+      fs.symlinkSync('manifest.json', path.join(dir, 'link.json'));
       Effect.runSync(replaceFolder(dir, path.join(volume, 'base')));
-      assert.equal(fs.readFileSync(path.join(volume, 'base', 'manifest.json'), 'utf8'), text);
+      assert.equal(fs.readFileSync(path.join(volume, 'base', 'link.json'), 'utf8'), text);
     }
     assert.deepEqual(fs.readdirSync(volume), ['base']);
     assert.deepEqual(fs.readdirSync(run), ['.storydiff-folder']);
@@ -195,13 +196,13 @@ describe('the folder of one run', () => {
   it('is removed by the next run when its own was killed', () => {
     const work = path.join(tmp, 'killed');
     const killed = path.join(work, 'run-999999999-00000000');
-    const running = path.join(work, `run-${process.pid}-00000000`);
+    const samePid = path.join(work, `run-${process.pid}-00000000`); // as in a new container
+    const running = path.join(work, `run-${process.ppid}-00000000`);
     const notOurs = path.join(work, 'run-999999998-00000000');
-    Effect.runSync(resetFolder(killed));
-    Effect.runSync(resetFolder(running));
+    for (const dir of [killed, samePid, running]) Effect.runSync(resetFolder(dir));
     fs.mkdirSync(notOurs);
     makeRunFolder(work);
-    assert.deepEqual([killed, running, notOurs].map(fs.existsSync), [false, true, true]);
+    assert.deepEqual([killed, samePid, running, notOurs].map(fs.existsSync), [false, false, true, true]);
   });
 });
 

@@ -169,7 +169,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 7. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 8. Optionally, require the **`storydiff-android`** status in branch protection.
 
-**Monorepos:** point `working-directory` at the folder with `gradlew`, for example `working-directory: apps/android`. A base commit that has no stories yet records none, so every story shows up as added.
+**Monorepos:** point `working-directory` at the folder with `gradlew`, for example `working-directory: apps/android`. A base commit that has no stories yet records none, so every story shows up as added. The action supports one app per repository: a second one shares the `storydiff-android` status and the comment, and hides the changes of the first.
 
 ## Inputs
 

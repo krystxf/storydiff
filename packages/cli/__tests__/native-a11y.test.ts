@@ -264,6 +264,22 @@ describe('native-a11y: names and touch targets', () => {
     assert.match(ios.violations[0]?.nodes[0]?.failureSummary ?? '', /^Touch area 342×24 pt, under the 44×44 pt platform minimum/);
     assert.deepEqual(checkNativeA11y(tree([el(46, 46)]), img, { scale: SCALE }).violations, []);
     assert.deepEqual(ids(checkNativeA11y(tree([el(46, 46)], 'android'), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
+    // As React Native on Android measures 48 dp, depending on where it is.
+    assert.deepEqual(checkNativeA11y(tree([el(48, 47.999969482421875)], 'android'), img, { scale: SCALE }).violations, []);
+    // Two of 20 dp whose centers are 24 dp apart, and one whose center is 12 dp from the edge of another, are far enough apart.
+    for (const [first, second] of [
+      [
+        { y: 1.1428571939468384, height: 20.19047737121582 },
+        { y: 25.14285659790039, height: 20.190475463867188 },
+      ],
+      [
+        { y: 0, height: 44.9523811340332 },
+        { y: 51.42856979370117, height: 11.047618865966797 },
+      ],
+    ] as const) {
+      const near = [first, second].map((at, i): NativeElement => ({ ...el(48, 48), id: `n${i}`, frame: { x: 0, width: 48, ...at } }));
+      assert.ok(!checkNativeA11y(tree(near, 'android'), img, { scale: SCALE }).violations.some((rule) => rule.id === 'native-target-size'));
+    }
     // A lone 20×20 target meets WCAG's spacing exception: only the platform minimum is reported.
     assert.deepEqual(ids(checkNativeA11y(tree([el(20, 20), el(100, 100, 200)]), img, { scale: SCALE }).violations), [
       'native-target-size-hig:1',

@@ -103,7 +103,7 @@ jobs:
 3. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 4. Optionally, require the **`storydiff-rn`** status in branch protection.
 
-**Monorepos:** point `working-directory` at the app, for example `working-directory: apps/native`, and install dependencies with your package manager (pnpm works). A base commit that doesn't have the app yet records no stories, so every story shows up as added.
+**Monorepos:** point `working-directory` at the app, for example `working-directory: apps/native`, and install dependencies with your package manager (pnpm works). A base commit that doesn't have the app yet records no stories, so every story shows up as added. The action supports one app per repository: a second one shares the `storydiff-rn` status and the comment, and hides the changes of the first.
 
 ## Approving changes
 

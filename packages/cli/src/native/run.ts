@@ -10,6 +10,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schema from 'effect/Schema';
 
 import { freePort } from '../free-port.ts';
+import type { Options, Valued } from '../options.ts';
 import { attempt } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
@@ -24,7 +25,10 @@ const APP_URL = {
 };
 /** The a11y.json of a capture. */
 const a11yStatusSchema = Schema.fromJsonString(
-  Schema.Struct({ checked: Schema.optionalKey(Schema.Boolean), reason: Schema.optionalKey(Schema.String) }),
+  Schema.Union([
+    Schema.Struct({ checked: Schema.Literal(true) }),
+    Schema.Struct({ checked: Schema.Literal(false), reason: Schema.String }),
+  ]),
 );
 
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
@@ -33,7 +37,7 @@ export const nativeA11yNote = Effect.fnUntraced(function* (out: string, isTurned
   const text = yield* Effect.orElseSucceed((yield* FileSystem).readFileString(path.join(out, 'a11y.json')), () => '');
   return yield* attempt(() => {
     const status = Schema.decodeSync(a11yStatusSchema)(text);
-    return status.checked ? undefined : status.reason || 'No story could be checked.';
+    return status.checked ? undefined : status.reason;
   }).pipe(Effect.orElseSucceed(() => 'The capture did not say whether the accessibility checks ran.'));
 });
 
@@ -71,13 +75,8 @@ export type NativeOptions = {
 };
 
 /** The options for stories on a device, from the parsed command line. Throws for a value that cannot be used. */
-export function nativeOptions(args: Record<string, string | boolean>): NativeOptions {
-  const text = (name: string): string | undefined => {
-    const value = args[name];
-    if (value === undefined) return undefined;
-    if (typeof value !== 'string' || !value.trim()) throw new Error(`--${name} needs a value.`);
-    return value.trim();
-  };
+export function nativeOptions(args: Options['args']): NativeOptions {
+  const text = (name: Valued): string | undefined => args[name]?.trim();
   const port = text('ws-port');
   if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535))
     throw new Error('--ws-port needs a port number.');

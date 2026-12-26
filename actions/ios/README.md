@@ -132,7 +132,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
 6. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 7. Optionally, require the **`storydiff-ios`** status in branch protection.
 
-**Monorepos:** point `working-directory` at the folder with the Xcode project, for example `working-directory: apps/ios`. A base commit that has no stories yet records none, so every story shows up as added.
+**Monorepos:** point `working-directory` at the folder with the Xcode project, for example `working-directory: apps/ios`. A base commit that has no stories yet records none, so every story shows up as added. The action supports one app per repository: a second one shares the `storydiff-ios` status and the comment, and hides the changes of the first.
 
 ## Inputs
 

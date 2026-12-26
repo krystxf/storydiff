@@ -22,18 +22,19 @@ function touchArea(e: Target): NativeFrame {
 function circleHitsRect(cx: number, cy: number, radius: number, r: NativeFrame): boolean {
   const nx = Math.max(r.x, Math.min(cx, r.x + r.width));
   const ny = Math.max(r.y, Math.min(cy, r.y + r.height));
-  return Math.hypot(cx - nx, cy - ny) < radius;
+  return round(Math.hypot(cx - nx, cy - ny)) < radius;
 }
 
 export function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios' | 'android', out: Collector) {
   const areas = targets.map(touchArea);
-  const isUndersized = (a: NativeFrame) => a.width < 24 || a.height < 24;
+  // Rounded before it is compared, like the distances: Android measures in 32-bit floats, where 48 dp can be 47.99997.
+  const isUnder = (a: NativeFrame, min: number) => round(a.width) < min || round(a.height) < min;
   const hig = platform === 'android' ? 48 : 44;
   const unit = platform === 'android' ? 'dp' : 'pt';
   targets.forEach((e, i) => {
     const a = touchArea(e);
     const size = `${round(a.width)}×${round(a.height)} ${unit}${e.hitSlop ? ' with hitSlop' : ''}`;
-    if (isUndersized(a)) {
+    if (isUnder(a, 24)) {
       // WCAG 2.5.8 spacing exception: a 24-diameter circle on the target's center must not
       // intersect another target, nor the circle of another undersized target.
       const cx = a.x + a.width / 2;
@@ -41,7 +42,7 @@ export function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios'
       const isCrowded = areas.some((b, j) => {
         if (j === i) return false;
         if (circleHitsRect(cx, cy, 12, b)) return true;
-        return isUndersized(b) && Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2)) < 24;
+        return isUnder(b, 24) && round(Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2))) < 24;
       });
       if (isCrowded) {
         out.add('violations', 'native-target-size', node(e, o, `Touch area ${size}: under 24×24 and too close to another target.`));
@@ -58,7 +59,7 @@ export function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios'
       );
       return;
     }
-    if (a.width < hig || a.height < hig) {
+    if (isUnder(a, hig)) {
       out.add(
         'violations',
         'native-target-size-hig',

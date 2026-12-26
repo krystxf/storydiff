@@ -164,7 +164,7 @@ export const replaceFolder = (from: string, to: string): Effect.Effect<void, Fai
           // The marker first: when this is stopped halfway, what is left is still storydiff's to remove.
           fs.mkdirSync(near);
           mark(near);
-          fs.cpSync(from, near, { recursive: true });
+          fs.cpSync(from, near, { recursive: true, verbatimSymlinks: true }); // or its links lead back to `from`
         });
         yield* remove(from);
         yield* replaceFolder(near, to);
@@ -176,11 +176,11 @@ export const replaceFolder = (from: string, to: string): Effect.Effect<void, Fai
 const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
 
 /** The folders in `dir` whose process, as `pattern` finds it in their names, has ended. */
-const leftFolders = (dir: string, pattern: RegExp) =>
+const leftFolders = (dir: string, pattern: RegExp, hasEnded = (pid: number) => !isRunning(pid)) =>
   attempt(() =>
     fs.readdirSync(dir).filter((name) => {
       const pid = Number(pattern.exec(name)?.[1]);
-      return pid && !isRunning(pid) && fs.existsSync(path.join(dir, name, MARKER));
+      return pid && hasEnded(pid) && fs.existsSync(path.join(dir, name, MARKER));
     }),
   );
 
@@ -195,10 +195,12 @@ export const makeRunFolder = Effect.fnUntraced(function* (work: string) {
       message: `${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`,
     });
   yield* Effect.mapError(makeWorkFolder(work), cannotWrite(work));
+  // This run has no folder yet: one with its pid is of a run that had the same one, as in a new container.
+  const left = yield* leftFolders(work, RUN_FOLDER, (pid) => pid === process.pid || !isRunning(pid));
   const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   yield* Effect.acquireRelease(resetFolder(dir), () => Effect.ignore(remove(dir)));
   // Another run that starts now can be removing them too.
-  for (const name of yield* leftFolders(work, RUN_FOLDER)) yield* Effect.ignore(removeFolder(path.join(work, name)));
+  for (const name of left) yield* Effect.ignore(removeFolder(path.join(work, name)));
   return dir;
 });
 

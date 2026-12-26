@@ -73,11 +73,6 @@ const takeBase = Effect.fnUntraced(function* (
       }),
     ),
   );
-  if (!side.entries.length && fs.existsSync(path.join(treeCwd, settings.native.configPath))) {
-    console.warn(
-      `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
-    );
-  }
   yield* replaceFolder(nativeBase, baseDir);
   // A later run would show the missing stories as added: compare with this capture once, then drop it.
   if (!side.complete) console.warn(`! The capture of ${shortBase} failed in part: its screenshots are used for this run only, not cached.`);
@@ -110,7 +105,7 @@ const joinManifests = Effect.fnUntraced(function* (dir: string, devices: readonl
 export const captureNativeSides = Effect.fnUntraced(function* (settings: Settings, sides: Sides, warnings: string[]) {
   const { args, env, native, platform, themes } = settings;
   const isApp = platform !== 'react-native';
-  const { place, base, folders } = sides;
+  const { place, base, folders, isBaseMissing } = sides;
   const appDir = process.cwd();
   if (!isApp && !fs.existsSync(path.join(appDir, native.configPath)))
     return yield* fail(
@@ -168,9 +163,9 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
       yield* copyFolder(own.lastHead, own.headDir);
 
       // ---- base ----
-      const name = nativeCacheName(base.shortBase, themes, { ...picked, settings: { ...ownSettings, screen: picked.screen } });
+      const name = nativeCacheName(base.baseSha, themes, { ...picked, settings: { ...ownSettings, screen: picked.screen } });
       const take = Effect.flatMap(checkOut, (tree) => takeBase(settings, { ...sides, folders: own }, picked, tree));
-      yield* provideBase(settings, own, { name, shortBase: base.shortBase }, take);
+      if (!isBaseMissing) yield* provideBase(settings, own, { name, shortBase: base.shortBase }, take);
       const { os, udid, scale } = picked;
       return { name: picked.name, os, udid, scale };
     }, Effect.scoped);
@@ -179,7 +174,11 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   }, Effect.scoped);
   const devices = yield* captureAll();
   const names = devices.map(({ name }) => name);
-  for (const dir of [folders.headDir, folders.baseDir]) yield* joinManifests(dir, names);
+  yield* joinManifests(folders.headDir, names);
+  if (isBaseMissing) yield* resetFolder(folders.baseDir);
+  yield* joinManifests(folders.baseDir, isBaseMissing ? [] : names);
+  if (!isBaseMissing && !(yield* readManifest(folders.baseDir)).length)
+    warn(warnings, `${base.shortBase} has no stories: all of yours show as added.`);
 
   // Never "no issues" for a run that checked nothing: the report and --json say why instead.
   if (isApp) return { devices, a11yNote: 'Accessibility is checked only for web and React Native stories.' };
