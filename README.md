@@ -752,8 +752,9 @@ Each changed story needs **at least one approval and no rejection from a code ow
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff` status alone.
 
-Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
-fails the job. That blocks too, and no review covers it: fix the cause or re-run the job.
+Added and removed stories never block, but a web pull request without any story fails the job. A
+story that cannot be captured, on the PR or on its base, fails the job too. That blocks, and no
+review covers it: fix the cause or re-run the job.
 A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
 skip it by adding its name to `ignore-story-names`.
 
