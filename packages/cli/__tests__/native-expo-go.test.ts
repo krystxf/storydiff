@@ -87,6 +87,29 @@ describe('Expo Go on a simulator that has none', () => {
     assert.ok(fs.existsSync(path.join(os.homedir(), installed, 'Info.plist')));
   });
 
+  it('is downloaded again when the connection breaks off, twice at most', async (t) => {
+    const breaksOff = () =>
+      new Response(
+        new ReadableStream({
+          start: (body) => body.enqueue(new TextEncoder().encode('the first half')),
+          pull: (body) => body.error(new TypeError('terminated')),
+        }),
+      );
+    let asked = 0;
+    const unpack = (into: string): Answer => {
+      assert.equal(fs.readFileSync(path.join(into, '../expo-go.tar.gz'), 'utf8'), 'archive');
+      return {};
+    };
+    await install(t, unpack, () => (++asked < 3 ? breaksOff() : new Response('archive')));
+    assert.equal(asked, 3);
+    asked = 0;
+    await assert.rejects(
+      install(t, unpack, () => (asked++, breaksOff())),
+      /could not be downloaded \(terminated\)\. Connect to the internet/,
+    );
+    assert.equal(asked, 3);
+  });
+
   it('is waited for while another run downloads it, and not downloaded again', async (t) => {
     const home = tempDir('storydiff-expo-home-');
     t.mock.method(os, 'homedir', () => home);

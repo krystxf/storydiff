@@ -11,7 +11,7 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
-import type { HttpClientError } from 'effect/http/HttpClientError';
+import { isHttpClientError, type HttpClientError } from 'effect/http/HttpClientError';
 import type { HttpClientResponse } from 'effect/http/HttpClientResponse';
 import type { PlatformError } from 'effect/PlatformError';
 import * as Schema from 'effect/Schema';
@@ -79,6 +79,7 @@ const get = <A>(
       (res) => new Failure({ message: `${what} answered ${res.status}` }),
     ),
     Effect.flatMap(read),
+    Effect.retry({ while: isHttpClientError, times: 2 }), // a connection that broke off, not an answer
     Effect.catchTag(
       'HttpClientError',
       (e) => new Failure({ message: 'cause' in e.reason && e.reason.cause ? messageOf(e.reason.cause) : e.message, cause: e }),
