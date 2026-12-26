@@ -16,6 +16,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
 import { messageOf } from '../errors.ts';
+import { isRecord } from '../report-check.ts';
 import { manifestEntrySchema } from '../report.ts';
 import { STOP_TIMEOUT } from '../runtime.ts';
 
@@ -24,8 +25,6 @@ const devicePlatformSchema = Schema.Literals(['ios', 'android']);
 export type DevicePlatform = typeof devicePlatformSchema.Type;
 export const isDevicePlatform = Schema.is(devicePlatformSchema);
 const PLATFORM_LABEL = { ios: 'iOS', android: 'Android' };
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export type Theme = 'light' | 'dark';
 export const isTheme = (theme: string): theme is Theme => theme === 'light' || theme === 'dark';

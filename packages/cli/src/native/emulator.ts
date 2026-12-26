@@ -12,7 +12,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import { outputFile } from '../processes.ts';
 import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
-import { DEMO_MODE, keepScreen, pinScreen, readyDevices } from './android/device.ts';
+import { androidSdk, DEMO_MODE, keepScreen, pinScreen, readyDevices } from './android/device.ts';
 import { lockDevice } from './simulator.ts';
 
 /** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
@@ -42,7 +42,7 @@ const missing = (home: string, name: string, file: string) =>
 
 /** The Android SDK of ANDROID_HOME or ANDROID_SDK_ROOT, else the one in the default folder. Fails when it has no adb. */
 export const findSdk = Effect.fnUntraced(function* () {
-  const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultSdk();
+  const home = androidSdk() || defaultSdk();
   const exe = process.platform === 'win32' ? '.exe' : '';
   const sdk: AndroidSdk = {
     home,

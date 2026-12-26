@@ -14,6 +14,7 @@ import type { PlatformError } from 'effect/PlatformError';
 import { output, outputBytes, type CommandFailed, type NodeServices } from '../../runtime.ts';
 import { adbExecutable } from '../android/device.ts';
 import { isTheme, type Theme } from '../capture-common.ts';
+import { simctl } from '../simctl.ts';
 
 type OnDevice<A> = Effect.Effect<A, CommandFailed | PlatformError, NodeServices>;
 
@@ -45,7 +46,6 @@ type DriverOptions = {
 
 export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, metroPort }: DriverOptions) {
   const fs = yield* FileSystem;
-  const simctl = (...a: string[]) => output('xcrun', ['simctl', ...a]);
   const shotFile = path.join(outDir, '.screen.png');
   // "black" paints the screen's mask (round corners, the Dynamic Island) into every screenshot. Without
   // it the island shows up in one now and then, when the system happens to draw it.

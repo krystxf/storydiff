@@ -71,7 +71,7 @@ export type StorybookIndex = typeof storybookIndexSchema.Type;
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.
-const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
+export const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
 /** The playable (non-docs) stories of a Storybook, without those whose name is in `ignored`. */
 export function storiesOf({ entries }: StorybookIndex, ignored: string = IGNORE_STORY_NAMES) {

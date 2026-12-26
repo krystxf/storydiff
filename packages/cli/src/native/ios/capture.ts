@@ -29,7 +29,7 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from '../../errors.ts';
-import { scriptArgs } from '../../lib.ts';
+import { IGNORE_STORY_NAMES, scriptArgs } from '../../lib.ts';
 import { attempt, Failure, runMain } from '../../runtime.ts';
 import { checkManifest, clearOutputs, findStoryImport, lastLines, parseThemes, splitArgs, stopWithParent } from '../capture-common.ts';
 import { containerArgs, runXcodebuild } from './xcodebuild.ts';
@@ -65,7 +65,6 @@ const readArgs = Effect.gen(function* () {
   const project = str('project');
   const workspace = str('workspace');
   const test = str('test');
-  const ignoreStoryNames = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
   const derivedData = path.resolve(
     process.env.STORYDIFF_DERIVED_DATA || path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'storydiff-ios', 'DerivedData'),
   );
@@ -85,7 +84,6 @@ const readArgs = Effect.gen(function* () {
     project,
     workspace,
     test,
-    ignoreStoryNames,
     derivedData,
     themes,
     extraArgs,
@@ -93,7 +91,7 @@ const readArgs = Effect.gen(function* () {
 });
 
 const capture = Effect.gen(function* () {
-  const { deviceId, outDir, appDir, project, workspace, test, ignoreStoryNames, derivedData, themes, extraArgs, ...args } = yield* readArgs;
+  const { deviceId, outDir, appDir, project, workspace, test, derivedData, themes, extraArgs, ...args } = yield* readArgs;
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
   const manifestPath = path.join(outDir, 'manifest.json');
@@ -137,7 +135,7 @@ const capture = Effect.gen(function* () {
   const testEnv = {
     TEST_RUNNER_STORYDIFF_OUTPUT_DIR: outDir,
     TEST_RUNNER_STORYDIFF_THEMES: themes.join(','),
-    TEST_RUNNER_STORYDIFF_IGNORE_STORY_NAMES: ignoreStoryNames,
+    TEST_RUNNER_STORYDIFF_IGNORE_STORY_NAMES: IGNORE_STORY_NAMES,
   };
 
   // ---- Run xcodebuild ----

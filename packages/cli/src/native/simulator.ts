@@ -18,6 +18,7 @@ import {
   compareVersions,
   iosSimulators,
   runtimeName,
+  simctl,
   simctlDevicesSchema,
   STATUS_BAR_OVERRIDE,
   version,
@@ -211,7 +212,6 @@ export function nativeCacheName(
 
 // ---- the simulator itself (macOS only) ----
 
-export const simctl = (...args: string[]) => output('xcrun', ['simctl', ...args]);
 /** Put something back: also after a second Ctrl+C in a terminal, which goes to its whole process group, and not for ever. */
 const putBack = (...args: string[]) => Effect.ignore(Effect.timeout(output('xcrun', ['simctl', ...args], { detached: true }), '1 minute'));
 

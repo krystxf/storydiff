@@ -2,6 +2,10 @@
 
 import * as Schema from 'effect/Schema';
 
+import { output } from '../runtime.ts';
+
+export const simctl = (...args: string[]) => output('xcrun', ['simctl', ...args]);
+
 const simDeviceSchema = Schema.Struct({
   udid: Schema.String,
   name: Schema.String,

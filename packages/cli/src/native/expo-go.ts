@@ -21,7 +21,7 @@ import { messageOf } from '../errors.ts';
 import { lockOut } from '../folder-lock.ts';
 import { readVersion } from '../lib.ts';
 import { attempt, Failure, output } from '../runtime.ts';
-import { simctl } from './simulator.ts';
+import { simctl } from './simctl.ts';
 
 const BUNDLE_ID = 'host.exp.Exponent';
 

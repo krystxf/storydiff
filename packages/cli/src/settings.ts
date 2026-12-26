@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 
-import { minDiffPixelsOf, themesProblem, thresholdOf } from './lib.ts';
+import { IGNORE_STORY_NAMES, minDiffPixelsOf, themesProblem, thresholdOf } from './lib.ts';
 import { fail } from './messages.ts';
 import { choosePlatform } from './native/platform.ts';
 import { nativeOptions } from './native/run.ts';
@@ -81,7 +81,7 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
       MIN_DIFF_PIXELS: yield* numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf),
       PIXELMATCH_THRESHOLD: yield* numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf),
-      STORYDIFF_IGNORE_STORY_NAMES: args['ignore-story-names'] ?? process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants',
+      STORYDIFF_IGNORE_STORY_NAMES: args['ignore-story-names'] ?? IGNORE_STORY_NAMES,
     },
   };
 });
