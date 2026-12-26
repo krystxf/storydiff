@@ -19,7 +19,6 @@ describe('native-a11y: names and touch targets', () => {
       hostType: 'RCTView',
       path: 'Story > RCTView > RCTView > RCTView > RCTView',
       accessible: true,
-      state: {},
       kind: 'touchable',
       name: '',
       nativeChildren: ['ViewManagerAdapter_SymbolModule'],
@@ -31,7 +30,6 @@ describe('native-a11y: names and touch targets', () => {
       path: 'Story > RCTView > RCTView > RCTView > RCTView',
       accessible: true,
       label: 'Close',
-      state: {},
       kind: 'touchable',
       name: 'Close',
       frame: { x: 64, y: 87, width: 20, height: 20 },
@@ -42,7 +40,6 @@ describe('native-a11y: names and touch targets', () => {
       path: 'Story > RCTView > RCTView > RCTView',
       accessible: true,
       label: 'Settings',
-      state: {},
       hitSlop: { top: 12, left: 12, bottom: 12, right: 12 },
       kind: 'touchable',
       name: 'Settings',
@@ -54,7 +51,6 @@ describe('native-a11y: names and touch targets', () => {
       path: 'Story > RCTView > RCTView > RCTView',
       accessible: true,
       role: 'button',
-      state: {},
       kind: 'touchable',
       name: 'Big enough button',
       frame: { x: 40, y: 151, width: 310, height: 45 },
@@ -64,7 +60,6 @@ describe('native-a11y: names and touch targets', () => {
       hostType: 'RCTView',
       path: 'Story > RCTView > RCTView > RCTView',
       accessible: true,
-      state: {},
       kind: 'touchable',
       name: '',
       frame: { x: 40, y: 208, width: 48, height: 48 },
@@ -75,7 +70,6 @@ describe('native-a11y: names and touch targets', () => {
       path: 'Story > RCTView > RCTView > RCTView',
       hidden: true,
       accessible: true,
-      state: {},
       kind: 'touchable',
       name: '',
       frame: { x: 40, y: 268, width: 48, height: 48 },
@@ -263,9 +257,11 @@ describe('native-a11y: names and touch targets', () => {
     assert.equal(ios.violations[0]?.impact, 'minor');
     assert.match(ios.violations[0]?.nodes[0]?.failureSummary ?? '', /^Touch area 342×24 pt, under the 44×44 pt platform minimum/);
     assert.deepEqual(checkNativeA11y(tree([el(46, 46)]), img, { scale: SCALE }).violations, []);
-    assert.deepEqual(ids(checkNativeA11y(tree([el(46, 46)], 'android'), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
+    assert.deepEqual(ids(checkNativeA11y(tree([el(46, 46)]), img, { scale: SCALE, platformTarget: 'android' }).violations), [
+      'native-target-size-hig:1',
+    ]);
     // As React Native on Android measures 48 dp, depending on where it is.
-    assert.deepEqual(checkNativeA11y(tree([el(48, 47.999969482421875)], 'android'), img, { scale: SCALE }).violations, []);
+    assert.deepEqual(checkNativeA11y(tree([el(48, 47.999969482421875)]), img, { scale: SCALE, platformTarget: 'android' }).violations, []);
     // Two of 20 dp whose centers are 24 dp apart, and one whose center is 12 dp from the edge of another, are far enough apart.
     for (const [first, second] of [
       [
@@ -278,7 +274,11 @@ describe('native-a11y: names and touch targets', () => {
       ],
     ] as const) {
       const near = [first, second].map((at, i): NativeElement => ({ ...el(48, 48), id: `n${i}`, frame: { x: 0, width: 48, ...at } }));
-      assert.ok(!checkNativeA11y(tree(near, 'android'), img, { scale: SCALE }).violations.some((rule) => rule.id === 'native-target-size'));
+      assert.ok(
+        !checkNativeA11y(tree(near), img, { scale: SCALE, platformTarget: 'android' }).violations.some(
+          (rule) => rule.id === 'native-target-size',
+        ),
+      );
     }
     // A lone 20×20 target meets WCAG's spacing exception: only the platform minimum is reported.
     assert.deepEqual(ids(checkNativeA11y(tree([el(20, 20), el(100, 100, 200)]), img, { scale: SCALE }).violations), [

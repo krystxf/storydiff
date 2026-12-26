@@ -67,8 +67,6 @@ type NativeA11yProps = {
    */
   nativeChildren?: string[];
   role?: string;
-  hint?: string;
-  state?: Record<string, unknown>;
   hitSlop?: Insets;
 };
 
@@ -95,7 +93,6 @@ export type NativeElement = NativeTextElement | NativeTouchableElement | NativeI
 
 export type NativeTree = {
   source: 'rn-fiber-probe';
-  platform: string;
   storyId: string;
   /** The size of the app's root view, in points: the screenshot's width over it is its scale. */
   window?: { width: number; height: number };
@@ -111,7 +108,7 @@ export type CheckOptions = {
   scale: number;
   /** Where the app's coordinates start on the screenshot, in points (default 0, 0). */
   origin?: { x: number; y: number };
-  /** Touch target guideline: Apple HIG (44 pt) or Material (48 dp). Default from tree.platform. */
+  /** Touch target guideline: Apple HIG (44 pt) or Material (48 dp). Default ios. */
   platformTarget?: 'ios' | 'android';
 };
 
