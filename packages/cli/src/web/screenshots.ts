@@ -32,13 +32,7 @@ export const ensureBrowser = Effect.fnUntraced(function* (settings: ForCommands)
  */
 export const captureStories = Effect.fnUntraced(function* (
   settings: Settings,
-  {
-    staticPath,
-    out,
-    side,
-    checkout,
-    isBase = false,
-  }: { staticPath: string; out: string; side: string; checkout: string; isBase?: boolean },
+  { staticPath, out, side, checkout, isBase }: { staticPath: string; out: string; side: string; checkout: string; isBase?: boolean },
   warnings: string[],
 ) {
   yield* resetFolder(out);
