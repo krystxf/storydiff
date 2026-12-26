@@ -14,6 +14,7 @@ import { setListOpen, setMode } from '../src/stores/viewSwitches.ts';
 
 const capture = (name: string, theme: string, status: Item['status']): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
+  id: `ui-${name.toLowerCase()}`,
   title: 'UI',
   name,
   theme,

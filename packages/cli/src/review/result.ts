@@ -13,8 +13,8 @@ const reviewItemSchema = Schema.Struct({
   title: Schema.String,
   name: Schema.String,
   theme: Schema.String,
-  /** The Storybook id of the story (a review.json from before 0.4 has none: it is read from the key). */
-  id: Schema.optionalKey(Schema.String),
+  /** The Storybook id of the story. */
+  id: Schema.String,
 });
 export type ReviewItem = typeof reviewItemSchema.Type;
 /** review.json, which html-report.ts writes. */
@@ -46,15 +46,12 @@ export type ReviewResult = {
   stories: StoryResults;
 };
 
-/** The story a capture belongs to: its Storybook id. */
-const storyId = (i: ReviewItem): string => i.id || (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
-
 /** The captures grouped by story, in the order the stories first appear. */
 export function groupStories(items: readonly ReviewItem[]): StoryReview[] {
   const stories = new Map<string, StoryReview>();
   for (const i of items) {
-    const id = storyId(i);
-    const story = stories.get(id) ?? { id, title: i.title, name: i.name, themes: [], items: [] };
+    const { id, title, name } = i;
+    const story = stories.get(id) ?? { id, title, name, themes: [], items: [] };
     story.items.push(i);
     if (!story.themes.includes(i.theme)) story.themes.push(i.theme);
     stories.set(id, story);
