@@ -42,6 +42,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.match(dev.read('emulator-args'), /^-no-window .*-no-snapshot .*-avd Pixel_9_API_36$/);
     assert.match(dev.read('adb'), /settings put global window_animation_scale 0\n/);
     assert.equal(dev.read('adb').match(/command clock -e hhmm 0941\n/g)?.length, 2, 'pinned for each side');
+    assert.match(dev.read('adb'), /send-disable-flag home recents [^]*send-disable-flag none /, 'without the gesture bar');
     assert.match(dev.read('adb'), /am start .*__expo_disable_onboarding=1/);
     const reversed = [...dev.read('adb').matchAll(/reverse tcp:(\d+) tcp:\1\n/g)].map((m) => m[1]);
     assert.equal(reversed.length, 4, 'the channel and Metro, for each side');
