@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # the action checks out the base commit
+          fetch-depth: 0 # the action builds the base commit
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -66,11 +66,11 @@ jobs:
         run: pnpm --filter storydiff-react-fixture deploy "$RUNNER_TEMP/fixture"
       - uses: ./
         with:
-          # A subshell, so the action's working directory stays put.
-          build-command: >-
-            (cd "$RUNNER_TEMP/fixture" &&
-            STORYBOOK_VARIANT="$([ "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA" ] && echo head || echo base)"
-            npx storybook build --output-dir "$GITHUB_WORKSPACE/storybook-static")
+          # It runs in the workspace for the head, and in a checkout of its own for the base.
+          args: >-
+            --build-command 'cd "$RUNNER_TEMP/fixture" &&
+            STORYBOOK_VARIANT="$([ "$OLDPWD" = "$GITHUB_WORKSPACE" ] && echo head || echo base)"
+            npx storybook build --output-dir "$OLDPWD/storybook-static"'
       - name: Verify what the action did
         id: verify
         env:

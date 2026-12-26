@@ -156,7 +156,7 @@ export type CaptureError = typeof captureErrorSchema.Type;
 
 /** What was captured, and on what: the CLI tells it to diff.ts, which adds it to the report. */
 export const captureInfoSchema = Schema.Struct({
-  /** Absent for a web Storybook that the action captured. */
+  /** Absent when diff.ts runs without the CLI, as for the website's sample report. */
   platform: Schema.optionalKey(platformSchema),
   devices: Schema.optionalKey(Schema.Array(captureDeviceSchema)),
   /** Why the stories have no accessibility results (a run on a device that could not check them). */

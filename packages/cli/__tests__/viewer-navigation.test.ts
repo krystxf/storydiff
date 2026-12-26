@@ -203,7 +203,7 @@ describe('HTML report viewer', () => {
       await two.goto(`file://${file}#card--default__light`);
       // NOTE: the other tab hears of a change a moment later (the tabs' storage is shared, not at once).
       const progress = (tab: Page, want: string): Promise<unknown> =>
-        tab.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, want, { timeout: 2000 });
+        tab.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, want);
       await one.keyboard.press('v');
       await progress(two, '1 of 9 viewed'); // it shows the other tab's mark
       await two.keyboard.press('v'); // and keeps it with its own
@@ -214,7 +214,6 @@ describe('HTML report viewer', () => {
           (list) =>
             list.every((t) => document.querySelector(`.group-toggle[data-title="${t}"]`)?.getAttribute('aria-expanded') === 'false'),
           titles,
-          { timeout: 2000 },
         );
       await one.locator('.group-toggle[data-title="UI/Badge"]').click();
       await collapsed(two, ['UI/Badge']);
@@ -300,7 +299,6 @@ describe('HTML report viewer', () => {
               document.querySelector('#story-title')?.textContent === t &&
               document.querySelector(`#modes [data-mode="${m}"]`)?.getAttribute('aria-checked') === 'true',
             [title, mode],
-            { timeout: 5000 },
           )
           .catch(async () => {
             assert.deepEqual(

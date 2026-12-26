@@ -40,7 +40,7 @@ const captureBase = Effect.fnUntraced(function* (settings: Settings, { place, ba
       'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
   });
   step(`Taking screenshots of ${shortBase}`);
-  yield* captureStories(settings, { staticPath: build, out: baseDir, side: `on ${shortBase}`, checkout: treeCwd }, warnings);
+  yield* captureStories(settings, { staticPath: build, out: baseDir, side: `on ${shortBase}`, checkout: treeCwd, isBase: true }, warnings);
   if (settings.args.review) yield* copyFolder(build, path.join(baseDir, 'storybook'));
   return isWhole;
 }, Effect.scoped);
@@ -68,7 +68,7 @@ export const captureWebSides = Effect.fnUntraced(function* (settings: Settings, 
   }
   const takeBase = Effect.fnUntraced(function* () {
     const isWhole = yield* captureBase(settings, sides, warnings);
-    const isCaptured = (yield* readManifest(baseDir)).every((m) => m.file && !m.unsettled);
+    const isCaptured = (yield* readManifest(baseDir)).every((m) => m.file && !m.error && !m.unsettled);
     if (!isCaptured)
       console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
     // For whoever wonders why a run did not reuse them.

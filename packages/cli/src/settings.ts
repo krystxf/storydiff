@@ -17,13 +17,6 @@ const badOption = (message: string): Failure => fail(`storydiff: ${message} See 
 
 export const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effect.mapError(attempt(read), (e) => badOption(e.message));
 
-/**
- * Both sides come from one machine and one browser, so unchanged stories match exactly, and a low
- * tolerance is safe. At pixelmatch's own 0.1 (still the web action's default) a box that goes from
- * white to #e5e5e5, or an outline button that loses its round corners, is unchanged.
- */
-const DEFAULT_THRESHOLD = 0.03;
-
 /** The options that not every kind of stories has. */
 const ONLY_FOR: [Valued, Platform[]][] = [
   ['build-command', ['web']],
@@ -45,11 +38,11 @@ const eitherOf = new Intl.ListFormat('en-GB', { type: 'disjunction' });
 /** What the options and the environment ask for. Fails on one that cannot be used. */
 export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options) {
   /** A number option from its flag, else its environment variable, else the default. */
-  const numberOption = (flag: Valued, envName: string, parse: typeof minDiffPixelsOf, fallback: number) => {
+  const numberOption = (flag: Valued, envName: string, parse: typeof minDiffPixelsOf) => {
     const given = args[flag];
     const isFromFlag = given !== undefined;
     return Effect.mapError(
-      attempt(() => String(parse(isFromFlag ? given : process.env[envName], isFromFlag ? `--${flag}` : envName, fallback))),
+      attempt(() => String(parse(isFromFlag ? given : process.env[envName], isFromFlag ? `--${flag}` : envName))),
       (e) => badOption(`${e.message}.`),
     );
   };
@@ -86,8 +79,8 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
     env: {
       ...process.env,
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
-      MIN_DIFF_PIXELS: yield* numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf, 20),
-      PIXELMATCH_THRESHOLD: yield* numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf, DEFAULT_THRESHOLD),
+      MIN_DIFF_PIXELS: yield* numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf),
+      PIXELMATCH_THRESHOLD: yield* numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf),
       STORYDIFF_IGNORE_STORY_NAMES: args['ignore-story-names'] ?? process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants',
     },
   };

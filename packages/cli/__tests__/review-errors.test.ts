@@ -121,4 +121,23 @@ describe('storydiff --review with a story that cannot be captured', () => {
       /\n\nOnly the base fails to show the story that could not be captured, so there is nothing to fix here: the review can pass once the base has the fix\.\n$/,
     );
   });
+
+  it('passes when a story that throws only on the base is approved, compared with its error screen', async () => {
+    const stories = path.join(app, 'stories.json');
+    fs.writeFileSync(stories, JSON.stringify(BASE.map((s) => (s.id === 'card--default' ? { ...s, throws: 'No theme' } : s))));
+    ok(gitIn(app)('commit', '-qam', 'a card that throws'));
+    fs.writeFileSync(stories, JSON.stringify(BASE));
+    const cli = await start('--review', '--json');
+    await openAt(cli.url, 'card--default__light');
+    // A screenshot of the whole page: the snapshot of a story that threw would be empty.
+    assert.equal(
+      await page.locator('#stage img.layer-before').evaluate((el) => (el instanceof HTMLImageElement ? el.naturalWidth : 0)),
+      2560,
+    );
+    await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
+    assert.equal(await cli.exited, 0, cli.err());
+    const { totals, errors, review } = JSON.parse(cli.out()) as JsonResult;
+    assert.deepEqual([totals.changed, errors, review.result], [2, [], 'approved']);
+  });
 });
