@@ -72,7 +72,7 @@ describe('merge-reports.ts', () => {
     assert.deepEqual(report.errors, [{ ...failed, id: 'ios__a--b', key: 'ios__a--b__light', title: 'ios/A' }]);
     assert.deepEqual(report.devices, [phone]);
     assert.deepEqual(report.a11yTotals, { stories: 1, violations: 3, new: 2 });
-    assert.equal(report.a11yNote, 'Not checked.');
+    assert.equal(report.a11yNote, 'android: Not checked. ios: Not checked.');
     assert.equal(report.platform, undefined, 'it has no platform of its own');
   });
 
