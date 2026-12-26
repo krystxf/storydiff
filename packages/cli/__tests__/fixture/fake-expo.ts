@@ -56,6 +56,8 @@ export type FakeScenario = {
   hasSharedHelper?: boolean;
   /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
   hasNoStatusBar?: boolean;
+  /** The device is gone when its status bar is to be pinned. */
+  isGone?: boolean;
   /** The test of the Android app never ends. */
   hasEndlessTest?: boolean;
   /** A test of the iOS app that takes no screenshots fails. */
@@ -124,6 +126,10 @@ const say = (text: string): void => void process.stdout.write(`${text}\n`);
 function shell(command: string): void {
   if (command.includes('sys.boot_completed')) return scenario.boot === 'never' ? hang() : undefined;
   if (command.includes('until dumpsys')) {
+    if (scenario.isGone) {
+      console.error('adb: device offline');
+      process.exit(1);
+    }
     fs.writeFileSync(file(scenario.hasNoStatusBar ? 'pinning-pid' : 'demo-mode'), String(process.pid));
     return scenario.hasNoStatusBar ? hang() : undefined;
   }
@@ -289,6 +295,7 @@ function app(): void {
 const [role, ...args] = process.argv.slice(2);
 if (role === 'app') app();
 else if (role === 'xcrun' && args[0] === 'simctl') simctl(args.slice(1));
+else if (role === 'xcrun' && args.at(-1) === '--show-sdk-version') say('26.5');
 else if (role === 'adb') adb(args);
 else if (role === 'emulator') emulator(args);
 else if (role === 'xcodebuild') xcodebuild(args);

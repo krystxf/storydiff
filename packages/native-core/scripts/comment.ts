@@ -3,7 +3,7 @@
 import { a11yBlocks, a11yLine } from './comment-a11y.ts';
 import { literal, num, oneLine, plain, url } from './markdown.ts';
 import { isPlatform, PLATFORM_LABEL, type Flavor, type Platform } from './platforms.ts';
-import type { CheckedError, CheckedItem, CheckedReport } from './report-check.ts';
+import { quoted, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 import { markers, paginate } from './report-comments.ts';
 
 /** At most this many lines, and characters, of approval lines to copy in the first comment. */
@@ -140,7 +140,7 @@ function storyBlocks(stories: Stories, flavor: Flavor, opts: RenderOptions): str
   const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
   const imgOf = (i: CheckedItem, which: 'before' | 'after' | 'diff', w?: number): string => {
     const file = i.images?.[which];
-    if (file === undefined) throw new Error(`report.json: ${JSON.stringify(i.key).slice(0, 80)} has no image "${which}"`); // parseReport() refuses it
+    if (file === undefined) throw new Error(`report.json: ${quoted(i.key).slice(0, 80)} has no image "${which}"`); // parseReport() refuses it
     return img(file, w);
   };
   const tableRow = (i: CheckedItem): string =>

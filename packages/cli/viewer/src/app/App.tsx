@@ -43,7 +43,8 @@ const formatHash = (state: ViewerState): string => {
 };
 
 const selectApp = (state: ViewerState) => ({
-  hash: formatHash(state),
+  // NOTE: while the page leaves, its address has the decisions, for Back. When it stays, the link is written again.
+  hash: state.isLeaving ? '' : formatHash(state),
   hasStory: !!state.key,
   hasFoot: selectHasFoot(state),
   isA11yOpen: state.isA11yOpen && !!state.key,

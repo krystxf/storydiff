@@ -65,13 +65,13 @@ export const lookOf = (key: string, screenshot: Buffer): string =>
  * job gets report.json alone, so the look must travel in it. Returns how many it added.
  */
 function addLooks(report: CheckedReport, dir: string): number {
+  // Only names that are in the folder are opened: the error for another one would print it as it is.
+  const files = new Set(fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isFile() ? [f.name] : [])));
   let added = 0;
   for (const i of report.items) {
     const file = i.images?.after;
-    if (i.status !== 'changed' || hasLook(i) || !file || path.basename(file) !== file) continue;
-    const screenshot = path.join(dir, file);
-    if (!fs.lstatSync(screenshot, { throwIfNoEntry: false })?.isFile()) continue;
-    i.look = lookOf(i.key, fs.readFileSync(screenshot));
+    if (i.status !== 'changed' || hasLook(i) || !file || !files.has(file)) continue;
+    i.look = lookOf(i.key, fs.readFileSync(path.join(dir, file)));
     added++;
   }
   return added;
@@ -111,7 +111,7 @@ const review = Effect.fnUntraced(function* (gh: GitHub, report: CheckedReport) {
   const own = reportComments(comments, me);
   const { baseRef, isPrivate } = yield* gh.pullRequest;
   const others = comments.filter((c) => !own.includes(c));
-  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
+  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report, others, baseRef) };
 });
 
 /** The build of the report's own HTML report; undefined when it has none, or an older version made it. */
@@ -144,7 +144,7 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
       `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
     );
   }
-  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(gh, report);
+  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report) } : yield* review(gh, report);
   const latestBuild = hasChanges(report) ? newestBuild(pull, report, own) : undefined;
   if (latestBuild) report.htmlReportUrl = latestBuild.url;
   const { body, state, description } = yield* attempt(() =>

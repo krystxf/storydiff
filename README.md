@@ -184,9 +184,10 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--cache-limit <MB>`          | `1000`                | Size of the base screenshots that are kept, for all worktrees together. The least recently used go first; those of the current run always stay.                                              |
 | `--clear-cache`               |                       | Remove the base screenshots that are kept, say how much that freed, and exit.                                                                                                                |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
+| `--no-html`                   |                       | Write `report.json`, the PNG screenshots and the snapshots, without the HTML report. Not with `--review`; `--json` then has no `report`.                                                     |
 | `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured. Not with `--review`, whose exit code says if they were approved.                                      |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
-| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
+| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only). Leave it out in a hook: two worktrees can run at the same time.                                                                              |
 | `--timeout <minutes>`         | `0`                   | With `--review`: exit 1 when this long has passed. `0` is no limit.                                                                                                                          |
 | `--clear-approvals`           |                       | Forget the saved approvals of this checkout and exit.                                                                                                                                        |
 | `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
@@ -260,9 +261,9 @@ storydiff waits up to 15 seconds for a story to render, its play function includ
 for what it loads, and up to 15 more when it has not rendered by then. One that is still not ready is
 captured as it is, with a warning that says why. A story that only polls is not waited for that long.
 
-In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, and
-`Math.random()` gives the same numbers each time, so a story that shows either does not change by
-itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
+In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, the
+time zone is UTC, and `Math.random()` gives the same numbers each time, so a story that shows any of them
+does not change by itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
 real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
 
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
@@ -438,7 +439,8 @@ emulator or a phone (the Android SDK, and a JDK for Gradle; on macOS or Linux), 
 commit in a temporary git
 worktree, and opens the report. The branch argument, `--review`, `--json`, the approvals and
 [the device](#which-device) are as for React Native, except that an Android app runs on the emulator that
-runs, else the first virtual device, on macOS too.
+runs, else the first virtual device, on macOS too, and an iOS app only on a simulator whose iOS is not newer
+than the SDK of the selected Xcode.
 
 | Option              | Default                 | Description                                                                                                                                                                                          |
 | ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -709,8 +711,9 @@ Each changed story needs **at least one approval and no rejection from a code ow
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
   is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
   admin). A code owner needs write access too. Reviews of anyone else are shown but do not count, and
-  those of bots neither. With a `CODEOWNERS`, a story whose file storydiff did not find cannot be
-  approved: the comment says so.
+  those of bots neither. With a `CODEOWNERS`, a web story whose file storydiff did not find cannot
+  be approved: the comment says so. An iOS or Android app does not say which file a story is
+  in, so everyone with write access can approve its stories, whatever `CODEOWNERS` says.
 - **What a review covers:** the stories as they look in the report it was made in. It keeps counting
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
@@ -727,6 +730,8 @@ Each changed story needs **at least one approval and no rejection from a code ow
 - **The report must come from the same workflow file:** a review is checked against the report that a
   `pull_request` run of that file made for the pull request's latest commit. Keep both triggers in one
   file. When there is no such report, run the workflow again.
+- **The status belongs to the commit:** two open pull requests with the same head commit share it, and
+  the run that ends last decides for both. Open the second one from a branch with a commit of its own.
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
     report cannot be downloaded or read (for example because another version of the action made it) or GitHub's API
@@ -751,8 +756,9 @@ Each changed story needs **at least one approval and no rejection from a code ow
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff` status alone.
 
-Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
-fails the job. That blocks too, and no review covers it: fix the cause or re-run the job.
+Added and removed stories never block, but a web pull request without any story fails the job. A
+story that cannot be captured, on the PR or on its base, fails the job too. That blocks, and no
+review covers it: fix the cause or re-run the job.
 A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
 skip it by adding its name to `ignore-story-names`.
 

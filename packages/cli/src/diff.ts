@@ -242,7 +242,13 @@ const compareCaptures = Effect.gen(function* () {
   const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
 
   const base = capturesOf(yield* readManifest(baseDir));
-  const head = capturesOf(yield* readManifest(headDir));
+  const headManifest = yield* readManifest(headDir);
+  // Every story would count as removed, which blocks nothing. The CLI stops before this.
+  if (!headManifest.length)
+    return yield* new Failure({
+      message: 'No stories found in the pull request: check the `stories` globs in .storybook/main and ignore-story-names.',
+    });
+  const head = capturesOf(headManifest);
   const keys = [...new Set([...base.captured.keys(), ...head.captured.keys(), ...base.failed.keys(), ...head.failed.keys()])].sort();
   const dirs = { base: baseDir, head: headDir, out: outDir };
   const items: ReportItem[] = [];

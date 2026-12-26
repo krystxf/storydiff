@@ -144,6 +144,8 @@ approve changes Components/HintRow › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **The status belongs to the commit:** two open pull requests with the same head commit share it, and
+  the run that ends last decides for both. Open the second one from a branch with a commit of its own.
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff-rn` status becomes `error` with the reason, also when it was green before, if the
     saved report cannot be found, fetched, unpacked or read (for example because another version of the

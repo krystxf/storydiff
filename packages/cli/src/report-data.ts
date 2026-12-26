@@ -28,8 +28,8 @@ const { a11y, ...result } = reportItemSchema.fields;
 /** One capture: a story in one theme, on one device. */
 const reportDataItemSchema = Schema.Struct({
   key: result.key,
-  /** The Storybook id of the story (reports from before 0.4 have none). */
-  id: Schema.optionalKey(Schema.String),
+  /** The Storybook id of the story. */
+  id: result.id,
   /** What the capture looks like, so that a mark or an approval ends when it changes. Absent for unchanged stories. */
   look: result.look,
   title: result.title,
@@ -85,6 +85,14 @@ export const reportDataSchema = Schema.Struct({
 });
 export type ReportData = typeof reportDataSchema.Type;
 
+const looks = Schema.Array(Schema.String);
+/** A decision on whole stories, by the looks of their captures, as the page posts it to /api/decide. null takes it back. */
+export const decideRequestSchema = Schema.Union([
+  Schema.Struct({ looks, decision: Schema.NullOr(Schema.Literal('approved')) }),
+  Schema.Struct({ looks, decision: Schema.Literal('rejected'), reason: Schema.String }),
+]);
+export type DecideRequest = typeof decideRequestSchema.Type;
+
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
 export const reviewStateSchema = Schema.Struct({
   /** Goes up with every change. Answers and events can arrive out of order: a state with a lower one is older. */
@@ -95,8 +103,6 @@ export const reviewStateSchema = Schema.Struct({
   rejected: Schema.Record(Schema.String, Schema.String),
   /** Looks approved before at other pixels: their story changed since it was approved. */
   changedSince: Schema.Array(Schema.String),
-  total: Schema.Finite,
-  remaining: Schema.Finite,
   /** How the review ended: everything approved, or the reviewer submitted. */
   ended: Schema.NullOr(Schema.Literals(['approved', 'submitted'])),
 });

@@ -5,6 +5,15 @@ import { getPad, getScrollGeometry, getThumb, type Axis, type Fit, type Point, t
 
 const AXES = ['x', 'y'] as const satisfies readonly Axis[];
 
+/** The page in a frame; null when it cannot be read. */
+export const getFrameDocument = (frame: HTMLIFrameElement): Document | null => {
+  try {
+    return frame.contentDocument;
+  } catch {
+    return null;
+  }
+};
+
 const getPanes = (stage: HTMLElement): HTMLElement[] => [...stage.querySelectorAll<HTMLElement>(':scope > .pane')];
 
 /** The first pane with the canvas in it (every pane has the same size), or null when no story is open. */
@@ -77,8 +86,8 @@ export const paintSwipe = (stage: HTMLElement, { at, zoom, canvas, split }: Swip
     divider.style.left = `${at.x + split * canvas.w * zoom}px`;
     divider.setAttribute('aria-valuenow', String(Math.round(split * 100)));
   }
-  const clip = divider ? `inset(0 0 0 ${split * canvas.w}px)` : '';
   stage.querySelectorAll<HTMLElement>('.layer-after, .layer-diff, .layer-alt, .layer-focus, .a11y-boxes').forEach((el) => {
-    el.style.clipPath = clip;
+    // NOTE: a live story's frame starts to the left of the canvas.
+    el.style.clipPath = divider ? `inset(0 0 0 ${split * canvas.w - el.offsetLeft}px)` : '';
   });
 };

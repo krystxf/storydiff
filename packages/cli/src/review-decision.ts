@@ -1,9 +1,9 @@
 // What the review blocks on a pull request decide: who said what about each changed story, whose word
 // counts, and the status. Pure, and without imports from npm or Node: the caller fetches everything.
 //
-// A story's path comes from the pull request's own build, so its author can claim another one. That
-// gains them nothing: they must themselves count for the claimed path. They may approve their own
-// stories where they count, as every writer always could.
+// A story's path and its platform come from the pull request's own build, and so do the screenshots. So
+// this trusts whoever can change that build: they can claim a path that they own themselves, or an app,
+// whose stories every writer can approve.
 //
 // A comment that someone else edited may have said anything before, about any story, a rejection too.
 // So what its author said earlier no longer counts, and every story they count for is blocked until they
@@ -26,9 +26,9 @@ type ChangedStory = {
    * The story's file from the repository's root, in its normal form: `apps/web/src/Button.stories.tsx`.
    * The caller brings it to that form (Storybook's importPath starts with `./`, and at the folder
    * Storybook runs in). With a CODEOWNERS, nobody can approve a story whose path has another form: a
-   * guess could name the wrong owners.
+   * guess could name the wrong owners. null: the stories are of a kind that never says its file.
    */
-  file: string;
+  file: string | null;
 };
 
 export type ReviewComment = {
@@ -62,7 +62,7 @@ type ReviewInput<C extends ReviewComment> = {
 /**
  * Whose word counts for a story:
  * - `owners`: the users CODEOWNERS names for its file;
- * - `no-owners`: nobody owns the file, so everyone with write access;
+ * - `no-owners`: nobody owns the file, or it is null, so everyone with write access;
  * - `unresolved-owners`: only teams or email addresses own it, and the workflow's token cannot tell who
  *   they are, so everyone with write access as well;
  * - `owners-cannot-write`: nobody, because none of the users named for its file has write access.
@@ -130,11 +130,11 @@ const isBot = (login: string): boolean => /\[bot\]$/i.test(login);
 /** Who owns the story's file, and the rule that follows from it. Without CODEOWNERS (undefined) nobody owns
  *  any file, so none has to be known. */
 function ownershipOf(
-  file: string,
+  file: string | null,
   codeowners: Codeowners | undefined,
   canWrite: (login: string) => boolean,
 ): { rule: Rule; owners: Owners } {
-  if (!codeowners) return { rule: 'no-owners', owners: { users: [], teams: [], emails: [] } };
+  if (!codeowners || file === null) return { rule: 'no-owners', owners: { users: [], teams: [], emails: [] } };
   const { ownersOf } = codeowners;
   if (!isRepositoryPath(file)) return { rule: 'unusable-path', owners: { users: [], teams: [], emails: [] } };
   const { owners, unreadable } = ownersOf(file);
@@ -160,7 +160,7 @@ export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInpu
   const authors = comments
     .filter((comment) => !isBot(comment.login) && (isEditedByOther(comment) || read(comment.body).kind !== 'none'))
     .map(({ login }) => login);
-  const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).owners.users);
+  const owners = stories.flatMap(({ file }) => (file !== null && isRepositoryPath(file) ? ownersOf(file).owners.users : []));
   return [...new Map([...authors, ...owners].map((login) => [loginKey(login), login])).values()];
 }
 

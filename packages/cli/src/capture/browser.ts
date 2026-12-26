@@ -84,7 +84,7 @@ function pinDateAndRandom(start: string): void {
  */
 export const openPage = Effect.fnUntraced(function* (browser: Browser) {
   const context = yield* Effect.acquireRelease(
-    browserCall(() => browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' })),
+    browserCall(() => browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce', timezoneId: 'UTC' })),
     // Not when the run is stopped: the browser closes then, with all its pages.
     (opened) => (stopSignal() ? Effect.void : browserCall(() => opened.close()).pipe(Effect.timeout(CLOSE_TIMEOUT), Effect.ignore)),
     { interruptible: true }, // or the story's time limit could not end it

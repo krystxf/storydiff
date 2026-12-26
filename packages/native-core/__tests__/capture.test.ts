@@ -139,13 +139,14 @@ test('runLogged: says that a command which prints nothing still runs, and keeps 
     return yield* Fiber.join(running);
   }).pipe(Effect.provide([commands, TestClock.layer()]), run);
   assert.equal(code, 3);
-  assert.deepEqual(said, [
+  // Its output and its errors are two streams: either can come first.
+  assert.deepEqual(said.toSorted(), [
     '  [2m00s] still building… (0 lines of output so far)',
     '  [4m00s] still building… (0 lines of output so far)',
     '  [5m00s] compiled',
     '  [5m00s] no license',
   ]);
-  assert.equal(fs.readFileSync(logFile, 'utf8'), 'compiled \n\u001B[31mno license\u001B[0m\r\n');
+  assert.deepEqual(fs.readFileSync(logFile, 'utf8').split('\n').toSorted(), ['', '\u001B[31mno license\u001B[0m\r', 'compiled ']);
 });
 
 test('capture-head-and-base.sh: head, then base, then the checkout is restored', () => {

@@ -24,13 +24,17 @@ export const getFolders = (title: string | undefined): string[] => {
     .filter(Boolean);
   return parts.length ? parts : ['Stories'];
 };
+/** Whether a story is filed under a folder. */
+export const isInsideFolder = (title: string, path: readonly string[]): boolean => {
+  const own = getFolders(title);
+  return path.every((name, n) => own[n] === name);
+};
 
 /** What a story is captured in several of: the toolbar has a switch for each. */
 export type Axis = 'theme' | 'device';
 
 /** A story is captured once per theme and device: the story a capture belongs to. */
-export const getStoryId = (item: Item): string =>
-  item.id ?? (item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key);
+export const getStoryId = (item: Item): string => item.id;
 const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
 /** An unchanged story there is something to show of: rendered (web), or its screenshot (React Native). */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;

@@ -11,7 +11,7 @@ import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { lockFolder } from '../src/folder-lock.ts';
+import { lockOut } from '../src/folder-lock.ts';
 import { identityOf, takeLock, type Holder } from '../src/lock.ts';
 import { tempDir } from './helpers.ts';
 
@@ -130,7 +130,7 @@ describe('a lock', () => {
   /** The name of the lock for `folder`, whose files are in `tmp`. */
   const lockName = (folder: string): string => {
     const before = new Set(fs.readdirSync(tmp));
-    const mine = lockFolder(folder, { doing: '', onWait: () => assert.fail('nobody has it') }).pipe(
+    const mine = lockOut(folder, '').pipe(
       Effect.andThen(Effect.sync(() => fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-') && !before.has(f))!)),
     );
     return path.join(tmp, Effect.runSync(Effect.scoped(mine)).replace(`.${process.pid}.lock`, ''));
@@ -143,10 +143,10 @@ describe('a lock', () => {
     const doing = 'is building there';
     const file = leave(lockName(folder));
     fs.writeFileSync(file, JSON.stringify({ started: new Date().toISOString() })); // without a process to ask for at every look
-    const waited: Holder[] = [];
+    const said = t.mock.method(console, 'log', () => {});
     await run(
       Effect.gen(function* () {
-        const lock = lockFolder(folder, { doing, onWait: (holder) => waited.push(holder) });
+        const lock = lockOut(folder, doing);
         const waiting = yield* Effect.forkChild(Effect.flip(Effect.scoped(lock)));
         yield* TestClock.adjust('29 minutes');
         assert.equal(waiting.pollUnsafe(), undefined, 'it still waits');
@@ -156,14 +156,14 @@ describe('a lock', () => {
       }),
     );
     assert.deepEqual(
-      waited.map((holder) => holder.file),
-      [file],
+      said.mock.calls.map((call) => call.arguments),
+      [[`Another storydiff run (pid ${other.pid}) ${doing}: waiting for that, 30 minutes at most (lock file: ${file}).`]],
     );
 
     // Two that start together can both step back once: nobody builds, so there is nothing to say.
     await run(
       Effect.gen(function* () {
-        const lock = lockFolder(folder, { doing, onWait: () => assert.fail('said that it waits') });
+        const lock = lockOut(folder, doing);
         const waiting = yield* Effect.forkChild(Effect.scoped(lock));
         yield* TestClock.adjust('150 millis');
         fs.rmSync(file);
@@ -171,6 +171,7 @@ describe('a lock', () => {
         yield* Fiber.join(waiting);
       }),
     );
+    assert.equal(said.mock.callCount(), 1, 'nothing more is said');
   });
 
   it('is not said to be held by a run that only tries to have it', async (t) => {
@@ -178,9 +179,10 @@ describe('a lock', () => {
     const folder = path.join(tmp, 'tried');
     const name = lockName(folder);
     const identity = identityOf(other.pid!);
+    const said = t.mock.method(console, 'log', () => {});
     await run(
       Effect.gen(function* () {
-        const lock = lockFolder(folder, { doing: 'is building there', onWait: () => assert.fail('named a run that only tries') });
+        const lock = lockOut(folder, 'is building there');
         // Each try writes the file anew, with a new time.
         const write = (tries: number): string => leave(name, identity, new Date(Date.now() + tries));
         write(0);
@@ -194,5 +196,6 @@ describe('a lock', () => {
         yield* Fiber.join(waiting);
       }),
     );
+    assert.equal(said.mock.callCount(), 0, 'no run that only tries is named');
   });
 });
