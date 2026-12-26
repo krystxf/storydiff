@@ -47,7 +47,7 @@
     "packages/cli/__tests__/react": {},
     "packages/native-core": {
       // The CLI loads simulators.ts and android.ts by path.
-      "entry": ["scripts/{simulators,android,status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
+      "entry": ["scripts/{simulators,android}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
     "packages/typescript-config": {},

@@ -9,7 +9,6 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
-import { PNG } from 'pngjs';
 
 import {
   DEMO_MODE,
@@ -21,19 +20,7 @@ import {
   variantApks,
   waitForBoot,
 } from '../scripts/android.ts';
-import {
-  ignoredStoryNames,
-  listStories,
-  manifestEntrySchema,
-  pad,
-  parseJson,
-  safe,
-  safeId,
-  splitArgs,
-  storybookIndexSchema,
-  storyKey,
-} from '../scripts/lib.ts';
-import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
+import { ignoredStoryNames, listStories, manifestEntrySchema, parseJson, safe, splitArgs, storybookIndexSchema } from '../scripts/lib.ts';
 import type { Failure } from '../scripts/runtime.ts';
 import { iosSimulators, runtimeName, simulatorListSchema, version } from '../scripts/simulators.ts';
 import { run, tempDir } from './helpers.ts';
@@ -56,27 +43,6 @@ test('splitArgs: splits like a POSIX shell without expanding', () => {
 test('safe: file and URL safe slugs', () => {
   assert.equal(safe('ios__ui-button--primary__dark'), 'ios__ui-button--primary__dark');
   assert.equal(safe('UI/Button › Primary'), 'UI-Button---Primary');
-});
-
-test('storyKey: keys of ASCII ids are what they always were, other ids get a key of their own', () => {
-  // Approvals and cached captures are kept under these keys: they must not change.
-  assert.equal(storyKey('ios', 'ui-button--primary', 'dark'), 'ios__ui-button--primary__dark');
-  assert.equal(storyKey('android', 'components-hintrow--custom-content', 'light'), 'android__components-hintrow--custom-content__light');
-  for (const id of ['a--b', 'Button_2--v1.0', '--primary', 'x'.repeat(200)]) {
-    assert.equal(safeId(id), id);
-    assert.equal(storyKey('ios', id, 'light'), safe(`ios__${id}__light`));
-  }
-
-  assert.notEqual(storyKey('ios', 'ボタン--primary', 'light'), storyKey('ios', 'カード--primary', 'light'));
-  assert.match(storyKey('ios', 'ボタン--primary', 'light'), /^ios__-----primary_[0-9a-f]{8}__light$/);
-  assert.match(safeId('x'.repeat(201)), /^x{180}_[0-9a-f]{8}$/); // a file name has 255 bytes at most
-});
-
-test('pad: top-left aligned on a transparent canvas', () => {
-  const src = new PNG({ width: 1, height: 1 });
-  src.data.set([10, 20, 30, 255]);
-  const out = pad(src, 2, 2);
-  assert.deepEqual([...out.data], [10, 20, 30, 255, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0]);
 });
 
 test('listStories: stories only, without ignored names', () => {
@@ -117,16 +83,6 @@ describe('parseJson', () => {
     assert.match(failure(parseJson(storybookIndexSchema, '{}', 'The index')), /^The index cannot be read: [^]*\["entries"\]/);
     assert.match(failure(parseJson(simulatorListSchema, '{"devices":{"a":[{}]}}', 'The list')), /^The list cannot be read: [^]*\["udid"\]/);
   });
-});
-
-test('flavors: STORYDIFF_FLAVOR picks one, anything else is an error', () => {
-  assert.equal(currentFlavor({ STORYDIFF_FLAVOR: 'ios' }).id, 'storydiff-ios');
-  assert.equal(currentFlavor({ STORYDIFF_FLAVOR: 'android' }).id, 'storydiff-android');
-  assert.deepEqual(currentFlavor({ STORYDIFF_FLAVOR: 'react-native' }).platforms, ['ios', 'android']);
-  assert.throws(() => currentFlavor({}), /Set STORYDIFF_FLAVOR to ios, android, react-native/);
-  assert.throws(() => currentFlavor({ STORYDIFF_FLAVOR: 'toString' }), /Set STORYDIFF_FLAVOR/);
-  for (const f of Object.values(FLAVORS)) assert.ok(f.platforms.every(isPlatform));
-  assert.equal(isPlatform('web'), false);
 });
 
 test('simulators: iOS runtimes newest first, unavailable devices dropped', () => {

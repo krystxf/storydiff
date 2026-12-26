@@ -10,7 +10,7 @@ import * as TestClock from 'effect/testing/TestClock';
 
 import { checkManifest, clearOutputs, findStoryImport, parseThemes, progress, runLogged, shellQuote } from '../scripts/capture-common.ts';
 import { fakeCommands } from './fake-commands.ts';
-import { png, run, tempDir, writeCapture } from './helpers.ts';
+import { run, tempDir } from './helpers.ts';
 
 test('parseThemes: light and dark only, default both', () => {
   assert.deepEqual(parseThemes(undefined), ['light', 'dark']);
@@ -71,7 +71,9 @@ async function check(dir: string, problems: string[] = []): Promise<{ problems: 
 
 test('checkManifest: a good capture', async () => {
   const dir = tempDir();
-  writeCapture(dir, 'android', [{ id: 'a--b', title: 'A', name: 'B', theme: 'light', png: png(2, 2, [0, 0, 0, 255]) }]);
+  fs.writeFileSync(path.join(dir, 'a.png'), '');
+  const shot = { id: 'a--b', title: 'A', name: 'B', platform: 'android', theme: 'light', file: 'a.png' };
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify([shot]));
   const r = await check(dir);
   assert.deepEqual(r.problems, []);
   assert.match(r.out, /^Captured 1\/1 Android screenshots \(themes: light\), 0 failed -> /);

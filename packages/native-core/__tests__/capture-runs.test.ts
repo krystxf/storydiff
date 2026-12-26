@@ -131,6 +131,12 @@ echo 'Testing failed:'; echo '	App.swift: no such module'; echo '** TEST FAILED 
     ]);
   });
 
+  it('stops with the usage line at an option without its value', () => {
+    const res = capture(iosApp(''), ['--scheme']);
+    assert.equal(res.code, 1);
+    assert.match(res.stderr.join('\n'), /'--scheme <value>' argument missing\nUsage: capture\.ts --device-id <udid> --out <dir>/);
+  });
+
   it('says that it needs Xcode where there is none', () => {
     const res = capture(iosApp(''));
     assert.equal(res.code, 1);

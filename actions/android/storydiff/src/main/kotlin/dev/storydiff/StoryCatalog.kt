@@ -52,7 +52,7 @@ class StoryEntry(
     val name: String get() = story.name
 }
 
-/** Storybook's story ids, shared with the web, iOS and React Native actions. */
+/** Storybook's story ids, shared with the web, iOS and React Native. */
 object StoryId {
     /**
      * The id of one part: lowercase, runs of anything but `[a-z0-9]` become `-`,

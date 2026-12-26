@@ -6,7 +6,7 @@ import * as Schema from 'effect/Schema';
 import { PNG } from 'pngjs';
 
 import { messageOf } from './errors.ts';
-import { PLATFORMS, type Platform } from './platforms.ts';
+import { PLATFORMS } from './platforms.ts';
 import { attempt, Failure } from './runtime.ts';
 
 export * from './platforms.ts';
@@ -30,14 +30,12 @@ const a11yRuleSchema = Schema.Struct({
   /** A rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
   allTargets: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-export type A11yRule = typeof a11yRuleSchema.Type;
 
 const a11yResultsSchema = Schema.Struct({
   violations: Schema.Array(a11yRuleSchema),
   /** Needs review: the checks could not decide. */
   incomplete: Schema.Array(a11yRuleSchema),
 });
-type A11yResults = typeof a11yResultsSchema.Type;
 
 const storyFields = { id: Schema.String, title: Schema.String, name: Schema.String };
 export type Story = Schema.Struct<typeof storyFields>['Type'];
@@ -59,69 +57,6 @@ export const manifestEntrySchema = Schema.Struct({
   a11y: Schema.optionalKey(a11yResultsSchema),
 });
 export type ManifestEntry = typeof manifestEntrySchema.Type;
-
-export type A11yTotals = {
-  /** Screenshots (a story on a platform, in a theme) with at least one violation. */
-  stories: number;
-  /** Violating elements. */
-  violations: number;
-  /** Violating elements the base did not have. */
-  new: number;
-};
-
-type DiffImages = {
-  before?: string;
-  after?: string;
-  diff?: string;
-};
-
-export type DiffStatus = 'changed' | 'added' | 'removed' | 'unchanged';
-
-export type ReportItem = {
-  platform: Platform;
-  theme: string;
-  key: string;
-  status: DiffStatus;
-  /** react-native: the file that defines the story, as in packages/cli/src/report.ts. iOS and Android have none. */
-  file?: string | null;
-  diffPixels?: number;
-  ratio?: number;
-  sizeChanged?: boolean;
-  images?: DiffImages;
-  /**
-   * What a changed story looks like: a hash of its key and of its head screenshot's bytes (16 hex
-   * digits). An approval covers this look only.
-   */
-  look?: string;
-  a11y?: A11yResults & {
-    /** Ids of the violated rules with an element (rule + target) that the base did not have. */
-    newViolations: string[];
-    /** How many violating elements the base did not have. */
-    newNodes: number;
-  };
-} & Story;
-
-/** A story (on a platform, in one theme) whose capture failed on one side or both: it cannot be compared. */
-export type CaptureError = {
-  platform: Platform;
-  key: string;
-  theme: string;
-  side: 'base' | 'head' | 'both';
-  /** Why (the head's reason when both failed). */
-  error: string;
-} & Story;
-
-export type Report = {
-  imageUrls?: Record<string, string>;
-  totals: Record<DiffStatus, number>;
-  /** Present when any screenshot was checked for accessibility (react-native). */
-  a11yTotals?: A11yTotals;
-  items: ReportItem[];
-  /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
-  errors?: CaptureError[];
-  minPixels: number;
-  threshold: number;
-};
 
 const storybookIndexEntrySchema = Schema.Struct({
   ...storyFields,
@@ -183,27 +118,9 @@ export function encodePng({ width, height, data }: Pick<PNG, 'width' | 'height'>
   return PNG.sync.write(png);
 }
 
-/** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
-export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
-  const out = new PNG({ width: w, height: h });
-  for (let i = 0; i < out.data.length; i += 4) {
-    out.data[i] = fill[0];
-    out.data[i + 1] = fill[1];
-    out.data[i + 2] = fill[2];
-    out.data[i + 3] = fill[3];
-  }
-  const rows = Math.min(src.height, h);
-  const cols = Math.min(src.width, w);
-  for (let y = 0; y < rows; y++) {
-    const from = src.width * y * 4;
-    out.data.set(src.data.subarray(from, from + cols * 4), w * y * 4);
-  }
-  return out;
-}
-
 /**
  * The options a script was started with. An option it does not know, or one without its value, stops
- * it with `usage`. An empty value (an unset input of the action) stays ''.
+ * it with `usage`.
  */
 export const scriptArgs = <T extends ParseArgsOptionsConfig>(options: T, usage: string) =>
   Effect.try({

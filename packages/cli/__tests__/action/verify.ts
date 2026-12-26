@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// Checks what the web action left behind after running on the React fixture in a pull request:
+// Checks what the action left behind after running on the React fixture in a pull request:
 // the report, the HTML report artifact, the sticky comment and the status.
 // Run by .github/workflows/self-test.yml after `uses: ./`.
 //
