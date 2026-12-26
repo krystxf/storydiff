@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import { BROKEN_REPORTS } from '../../cli/__tests__/reports.ts';
 import type { Report } from '../scripts/lib.ts';
 import { dir, evaluate, gh, item, LOOK_A, LOOK_B, reportOf } from './evaluate-api.ts';
-import { BROKEN_REPORTS } from './reports.ts';
 
 describe('evaluate.ts against the API', () => {
   it('fails on a story that could not be captured, and an approval written meanwhile does not cover it', async () => {

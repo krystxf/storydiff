@@ -8,12 +8,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import { readLatestBuild } from '../src/latest-build.ts';
 import type { Report } from '../src/report.ts';
 import type { ReviewData } from '../src/review-data.ts';
 import { entry, item, pullRequest, reportOf, type Item } from './evaluate.ts';
 import { run } from './github.ts';
+import { BROKEN_REPORTS } from './reports.ts';
 
 const GITHUB = { server: 'https://github.com', repository: 'o/r' };
 

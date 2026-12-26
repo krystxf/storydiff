@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { BROKEN_REPORTS, GOOD_REPORTS } from '../../cli/__tests__/reports.ts';
 import { isRepositoryPath, parseReport } from '../scripts/report-check.ts';
-import { BROKEN_REPORTS, GOOD_REPORTS } from './reports.ts';
 
 describe('isRepositoryPath', () => {
   it('takes any name that git can list, up to the longest path there is', () => {

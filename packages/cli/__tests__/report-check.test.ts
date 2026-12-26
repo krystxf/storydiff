@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { BROKEN_REPORTS, GOOD_REPORTS } from '../../native-core/__tests__/reports.ts';
 import { isRepositoryPath, parseReport, quoted } from '../src/report-check.ts';
+import { BROKEN_REPORTS, GOOD_REPORTS } from './reports.ts';
 
 describe('isRepositoryPath', () => {
   it('takes any name that git can list, up to the longest path there is', () => {
