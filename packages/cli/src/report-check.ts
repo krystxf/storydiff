@@ -53,9 +53,12 @@ const MAX_PATH = 4096;
 export const isRepositoryPath = (value: string): boolean =>
   value.length <= MAX_PATH && !/[\\\p{Cc}]/u.test(value) && !value.split('/').some((name) => ['', '.', '..'].includes(name));
 
+/** Text of a report for the log, where a line that starts with ::, or ##[ anywhere, is a command to GitHub. */
+export const quoted = (value: unknown): string => JSON.stringify(value).replaceAll('##[', String.raw`##\u005b`);
+
 function wrong(field: string, value: unknown, expected: string): never {
   // toWellFormed(): the cut can leave half an emoji.
-  const found = value === undefined ? 'missing' : JSON.stringify(value).slice(0, 40).toWellFormed();
+  const found = value === undefined ? 'missing' : quoted(value).slice(0, 40).toWellFormed();
   throw new Error(`report.json: ${field} is ${found}, expected ${expected}`);
 }
 
