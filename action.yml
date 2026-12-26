@@ -6,6 +6,12 @@ branding:
   color: 'purple'
 
 inputs:
+  platform:
+    description: 'web, react-native, ios or android. React Native stories are captured on an iPhone simulator on a macOS runner, and on an Android emulator on a Linux one.'
+    default: web
+  working-directory:
+    description: 'Folder of the Storybook or the app, from the root of the repository.'
+    default: .
   args:
     description: 'Options of the storydiff CLI, written as in a shell: --build-command "pnpm build-storybook" --themes light. The README lists them.'
     default: ''
@@ -23,31 +29,72 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Building Storybook and taking screenshots…"
+      run: node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Taking screenshots of the stories…"
 
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
       env:
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # postinstall skips; we install just chromium next
+        PLATFORM: ${{ inputs.platform }}
       # Only the CLI package's runtime dependencies (packages/cli), from the lockfile: not the
       # website's or the repository's tooling. They go to packages/cli/node_modules, where the
       # scripts find them.
       run: |
         cd "${{ github.action_path }}/packages"
-        bash native-core/scripts/install.sh --prod --filter storydiff-cli
-        cd cli && bash src/install-chromium.sh
+        if [ "$PLATFORM" = web ]; then
+          bash native-core/scripts/install.sh --prod --filter storydiff-cli
+          cd cli && bash src/install-chromium.sh
+        else # also what the capture scripts in actions/ import: native-core, and effect at the root
+          bash native-core/scripts/install.sh --prod --filter storydiff-cli --filter @storydiff/native-core --filter storydiff-monorepo
+        fi
+
+    # Android stories need an emulator. A Linux runner has none, and lets only root use KVM, without which
+    # it is too slow. On a Mac the CLI starts a virtual device of the runner itself.
+    - name: Enable KVM
+      id: kvm
+      if: github.event_name == 'pull_request' && runner.os == 'Linux' && contains(fromJSON('["react-native", "android"]'), inputs.platform)
+      shell: bash
+      run: '[ -w /dev/kvm ] || sudo chmod 666 /dev/kvm'
 
     - name: Screenshot & diff
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && steps.kvm.outcome == 'skipped'
       shell: bash
       env:
         ARGS: ${{ inputs.args }}
+        PLATFORM: ${{ inputs.platform }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        NODE_OPTIONS: --disable-warning=ExperimentalWarning
       # exec, because GitHub sends the signals of a cancel only to the step's own process.
       run: |
         exec bash "${{ github.action_path }}/packages/cli/src/capture.sh"
+
+    - name: Screenshot & diff on an Android emulator
+      if: steps.kvm.outcome == 'success'
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+      env:
+        ARGS: ${{ inputs.args }}
+        PLATFORM: ${{ inputs.platform }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      with:
+        api-level: 35
+        target: google_apis
+        arch: x86_64
+        profile: pixel_7
+        avd-name: Pixel_7_API_35 # what the report calls the device
+        script: bash "${{ github.action_path }}/packages/cli/src/capture.sh"
+
+    - name: Upload the logs of the failed capture
+      if: failure() && github.event_name == 'pull_request' && inputs.platform != 'web'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: storydiff-logs-${{ inputs.platform }}-${{ runner.os }}
+        path: |
+          .storydiff/head
+          .storydiff/base
+        if-no-files-found: ignore
+        overwrite: true
 
     # A review names the look it is about; the job of a review gets report.json alone, so the look of
     # each changed story (a hash of its head screenshot) goes into it. Before the HTML report is built,

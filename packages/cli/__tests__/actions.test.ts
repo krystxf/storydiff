@@ -61,8 +61,8 @@ describe('the GitHub Actions', () => {
     return script;
   };
 
-  describe('the step that takes the web screenshots', () => {
-    const app = path.join(tmp, 'app');
+  describe('the steps that take the screenshots', () => {
+    const app = path.join(fs.realpathSync(tmp), 'app');
     const git = gitIn(app);
     before(() => {
       const scripts = path.join(app, 'action', 'packages', 'cli', 'src');
@@ -73,9 +73,9 @@ describe('the GitHub Actions', () => {
       git('commit', '-q', '--allow-empty', '-m', 'merge');
     });
     /** Runs the step with a CLI that only prints its options, and returns those. */
-    const argsOf = (ARGS: string, GITHUB_SHA: string): string[] => {
+    const argsOf = (ARGS: string, GITHUB_SHA: string, inputs = { PLATFORM: 'web', WORKING_DIRECTORY: '.' }): string[] => {
       const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
-      const env = { ...process.env, ARGS, GITHUB_SHA, BASE_SHA: 'base-of-the-event' };
+      const env = { ...process.env, ARGS, GITHUB_SHA, BASE_SHA: 'base-of-the-event', ...inputs };
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', step], { cwd: app, encoding: 'utf8', env });
       assert.equal(r.status, 0, r.stderr);
       const [pid, ...args] = r.stdout.trimEnd().split('\n');
@@ -84,7 +84,8 @@ describe('the GitHub Actions', () => {
     };
 
     it('runs the CLI with the options of the workflow, and its own last', () => {
-      const own = (base: string): string[] => `--platform web --base ${base} --out .storydiff --no-open --no-cache --no-html`.split(' ');
+      const own = (base: string, platform = 'web'): string[] =>
+        `--platform ${platform} --base ${base} --out ${app}/.storydiff --no-open --no-cache --no-html`.split(' ');
       // The base that GitHub merged the pull request into, which can be newer than the one of the event.
       assert.deepEqual(argsOf('', git('rev-parse', 'HEAD').stdout.trim()), own('HEAD^1'));
       // The workflow checked out something else than that merge.
@@ -92,6 +93,20 @@ describe('the GitHub Actions', () => {
       const args = argsOf(`--build-command '${build}'\n--themes light`, 'another');
       // The CLI takes the last of two: no option of the workflow replaces one of the action.
       assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
+      // As in a terminal, $PWD is the folder of the app. The report is where the next steps look for it.
+      fs.mkdirSync(path.join(app, 'apps', 'ios'), { recursive: true });
+      const ios = argsOf('--base-install "cp $PWD/a.plist ."', 'another', { PLATFORM: 'ios', WORKING_DIRECTORY: 'apps/ios' });
+      assert.deepEqual(ios, ['--base-install', `cp ${app}/apps/ios/a.plist .`, ...own('base-of-the-event', 'ios')]);
+    });
+
+    it('is given the same on an Android emulator', () => {
+      const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
+      const env = /^ {6}env:\n {8}ARGS: .*\n(?: {8}.*\n)+/gm;
+      const [plain, emulator, ...others] = source.match(env) ?? [];
+      assert.ok(plain);
+      assert.equal(emulator, plain);
+      assert.deepEqual(others, []);
+      assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
     });
 
     it('leaves nothing of an older run, which the next steps would take for this one', () => {
