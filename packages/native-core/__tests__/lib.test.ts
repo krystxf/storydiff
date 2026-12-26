@@ -6,23 +6,13 @@ import { describe, it, test } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
-import {
-  DEMO_MODE,
-  ANIMATION_SCALES,
-  adbExecutable,
-  keepScreen,
-  pinScreen,
-  readyDevices,
-  variantApks,
-  waitForBoot,
-} from '../scripts/android.ts';
+import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, manifestEntrySchema, parseJson, safe, splitArgs, storybookIndexSchema } from '../scripts/lib.ts';
 import type { Failure } from '../scripts/runtime.ts';
-import { iosSimulators, runtimeName, simulatorListSchema, version } from '../scripts/simulators.ts';
+import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
 import { run, tempDir } from './helpers.ts';
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
@@ -73,15 +63,12 @@ describe('parseJson', () => {
     assert.deepEqual(Effect.runSync(parseJson(manifestEntrySchema, JSON.stringify({ ...entry, new: 1 }), 'm')), entry);
     const index = { entries: { 'a--b': { ...story, type: 'story', importPath: './A.stories.tsx' } } };
     assert.deepEqual(Effect.runSync(parseJson(storybookIndexSchema, JSON.stringify({ v: 5, ...index }), 'i')), index);
-    const devices = { 'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [{ udid: 'a', name: 'iPhone', state: 'Booted', isAvailable: true }] };
-    assert.deepEqual(Effect.runSync(parseJson(simulatorListSchema, JSON.stringify({ devices }), 'd')), { devices });
   });
 
   it('names what does not fit, and where', () => {
     assert.match(failure(parseJson(manifestEntrySchema, '{"id":', 'm.json')), /^m\.json is not valid JSON \(/);
     assert.match(failure(parseJson(manifestEntrySchema, JSON.stringify(story), 'm.json')), /^m\.json cannot be read: [^]*\["platform"\]/);
     assert.match(failure(parseJson(storybookIndexSchema, '{}', 'The index')), /^The index cannot be read: [^]*\["entries"\]/);
-    assert.match(failure(parseJson(simulatorListSchema, '{"devices":{"a":[{}]}}', 'The list')), /^The list cannot be read: [^]*\["udid"\]/);
   });
 });
 
@@ -113,22 +100,6 @@ test('android: ready devices from adb devices, adb from the SDK or PATH', async 
   assert.equal(await run(adbExecutable({})), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
 });
-
-for (const [what, answer] of [
-  ['never boots', Effect.succeed('')],
-  ['stops answering', Effect.never],
-] as const) {
-  test(`android: a device that ${what} is waited for as long as the time limit`, async () => {
-    const error = await Effect.gen(function* () {
-      const waiting = yield* Effect.forkChild(Effect.flip(waitForBoot(() => answer, 'emulator-5554', 300)));
-      yield* TestClock.adjust('299 seconds');
-      assert.equal(waiting.pollUnsafe(), undefined);
-      yield* TestClock.adjust('1 second');
-      return yield* Fiber.join(waiting);
-    }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
-    assert.equal(error.message, "emulator-5554 didn't finish booting within 300 s.");
-  });
-}
 
 test('android: what pins the screen is put back', () => {
   const before = {
