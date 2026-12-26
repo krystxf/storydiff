@@ -111,9 +111,8 @@ describe('the GitHub Actions', () => {
       assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
     });
 
-    it('are one for each platform and runner, with the packages it needs, and its logs when it did not end well', () => {
-      const repo = path.resolve(import.meta.dirname, '../../..');
-      const source = fs.readFileSync(path.join(repo, 'action.yml'), 'utf8');
+    it('are one for each platform and runner, with its logs when it did not end well', () => {
+      const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
       const steps = source.split(/^ {4}- name: /m).slice(1);
       const plain = 'Screenshot & diff';
       const emulator = 'Screenshot & diff on an Android emulator';
@@ -170,7 +169,10 @@ describe('the GitHub Actions', () => {
       const work = path.relative(app, args[args.indexOf('--out') + 1] ?? '');
       const uploaded = /^ {8}path: \|\n((?: {10}.+\n)+)/m.exec(steps.find((step) => step.startsWith(logs)) ?? '')?.[1];
       assert.deepEqual(uploaded?.trim().split(/\s+/), [`${work}/head`, `${work}/base`]);
+    });
 
+    it('find the packages that the platform needs', () => {
+      const repo = path.resolve(import.meta.dirname, '../../..');
       for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
         const step = stepScript('action.yml', 'Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
         const env = { ...process.env, PLATFORM: platform };
