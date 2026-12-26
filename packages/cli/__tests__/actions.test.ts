@@ -1,15 +1,14 @@
 // The action.yml files and the sample workflows in the READMEs: what they call, which runs cancel each
-// other, and the shell steps, run with stand-ins for their commands. The "Screenshot & diff" step is in
-// action-checkout.test.ts.
+// other, and the shell steps, run with stand-ins for their commands.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 import vm from 'node:vm';
 
-import { tempDir } from './helpers.ts';
+import { gitIn, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-actions-');
 
@@ -61,6 +60,48 @@ describe('the GitHub Actions', () => {
     assert.ok(script, `${file} has the step ${name}`);
     return script;
   };
+
+  describe('the step that takes the web screenshots', () => {
+    const app = path.join(tmp, 'app');
+    const git = gitIn(app);
+    before(() => {
+      const scripts = path.join(app, 'action', 'packages', 'cli', 'src');
+      fs.mkdirSync(scripts, { recursive: true });
+      fs.copyFileSync(path.join(root, 'src', 'capture.sh'), path.join(scripts, 'capture.sh'));
+      fs.writeFileSync(path.join(scripts, 'cli.ts'), 'console.log([process.pid, ...process.argv.slice(2)].join(`\\n`))');
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'merge');
+    });
+    /** Runs the step with a CLI that only prints its options, and returns those. */
+    const argsOf = (ARGS: string, GITHUB_SHA: string): string[] => {
+      const step = stepScript('action.yml', 'Screenshot & diff').replace(/\$\{\{.+?\}\}/, path.join(app, 'action'));
+      const env = { ...process.env, ARGS, GITHUB_SHA, BASE_SHA: 'base-of-the-event' };
+      const r = spawnSync('bash', ['-eo', 'pipefail', '-c', step], { cwd: app, encoding: 'utf8', env });
+      assert.equal(r.status, 0, r.stderr);
+      const [pid, ...args] = r.stdout.trimEnd().split('\n');
+      assert.equal(pid, String(r.pid)); // GitHub stops this process, and no child of it
+      return args;
+    };
+
+    it('runs the CLI with the options of the workflow, and its own last', () => {
+      const own = (base: string): string[] => `--platform web --base ${base} --out .storydiff --no-open --no-cache --no-html`.split(' ');
+      // The base that GitHub merged the pull request into, which can be newer than the one of the event.
+      assert.deepEqual(argsOf('', git('rev-parse', 'HEAD').stdout.trim()), own('HEAD^1'));
+      // The workflow checked out something else than that merge.
+      const build = `cd "$PWD/web" && pnpm build`;
+      const args = argsOf(`--build-command '${build}'\n--themes light`, 'another');
+      // The CLI takes the last of two: no option of the workflow replaces one of the action.
+      assert.deepEqual(args, ['--build-command', build, '--themes', 'light', ...own('base-of-the-event')]);
+    });
+
+    it('leaves nothing of an older run, which the next steps would take for this one', () => {
+      const report = path.join(app, '.storydiff', 'out', 'report.json');
+      fs.mkdirSync(path.dirname(report), { recursive: true });
+      fs.writeFileSync(report, '{}');
+      argsOf('--help', 'another');
+      assert.ok(!fs.existsSync(path.dirname(report)));
+    });
+  });
 
   it('copy all that the React Native capture imports out of the workspace', () => {
     const runner = fs.mkdtempSync(path.join(tmp, 'copy-'));

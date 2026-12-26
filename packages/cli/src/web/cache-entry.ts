@@ -29,7 +29,7 @@ export const webCacheEntry = Effect.fnUntraced(function* (
     staticDir,
     themes,
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
-    a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
+    a11y: !args['no-a11y'],
     baseInstall: baseInstall || null,
     dependencies: baseInstall ? null : yield* installedDependencies(place),
     environment: yield* buildEnvironment(place),

@@ -6,27 +6,9 @@ branding:
   color: 'purple'
 
 inputs:
-  build-command:
-    description: 'Command that builds Storybook into static-dir (run for both head and base).'
-    default: 'npx storybook build'
-  static-dir:
-    description: 'Directory the build outputs to.'
-    default: 'storybook-static'
-  themes:
-    description: 'Comma-separated Storybook themes to capture (globals theme:<name>).'
-    default: 'light,dark'
-  min-diff-pixels:
-    description: 'Ignore diffs smaller than this many pixels: a whole number, 0 or more. Another value fails the run.'
-    default: '20'
-  pixelmatch-threshold:
-    description: 'Per-pixel color sensitivity, from 0 to 1. Another value fails the run.'
-    default: '0.1'
-  ignore-story-names:
-    description: 'Comma-separated, case-insensitive story-name substrings to skip (composite stories).'
-    default: 'All Variants'
-  a11y:
-    description: 'Run accessibility checks (axe-core) on every story and show them in the HTML report. Informational: never fails the check. Set to false to turn off.'
-    default: 'true'
+  args:
+    description: 'Options of the storydiff CLI, written as in a shell: --build-command "pnpm build-storybook" --themes light. The README lists them.'
+    default: ''
   github-token:
     description: 'Token with pull-requests:write, statuses:write, actions:read, contents:read. It also reads who edited a review, whether a reviewer has write access, and CODEOWNERS.'
     default: ${{ github.token }}
@@ -60,25 +42,12 @@ runs:
       if: github.event_name == 'pull_request'
       shell: bash
       env:
-        ACTION_PATH: ${{ github.action_path }}
-        BUILD_COMMAND: ${{ inputs.build-command }}
-        STATIC_DIR: ${{ inputs.static-dir }}
-        THEMES: ${{ inputs.themes }}
-        STORYDIFF_A11Y: ${{ inputs.a11y }}
+        ARGS: ${{ inputs.args }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
-        PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
-        STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      # The action can live in the workspace (uses: ./, as in this repository's self-test), where the
-      # checkout of the base swaps its scripts too, or removes them: run a copy from outside it.
       # exec, because GitHub sends the signals of a cancel only to the step's own process.
       run: |
-        SCRIPTS="$RUNNER_TEMP/storydiff-action"
-        rm -rf "$SCRIPTS" && mkdir -p "$SCRIPTS"
-        cp -R "$ACTION_PATH/packages/cli/src" "$ACTION_PATH/packages/cli/package.json" "$SCRIPTS/"
-        ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
-        exec bash "$SCRIPTS/src/capture-head-and-base.sh"
+        exec bash "${{ github.action_path }}/packages/cli/src/capture.sh"
 
     # A review names the look it is about; the job of a review gets report.json alone, so the look of
     # each changed story (a hash of its head screenshot) goes into it. Before the HTML report is built,
@@ -92,8 +61,7 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --record-looks
 
     # The HTML report inlines the report viewer, whose build (packages/cli/viewer into
-    # packages/cli/viewer-dist) is not in git: build it when this checkout has none. After the
-    # screenshots, when the base checkout can no longer swap the sources (uses: ./). Everything is
+    # packages/cli/viewer-dist) is not in git: build it when this checkout has none. Everything is
     # installed in the action's folder, from the lockfile; Vite is run directly, because `pnpm run` would
     # first check the install against the runner's own store. Like the report, it never blocks the check.
     # Interim: this step goes once the action runs the storydiff-cli package, which ships the viewer.

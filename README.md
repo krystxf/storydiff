@@ -96,10 +96,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         if: github.event_name == 'pull_request' # a review needs nothing of yours
-      - uses: krystxf/storydiff@v2
+      - uses: krystxf/storydiff@main
         with:
-          build-command: pnpm build-storybook
-          ignore-story-names: "All Variants" # optional; comma-separated, case-insensitive
+          args: >- # see Inputs
+            --build-command "pnpm build-storybook"
+            --base-install "pnpm install --frozen-lockfile"
 ```
 
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
@@ -110,7 +111,7 @@ The action supports one Storybook per repository: a second one shares the `story
 comment, and hides the changes of the first.
 
 > **On main, coming in v3.** The HTML report below and the [accessibility checks](#accessibility)
-> (the `a11y` input) are in the action on `main`, not in `@v2`: there, the comment and the status
+> are in the action on `main`, not in `@v2`: there, the comment and the status
 > are the whole result. To try them now, use `krystxf/storydiff@main` (pin a commit SHA rather than
 > `@main` in a workflow you rely on). The [CLI](#local-preview) makes the same report on your
 > machine today.
@@ -239,15 +240,14 @@ storydiff stops: it could lead to a folder of yours.
 
 A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
 to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
-reads those any more, and you can delete them. (The GitHub Actions of this repository keep no cache.)
+reads those any more, and you can delete them. (The GitHub Actions of this repository use no cache.)
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
-`--threshold` is stricter here than in the web action (`0.1`): both sides come from the same browser
-on the same machine, so unchanged stories match exactly. At `0.1` a white box that turns `#e5e5e5`
-counts as unchanged, and so do the corners of a button with a light border. Pass `--threshold 0.1` to
-compare as the action does.
+`--threshold` is stricter than the `0.1` of pixelmatch, which compares the pixels: both sides come from
+the same browser on the same machine, so unchanged stories match exactly. At `0.1` a white box that turns
+`#e5e5e5` counts as unchanged, and so do the corners of a button with a light border.
 
 When the base commit does not have this folder, or has no Storybook in it yet, there is nothing to
 compare with: storydiff says so and shows every story as added.
@@ -757,10 +757,10 @@ Each changed story needs **at least one approval and no rejection from a code ow
   you approve, and do not rely on the `storydiff` status alone.
 
 Added and removed stories never block, but a web pull request without any story fails the job. A
-story that cannot be captured, on the PR or on its base, fails the job too. That blocks, and no
-review covers it: fix the cause or re-run the job.
+story that throws or cannot be captured, on the PR or on its base, sets the status to `error`. That
+blocks, and no review covers it: fix the cause or re-run the job.
 A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
-skip it by adding its name to `ignore-story-names`.
+skip it by adding its name to `--ignore-story-names`.
 
 ## Accessibility
 
@@ -771,7 +771,7 @@ Every story is also checked with [axe-core](https://github.com/dequelabs/axe-cor
 
 The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment says how many are new.
 
-It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
+It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, pass `--no-a11y`.
 
 ### Accessibility of React Native stories
 
@@ -821,33 +821,38 @@ reason) say so rather than showing zero issues.
 
 ## Inputs
 
-| Input                  | Default               | Description                                                                                                                        |
-| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `build-command`        | `npx storybook build` | Builds Storybook into `static-dir` (run for head and base).                                                                        |
-| `static-dir`           | `storybook-static`    | Build output directory.                                                                                                            |
-| `themes`               | `light,dark`          | Comma-separated Storybook themes (`globals=theme:<name>`).                                                                         |
-| `min-diff-pixels`      | `20`                  | Ignore diffs smaller than this many pixels (a whole number, 0 or more).                                                            |
-| `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                                                 |
-| `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                                                   |
-| `a11y`                 | `true`                | **On main, coming in v3.** Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
-| `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read.                                                            |
+| Input          | Default               | Description                                                             |
+| -------------- | --------------------- | ----------------------------------------------------------------------- |
+| `args`         |                       | Options of the CLI, written as in a shell.                              |
+| `github-token` | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read. |
+
+`args` takes these options of the [CLI](#local-preview), with the same defaults: `--build-command`,
+`--static-dir`, `--themes`, `--ignore-story-names`, `--min-diff-pixels`, `--threshold`, `--no-a11y` and
+`--base-install`.
+
+```yaml
+args: >-
+  --build-command 'pnpm codegen && pnpm build-storybook'
+  --themes light
+```
+
+The pull request is built in the workspace, and its base in a checkout of its own in a temporary folder:
+
+- Keep `--base-install`. Without it the base is built with the packages of the pull request: what an
+  upgraded dependency changes does not show, and a removed one can break the build of the base.
+- What earlier steps of the job generated or changed is only in the workspace, except `.env` files in the
+  root of the repository that git ignores. Do it in `--build-command`, or for the base in `--base-install`,
+  such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated story that the
+  base lacks shows as added, which blocks nothing.
+- Commands start in the folder to build. Write paths relative to it: with `$GITHUB_WORKSPACE` the base can
+  be built from the files of the pull request, and then no change is ever found. Put a command with a `$`
+  into single quotes: between double quotes it is filled in too early.
+- Commands run in `sh`. Join several with `&&`: on lines of their own, one that fails does not stop the
+  next.
+- A Storybook in a subfolder: `--build-command 'cd apps/web && pnpm build-storybook'
+  --static-dir apps/web/storybook-static`.
 
 ## Upgrading
-
-### The web action: `build-command` must write a new Storybook
-
-> **On main, coming in v3.**
-
-The action now deletes `index.json` in `static-dir` before it builds the head and before it builds
-the base, and fails when `build-command` does not write a new one. (Where it may not delete the
-file, because a build in Docker ran as root, the file needs a new date.) These setups need a change:
-
-- Turborepo or Nx caches the Storybook task without naming its folder in `outputs`: add the folder,
-  so that a cache hit writes the files.
-- Your built Storybook is committed and `build-command` does nothing: set it to
-  `git checkout -- <static-dir>`.
-- An earlier step builds your Storybook and `build-command` does nothing: run that build in
-  `build-command`. Until now the head was compared with itself, so no change was ever found.
 
 ### From v2: the native actions moved to `actions/`
 
@@ -869,7 +874,7 @@ at `ios/`, `android/` and `react-native/`, so existing workflows run as they did
 changes of v3. The native actions' inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, with an `a11y` input, in the web and React Native actions;
+- accessibility checks, in the web and React Native actions;
 - a new way to measure color differences, in every action and the CLI: the same screenshots and
   `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
 
@@ -897,7 +902,9 @@ the comment it makes (see [Approving / revoking](#approving--revoking)). To upgr
    only they can.
 3. Take `attachment-token` out of the workflow: the comment has no screenshots any more, the report has
    them. Delete the `STORYDIFF_ATTACHMENT_TOKEN` secret, unless one of the native actions uses it.
-4. Push to each open pull request. Its old report has no review, and approvals that were given as comments
+4. Write the other inputs as options in `args` (see [Inputs](#inputs)): `pixelmatch-threshold` is
+   `--threshold`, and the rest keep their names.
+5. Push to each open pull request. Its old report has no review, and approvals that were given as comments
    do not carry over.
 
 A change that nobody has reviewed now has the status `pending`, not `failure`. As a required check it
@@ -922,12 +929,6 @@ it asks GitHub's API, without a key, whether there is a newer report.
 - **Node ≥ 24** (or ≥ 22.19) in the caller — the action runs TypeScript scripts via Node's
   native type stripping.
 - **`fetch-depth: 0`** in `actions/checkout` so the base commit can be built.
-- Changes that earlier steps make to tracked files are in both builds and still there afterwards,
-  except in files that differ between the pull request and its base: git cannot keep those, so they
-  are dropped, before the base is built and again after it. The same goes for an untracked file that
-  the other commit has. If git still refuses the checkout, all changes to tracked files are dropped;
-  that is always so when one of the differing files was committed with CRLF line endings although
-  `.gitattributes` marks it as `text`. The run shows a warning that names the files.
 - The run of a review needs the GitHub CLI (`gh`) on the runner. GitHub's own runners have it.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before reviews take effect.

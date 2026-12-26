@@ -7,9 +7,8 @@
 // --checkout is a folder of the commit that was built (default: this one), where storyFiles() looks for
 // the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
-// not captured, with its message; without it (the action, where one story that is not captured fails
-// the whole job) the error screen is screenshotted like any other story, without the stack, and the log
-// has the message.
+// not captured, with its message; without it the error screen is screenshotted like any other story,
+// without the stack, and the log has the message.
 
 import path from 'node:path';
 
@@ -120,7 +119,7 @@ const readOptions = Effect.gen(function* () {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
+  const isA11yOn = !args['no-a11y'];
   const isErrorScreenFailure = Boolean(args['story-errors']);
   if (!staticDir || !outDir) return yield* new Failure({ message: USAGE });
   const themeProblem = themesProblem(args.themes);
