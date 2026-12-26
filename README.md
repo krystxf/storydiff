@@ -98,7 +98,9 @@ jobs:
         if: github.event_name == 'pull_request' # a review needs nothing of yours
       - uses: krystxf/storydiff@main
         with:
-          args: --build-command "pnpm build-storybook" # see Inputs
+          args: >- # see Inputs
+            --build-command "pnpm build-storybook"
+            --base-install "pnpm install --frozen-lockfile"
 ```
 
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
@@ -836,6 +838,8 @@ args: >-
 
 The pull request is built in the workspace, and its base in a checkout of its own in a temporary folder:
 
+- Keep `--base-install`. Without it the base is built with the packages of the pull request: what an
+  upgraded dependency changes does not show, and a removed one can break the build of the base.
 - What earlier steps of the job generated or changed is only in the workspace, except `.env` files in the
   root of the repository that git ignores. Do it in `--build-command`, or for the base in `--base-install`,
   such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated story that the
