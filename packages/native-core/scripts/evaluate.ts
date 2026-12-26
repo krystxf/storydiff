@@ -33,7 +33,7 @@ import { renderComment, type RenderOptions } from './comment.ts';
 import { messageOf } from './errors.ts';
 import { hasLook, looksBlocks, nextLooks, readLooks, startsLooks, withoutNewLooks } from './looks.ts';
 import { currentFlavor } from './platforms.ts';
-import { isRecord, parseReport } from './report-check.ts';
+import { isRecord, parseReport, quoted } from './report-check.ts';
 import { ghCommentSchema, markers, reportComments, reportPart, type GhComment } from './report-comments.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { API, send } from './status.ts';
@@ -272,7 +272,7 @@ const decide = Effect.gen(function* () {
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
         if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+        if (!isDryRun) throw new Error(`Missing attachment URL: ${quoted(f)}`);
         return f;
       },
     }),
