@@ -55,7 +55,7 @@ export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemU
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
  * dialogs, and a status bar with a fixed clock (9:41), full battery and signal, and no notifications.
- * It does not end before the status bar runs: the caller sets the limit.
+ * From Android 12 on it does not end before the status bar runs: the caller sets the limit.
  */
 export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
   // No crash or "isn't responding" dialogs, which a slow start of the status bar can bring too. On a slow
