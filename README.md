@@ -174,7 +174,7 @@ steps: # checkout, pnpm, Node.js and pnpm install as in the Quickstart, then:
 ```yaml
 runs-on: ${{ github.event_name == 'pull_request' && 'xcode-27' || 'ubuntu-latest' }}
 timeout-minutes: 90
-steps: # checkout and Node.js as in the Quickstart, then:
+steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   - uses: krystxf/storydiff@main
     with:
       platform: ios
@@ -187,7 +187,7 @@ steps: # checkout and Node.js as in the Quickstart, then:
 ```yaml
 runs-on: ubuntu-latest
 timeout-minutes: 60
-steps: # checkout and Node.js as in the Quickstart, then:
+steps: # checkout and Node.js as in the Quickstart, without `cache: pnpm`, then:
   - uses: actions/setup-java@v6
     with: { distribution: temurin, java-version: 17 }
   - uses: krystxf/storydiff@main
@@ -197,9 +197,9 @@ steps: # checkout and Node.js as in the Quickstart, then:
       args: --test com.example.StorydiffTest
 ```
 
-- **What git does not have** is missing in the base: `Pods`, a project that XcodeGen or Tuist makes,
-  `google-services.json`. Make it with `--base-install`, which runs in the working directory of the base:
-  `--base-install "pod install"`.
+- **What git does not have** is missing in both checkouts: `Pods`, a project that XcodeGen or Tuist makes,
+  `google-services.json`. Make it for the pull request in a step before the action, and for the base with
+  `--base-install`, which runs only there, in the working directory: `--base-install "pod install"`.
 - **The version of Xcode** decides that of iOS. Choose another one with `DEVELOPER_DIR` in `env` of the job, such
   as `/Applications/Xcode_27.2.app/Contents/Developer`.
 - **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
