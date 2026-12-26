@@ -96,6 +96,8 @@ export type DiffImages = typeof diffImagesSchema.Type;
 export const reportItemSchema = Schema.Struct({
   ...story,
   key: Schema.String,
+  /** In a report of several jobs (merge-reports.ts), which has none of its own. */
+  platform: Schema.optionalKey(platformSchema),
   status: diffStatusSchema,
   /**
    * The file that defines the story, from the repository's root: `apps/web/src/Button.stories.tsx`. The

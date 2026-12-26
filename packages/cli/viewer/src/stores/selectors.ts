@@ -27,8 +27,9 @@ export const formatCapture = ({ theme, device }: Pick<Item, Axis>): string =>
 /** The captures that a decision about a story covers: "dark and light themes", and on which devices when there are several. */
 export const formatScope = (items: readonly Item[]): string => {
   const themes = getDistinct(items, 'theme');
+  const devices = getDistinct(items, 'device'); // none for a web story, which can be next to those of an app
   const text = `${formatList(themes)} theme${themes.length > 1 ? 's' : ''}`;
-  return getModel().devices.length > 1 ? `${text} on ${formatList(getDistinct(items, 'device'))}` : text;
+  return devices.length && getModel().devices.length > 1 ? `${text} on ${formatList(devices)}` : text;
 };
 /** What a decision covers in a story that changed everywhere. */
 export const formatEverywhere = (): string => `in every theme${getModel().devices.length > 1 ? ' and on every device' : ''}`;
@@ -36,7 +37,7 @@ export const formatEverywhere = (): string => `in every theme${getModel().device
 const formatWhich = (items: readonly Item[]): string => {
   const devices = getDistinct(items, 'device');
   return [
-    ...(devices.length < getModel().devices.length ? [devices.join(' + ')] : []),
+    ...(devices.length && devices.length < getModel().devices.length ? [devices.join(' + ')] : []),
     ...(getModel().themes.length > 1 ? [getDistinct(items, 'theme').join(' + ')] : []),
   ].join(' · ');
 };
