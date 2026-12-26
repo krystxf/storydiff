@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
+import * as TestClock from 'effect/testing/TestClock';
+
+import { DEMO_MODE, ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../src/native/android/adb.ts';
+import { runEffect, tempDir } from './helpers.ts';
+
+test('android: ready devices from adb devices, adb from the SDK or PATH', async () => {
+  const out =
+    'List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\nR58M\tunauthorized\n10.0.0.2:5555   device product:x\n\n';
+  assert.deepEqual(readyDevices(out), ['emulator-5554', '10.0.0.2:5555']);
+  assert.deepEqual(readyDevices('List of devices attached\n'), []);
+  assert.equal(await runEffect(adbExecutable({ ANDROID_HOME: '/nonexistent' })), 'adb');
+  assert.equal(await runEffect(adbExecutable({})), 'adb');
+  assert.equal(ANIMATION_SCALES.length, 3);
+});
+
+for (const [device, serial] of Object.entries({ 'a phone': 'R58M123', 'an emulator': 'emulator-5554' })) {
+  test(`android: what pins the screen of ${device} is put back`, () => {
+    const before = {
+      window_animation_scale: '1.0',
+      transition_animation_scale: '0.5',
+      animator_duration_scale: '1',
+      stay_on_while_plugged_in: '0',
+    };
+    const settings = new Map<string, string>(Object.entries(before));
+    let night = 'yes';
+    let isDemo = false;
+    let hasBar = true;
+    const shell = (command: string): string => {
+      const [program, ...args] = command.split(' ');
+      const [, , key = '', value = ''] = args;
+      if (command.startsWith('settings get')) return settings.get(key) ?? 'null';
+      if (command.startsWith('settings put')) settings.set(key, value);
+      if (command.startsWith('settings delete')) settings.delete(key);
+      if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
+      if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
+      if (command.includes(DEMO_MODE)) {
+        settings.set('sysui_demo_allowed', '1');
+        isDemo = true;
+      }
+      if (command.startsWith('cmd statusbar')) hasBar = key === 'none';
+      if (program === 'am' && args.includes('exit')) isDemo = false;
+      return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
+    };
+    const inShell = (command: string) => Effect.sync(() => shell(command));
+    const screen = Scope.makeUnsafe();
+    const byHand = Effect.runSync(Scope.provide(screen)(keepScreen(inShell, '/My SDK/adb', serial)));
+    const [, commands = ''] = new RegExp(`^"/My SDK/adb" -s ${serial} shell "([^"]*)"$`).exec(byHand) ?? [];
+    // What is printed for a run that is killed does the same.
+    for (const putBack of [() => commands.split('; ').forEach(shell), () => Effect.runSync(Scope.close(screen, Exit.void))]) {
+      Effect.runSync(pinScreen(inShell, serial, () => {}));
+      shell('cmd uimode night no');
+      assert.ok(isDemo);
+      assert.equal(hasBar, device === 'a phone');
+      assert.deepEqual(
+        ANIMATION_SCALES.map((key) => settings.get(key)),
+        ['0', '0', '0'],
+      );
+      putBack();
+      assert.deepEqual([Object.fromEntries(settings), night, isDemo, hasBar], [before, 'yes', false, true]);
+    }
+  });
+}
+
+test('android: an emulator that cannot hide its gesture bar is used with it', async () => {
+  const refuse = (command: string) => execFileSync('sh', ['-c', `cmd() { return 255; }\n${command}`], { encoding: 'utf8' });
+  const shell = (command: string) => Effect.sync(() => (command.startsWith('cmd statusbar') ? refuse(command) : ''));
+  await Effect.runPromise(pinScreen(shell, 'emulator-5554', () => {}));
+});
+
+/** What asking for demo mode prints on a device with these commands. */
+const askForDemoMode = async (device: string): Promise<string[]> => {
+  const loops: string[] = [];
+  const shell = (command: string) =>
+    Effect.sync(() => {
+      if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
+      return '';
+    });
+  await runEffect(pinScreen(shell, 'emulator-5554', () => {}));
+  return loops;
+};
+
+test('android: demo mode is asked for until the status bar has it, also when that misses the first writes of what allows it', async () => {
+  // As on Android 15, whose status bar has just started. Android does not announce a value that is there already.
+  const device = `
+    settings() { writes=$((writes + 1)); [ $writes -gt 2 ] && [ "$4" != "$stored" ] && isAllowed=true; stored=$4; }
+    am() { asked=$((asked + 1)); [ $asked -lt 5 ] || exit 1; [ -n "$isAllowed" ] && isDemo=true; }
+    dumpsys() { echo "isInDemoMode=\${isDemo:-false}"; }
+    getprop() { echo 35; }
+    sleep() { :; }`;
+  assert.deepEqual(await askForDemoMode(device), ['isInDemoMode=true\n']);
+});
+
+test('android: demo mode that is on already is allowed again, because the status bar ignores the clock without that', async () => {
+  assert.deepEqual(await askForDemoMode('settings() { echo "$4"; }; dumpsys() { echo isInDemoMode=true; }'), ['1\nisInDemoMode=true\n']);
+});
+
+test('android: demo mode is asked for once where the status bar does not say whether it has it', async () => {
+  const device = 'settings() { :; }; am() { echo asked; }; dumpsys() { :; }; getprop() { echo 30; }; sleep() { exit 1; }';
+  assert.deepEqual(await askForDemoMode(device), ['asked\n']);
+});
+
+test('android: a command that is stopped is run again, and one that fails keeps no other setting from being put back and is named', async (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  let ran: string[] = [];
+  const shell = (command: string) =>
+    Effect.suspend(() => {
+      ran.push(command);
+      if (command.endsWith('command exit')) return Effect.fail('offline');
+      const isFirst = ran.filter((other) => other === command).length === 1;
+      if (command === 'cmd uimode night no' && isFirst) return Effect.fail('SIGINT'); // a second Ctrl+C can reach adb while it starts
+      return Effect.succeed(command === 'cmd uimode night' ? 'Night mode: no' : '1');
+    });
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.andThen(
+        keepScreen(shell, String.raw`C:\sdk\adb.exe`, 'R58M123'),
+        Effect.sync(() => (ran = [])),
+      ),
+    ),
+  );
+  assert.deepEqual([ran.length, ran.at(-1)], [11, 'cmd uimode night no']);
+  assert.match(
+    String(said.mock.calls[0]?.arguments),
+    /could be put back.*\n {2}C:\\sdk\\adb\.exe -s R58M123 shell "am broadcast [^;]* -e command exit"$/,
+  );
+});
+
+test('android: a device that hangs while its settings are put back is not waited for', async () => {
+  let isHanging = false;
+  const shell = () => Effect.suspend(() => (isHanging ? Effect.never : Effect.succeed('1')));
+  const closing = Effect.scoped(
+    Effect.andThen(
+      keepScreen(shell, '/sdk/adb', 'R58M123'),
+      Effect.sync(() => (isHanging = true)),
+    ),
+  );
+  await Effect.gen(function* () {
+    const closed = yield* Effect.forkChild(closing);
+    yield* TestClock.adjust('2 minutes');
+    assert.ok(closed.pollUnsafe());
+  }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
+test('android: a device that hangs while its settings are read is not waited for', async () => {
+  const reading = Effect.scoped(keepScreen(() => Effect.never, '/sdk/adb', 'R58M123'));
+  await Effect.gen(function* () {
+    const stopped = yield* Effect.forkChild(Effect.timeoutOption(reading, '1 second'));
+    yield* TestClock.adjust('1 second');
+    assert.ok(stopped.pollUnsafe());
+  }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
+test('android: the APKs of a variant, with any number of flavor dimensions', async () => {
+  const root = tempDir('storydiff-apks-');
+  const build = (dir: string, variantName: string, apk: string): string => {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, dir, apk), '');
+    fs.writeFileSync(path.join(root, dir, 'output-metadata.json'), JSON.stringify({ variantName, elements: [{ outputFile: apk }] }));
+    return path.join(root, dir, apk);
+  };
+  const debug = build('debug', 'debug', 'app-debug.apk');
+  const app = build('freeProd/debug', 'freeProdDebug', 'app-free-prod-debug.apk');
+  const tests = build('androidTest/freeProd/debug', 'freeProdDebugAndroidTest', 'app-free-prod-debug-androidTest.apk');
+  assert.deepEqual(await runEffect(variantApks(root, 'debug')), [debug]);
+  assert.deepEqual(await runEffect(variantApks(root, 'freeProdDebug')), [app]);
+  assert.deepEqual(await runEffect(variantApks(root, 'freeProdDebugAndroidTest')), [tests]);
+  assert.deepEqual(await runEffect(variantApks(root, 'release')), []);
+  assert.deepEqual(await runEffect(variantApks(path.join(root, 'missing'), 'debug')), []);
+
+  fs.writeFileSync(path.join(root, 'debug/output-metadata.json'), '{"variantName":"debug","elements":[{}]}');
+  const error = await runEffect(Effect.flip(variantApks(root, 'debug')));
+  assert.match(error.message, /output-metadata\.json: [^]*\["outputFile"\]/);
+});

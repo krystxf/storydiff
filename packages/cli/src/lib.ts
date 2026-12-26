@@ -10,8 +10,6 @@ import { PNG } from 'pngjs';
 import { manifestSchema, type A11yNode, type A11yRule, type ReportItem } from './report.ts';
 import { attempt, Failure } from './runtime.ts';
 
-export type { CaptureError, DiffStatus } from './report.ts'; // for report-check.ts, which is the same file in native-core
-
 /** The target of every element that a rule found: `nodes` holds the first 20 only, and allTargets all of them when there are more. */
 export const elementTargets = (rule: A11yRule): A11yNode['target'][] =>
   rule.allTargets?.map((t) => (typeof t === 'string' ? [t] : t)) ?? rule.nodes.map((n) => n.target);
@@ -56,7 +54,7 @@ export const readManifest = (dir: string) => readJson(path.join(dir, 'manifest.j
 export const readVersion = (file: string) =>
   Effect.map(readJson(file, Schema.Struct({ version: Schema.String })), ({ version }) => version);
 
-const storybookIndexSchema = Schema.Struct({
+export const storybookIndexSchema = Schema.Struct({
   entries: Schema.Record(
     Schema.String,
     Schema.Struct({
@@ -69,23 +67,27 @@ const storybookIndexSchema = Schema.Struct({
     }),
   ),
 });
+export type StorybookIndex = typeof storybookIndexSchema.Type;
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.
-const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
+export const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
-/** Read Storybook's built index.json and return the playable (non-docs) stories, without those whose name is in `ignored`. */
-export const listStories = Effect.fnUntraced(function* (staticDir: string, ignored: string = IGNORE_STORY_NAMES) {
+/** The playable (non-docs) stories of a Storybook, without those whose name is in `ignored`. */
+export function storiesOf({ entries }: StorybookIndex, ignored: string = IGNORE_STORY_NAMES) {
   const names = ignored
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  const { entries } = yield* readJson(path.join(staticDir, 'index.json'), storybookIndexSchema);
   return Object.values(entries)
     .filter((e) => e.type === 'story')
     .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
     .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
-});
+}
+
+/** The stories of a built Storybook, from its index.json. */
+export const listStories = (staticDir: string, ignored?: string) =>
+  Effect.map(readJson(path.join(staticDir, 'index.json'), storybookIndexSchema), (index) => storiesOf(index, ignored));
 
 /** The last chunk of every PNG: a file that was cut short does not end with it. */
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');

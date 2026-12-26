@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 import * as Effect from 'effect/Effect';
 import type * as Schema from 'effect/Schema';
 
-import { listStories, readJson, readVersion } from '../src/lib.ts';
+import { listStories, readJson, readVersion, storiesOf } from '../src/lib.ts';
 import { reportDataSchema, reviewStateSchema } from '../src/report-data.ts';
 import { captureInfoSchema, manifestSchema, reportSchema, snapshotSchema } from '../src/report.ts';
 import { reviewListSchema } from '../src/review/result.ts';
@@ -125,6 +125,18 @@ describe('the files of a run', () => {
     fs.writeFileSync(pkg, '{"version":1}');
     await assert.rejects(Effect.runPromise(listStories(dir)), { message: `${index}: Missing key\n  at ["entries"]` });
     await assert.rejects(Effect.runPromise(readVersion(pkg)), { message: `${pkg}: Expected string\n  at ["version"]` });
+  });
+
+  it('lists the stories without the names to skip', () => {
+    const entries = {
+      a: { type: 'story', id: 'ui-button--primary', title: 'UI/Button', name: 'Primary' },
+      b: { type: 'docs', id: 'ui-button--docs', title: 'UI/Button', name: 'Docs' },
+      c: { type: 'story', id: 'ui-button--all-variants', title: 'UI/Button', name: 'All Variants' },
+    };
+    const ids = (ignored?: string) => storiesOf({ entries }, ignored).map(({ id }) => id);
+    assert.deepEqual(ids(), ['ui-button--primary']);
+    assert.deepEqual(ids(' primary ,'), ['ui-button--all-variants']);
+    assert.deepEqual(ids(''), ['ui-button--primary', 'ui-button--all-variants']);
   });
 
   it('html-report.ts --record-url adds the address, and keeps what other scripts wrote', () => {

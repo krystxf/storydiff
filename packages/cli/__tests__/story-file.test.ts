@@ -253,7 +253,7 @@ describe('the file in report.json', () => {
 
   it('changes no look, page or comment: a report without it gives the same', () => {
     assert.ok(report.items.some((i) => i.status === 'changed' && i.file));
-    /** The looks to approve, the page's data and the comment that the actions' scripts make of a report. */
+    /** The looks to approve, the page's data and the comment that the action's scripts make of a report. */
     const madeOf = (name: string, isWithFiles: boolean) => {
       const dir = path.join(tmp, name);
       fs.cpSync(out, dir, { recursive: true });

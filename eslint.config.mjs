@@ -24,7 +24,7 @@ export default defineConfig(
       parserOptions: {
         // Not projectService: it looks only in the nearest tsconfig.json, and the stories of
         // packages/ui are in that of apps/storybook.
-        project: ['{actions,apps,packages}/{*,cli/viewer}/tsconfig.json'],
+        project: ['{apps,packages}/{*,cli/viewer}/tsconfig.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },

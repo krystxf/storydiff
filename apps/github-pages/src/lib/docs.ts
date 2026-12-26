@@ -29,6 +29,7 @@ export type Doc = {
 };
 
 const CLI_SECTION = 'Local preview';
+const REACT_NATIVE_SECTION = 'React Native stories';
 
 export const docs = [
   {
@@ -38,7 +39,7 @@ export const docs = [
     summary: 'Any Storybook that builds to static files, screenshotted in Chromium.',
     dir: '',
     isPlatform: true,
-    without: [CLI_SECTION],
+    without: [CLI_SECTION, REACT_NATIVE_SECTION],
   },
   {
     slug: 'ios',
@@ -61,8 +62,9 @@ export const docs = [
     name: 'React Native',
     title: 'React Native Storybook',
     summary: 'React Native Storybook on an iOS simulator and an Android emulator.',
-    dir: 'actions/react-native',
+    dir: '',
     isPlatform: true,
+    only: REACT_NATIVE_SECTION,
   },
   {
     slug: 'cli',

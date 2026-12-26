@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-unsafe-assignment */
-// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, against a
+// The React Native capture script (src/native/react-native/capture.ts) for one pass, against a
 // fake Expo app on a fake simulator (fake-device.ts). The CLI around it is in native-ios.test.ts and
 // the native-android-*.test.ts files.
 
@@ -15,7 +15,7 @@ import { captureNative, nativeCaptureFailure, nativeOptions } from '../src/nativ
 import { fakeDevice, log, runNode, story, STORIES, type FakeDevice, type Scenario } from './fake-device.ts';
 import { isRunning, runEffect, type Result } from './helpers.ts';
 
-const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
+const capture = path.resolve(import.meta.dirname, '../src/native/react-native/capture.ts');
 
 type Pass = Result & {
   out: string;
@@ -257,7 +257,7 @@ describe('capturing React Native stories', { concurrency: 4 }, () => {
     assert.ok(!r.selected.includes(last.id) && !r.stderr.includes(last.id), 'the last story was not tried');
   });
 
-  it('cleans up when stopped, also when a second Ctrl+C comes while it does', async () => {
+  it('cleans up when stopped, whenever a signal comes', async () => {
     const dev = await fakeDevice({ crash: 'never' });
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark'); // the simulator's own
     const r = await runNode({
@@ -266,19 +266,16 @@ describe('capturing React Native stories', { concurrency: 4 }, () => {
       env: dev.env,
       detached: true,
       onSpawn({ pid = 0 }) {
-        // A terminal sends Ctrl+C to the commands that the script runs too, also to those that clean up.
-        const ctrlC = (): void => {
-          if (isRunning(pid)) process.kill(-pid, 'SIGINT');
-        };
+        // storydiff's one signal goes to the commands that the script runs too, and can come while it cleans up.
+        const isCapturing = (): boolean => fs.existsSync(path.join(dev.state, 'selections'));
+        const isPutBack = (): boolean => fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8') !== 'light';
         const poll = setInterval(() => {
-          if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
-          clearInterval(poll);
-          ctrlC();
-          setTimeout(ctrlC, 100);
-        }, 50);
+          if (!isRunning(-pid)) clearInterval(poll);
+          else if (isCapturing() && !isPutBack()) process.kill(-pid, 'SIGTERM');
+        }, 20);
       },
     });
-    assert.equal(r.status, 130, log(r));
+    assert.equal(r.status, 143, log(r));
     assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
     assert.ok(await isMetroGone(dev), 'Metro and its channel server are stopped');
   });
@@ -320,28 +317,8 @@ describe('capturing React Native stories', { concurrency: 4 }, () => {
       assert.equal(r.status, 1, log(r));
       assert.ok(r.stderr.startsWith(`${reason}\n`), r.stderr);
       assert.ok(r.stderr.endsWith('metro.log ---\nno such bundle\n\n'), r.stderr);
-      assert.doesNotMatch(r.stderr, /starting it again/, 'the capture opens the app itself here');
       assert.equal(r.manifest, null);
     }
-  });
-
-  it('starts a start command again that quit because the device was too slow to open the app', async () => {
-    const dev = await fakeDevice({ crash: 'never' });
-    const slow = `echo x >> starts; [ $(wc -l < starts) -gt 2 ] || { echo Operation timed out; exit 1; }`;
-    const start = `${slow}; xcrun simctl openurl FAKE-UDID exp://app; exec ${dev.env.STORYDIFF_START_COMMAND}`;
-    const r = await runNode({
-      args: captureArgs(dev, 'light'),
-      cwd: dev.dir,
-      env: { ...dev.env, STORYDIFF_APP_URL: '', STORYDIFF_START_COMMAND: start },
-    });
-    assert.equal(r.status, 0, log(r));
-    assert.equal(r.stderr.match(/^Operation timed out$/gm)?.length, 2, r.stderr);
-    assert.ok(fs.existsSync(path.join(dev.out, 'manifest.json')));
-
-    const broken = { STORYDIFF_APP_URL: '', STORYDIFF_START_COMMAND: 'echo x >> starts; exit 3' };
-    fs.rmSync(path.join(dev.app, 'starts'));
-    assert.equal((await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: { ...dev.env, ...broken } })).status, 1);
-    assert.equal(fs.readFileSync(path.join(dev.app, 'starts'), 'utf8'), 'x\n'.repeat(3), 'not for ever');
   });
 
   it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
@@ -382,7 +359,7 @@ describe('capturing React Native stories', { concurrency: 4 }, () => {
     for (const value of ['10m', 'ten', '0']) {
       const r = await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: { ...dev.env, STORYDIFF_READY_TIMEOUT: value } });
       assert.equal(r.status, 1, log(r));
-      assert.equal(r.stderr, `STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${value}".\n`);
+      assert.equal(r.stderr, `STORYDIFF_READY_TIMEOUT must be a number of seconds, like 600, not "${value}".\n`);
     }
     assert.ok(!fs.existsSync(path.join(dev.state, 'launches')), 'nothing was started');
   });

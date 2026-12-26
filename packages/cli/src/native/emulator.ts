@@ -12,7 +12,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import { outputFile } from '../processes.ts';
 import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
-import { loadAndroid } from './shared.ts';
+import { androidSdk, DEMO_MODE, keepScreen, pinScreen, readyDevices } from './android/adb.ts';
 import { lockDevice } from './simulator.ts';
 
 /** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
@@ -42,7 +42,7 @@ const missing = (home: string, name: string, file: string) =>
 
 /** The Android SDK of ANDROID_HOME or ANDROID_SDK_ROOT, else the one in the default folder. Fails when it has no adb. */
 export const findSdk = Effect.fnUntraced(function* () {
-  const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultSdk();
+  const home = androidSdk() || defaultSdk();
   const exe = process.platform === 'win32' ? '.exe' : '';
   const sdk: AndroidSdk = {
     home,
@@ -70,7 +70,6 @@ export type Emulators = {
 
 /** The Android virtual devices of this machine, and the phones connected to it. */
 export const listEmulators = Effect.fnUntraced(function* ({ home, adb, emulator }: AndroidSdk) {
-  const { readyDevices } = yield* loadAndroid;
   const running = new Map<string, string>();
   const phones = new Map<string, string>();
   const connected = yield* output(adb, ['devices']);
@@ -117,7 +116,6 @@ export type ReadyEmulator = {
  */
 export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone: string | undefined, log: (message: string) => void) {
   const sdk = yield* findSdk();
-  const { pinScreen, keepScreen, DEMO_MODE } = yield* loadAndroid;
   if (phone) yield* lockDevice(`phone-${phone.replace(/[^\w.-]/g, '-')}`, `The phone ${name}`);
   else yield* lockDevice(`emulator-${name}`, `The emulator ${name}`);
   // Once it is locked: another run may have been about to stop it.
@@ -165,7 +163,7 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer, chosen].join('\n'),
     pin: pinScreen(shell, serial, log).pipe(
       Effect.timeoutOrElse({
-        duration: phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`,
+        duration: phone ? '2 minutes' : `${DEMO_MODE_MINUTES} minutes`,
         orElse: () =>
           new Failure({
             message: phone
@@ -199,7 +197,7 @@ const start = Effect.fnUntraced(function* (name: string, sdk: AndroidSdk) {
   // In a process group of its own: the terminal's Ctrl+C must not reach it, it is stopped from here.
   const child = yield* ChildProcess.make(
     sdk.emulator,
-    // As in the action: no snapshot, so the boot is the same each time and the user's snapshot stays.
+    // No snapshot, so the boot is the same each time and the user's snapshot stays.
     `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -report-console tcp:${port} -avd ${name}`.split(' '),
     { stdin: 'ignore', stdout: said.fd, stderr: said.fd, detached: true, forceKillAfter: STOP_TIMEOUT },
   );
