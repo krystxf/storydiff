@@ -24,7 +24,7 @@ import {
 } from './fake-device.ts';
 import { descendants, gitIn, isRunning } from './helpers.ts';
 
-describe('storydiff on an Android app', { concurrency: true, skip: process.platform === 'win32' }, () => {
+describe('storydiff on an Android app', { concurrency: 4, skip: process.platform === 'win32' }, () => {
   const ANDROID_APP = { gradlew: fake('gradlew'), 'app/src/Stories.kt': 'import dev.storydiff.Story\n', '.gitignore': 'build\n' };
 
   it('tests the app of each side on an emulator, over the app that is there', async () => {
