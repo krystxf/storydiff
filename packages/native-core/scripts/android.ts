@@ -54,7 +54,7 @@ export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemU
 
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
- * dialogs, and a status bar with a fixed clock (9:41), full battery and signal, and no notifications.
+ * dialogs, and a status bar with a fixed clock (9:41), full battery, no network icons and no notifications.
  * From Android 12 on it does not end before the status bar runs: the caller sets the limit.
  */
 export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
@@ -89,8 +89,10 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
 
   yield* shell(demo('clock -e hhmm 0941'));
   yield* shell(demo('battery -e level 100 -e plugged false'));
-  yield* shell(demo('network -e wifi show -e level 4'));
-  yield* shell(demo('network -e mobile show -e datatype none -e level 4'));
+  // Hidden, because demo mode does not hold them still on Android 15 and 16: the mobile icon follows the
+  // real signal, and there can be one or two for Wi-Fi.
+  yield* shell(demo('network -e wifi hide'));
+  yield* shell(demo('network -e mobile hide'));
   yield* shell(demo('notifications -e visible false'));
 });
 

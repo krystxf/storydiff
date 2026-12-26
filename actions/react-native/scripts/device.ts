@@ -9,7 +9,7 @@
 // Android: uses the named (default: first) running emulator, waits for boot, keeps the screen on,
 //      turns animations off and installs the SDK's Expo Go with every runtime permission granted,
 //      so no permission dialog covers a story.
-// Both pin the status bar (clock 9:41, full battery and signal). Logs go to stderr.
+// Both pin the status bar (clock 9:41, full battery). Logs go to stderr.
 
 import * as Effect from 'effect/Effect';
 
