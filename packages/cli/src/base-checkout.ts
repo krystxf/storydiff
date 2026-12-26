@@ -46,7 +46,7 @@ const baseTree = Effect.gen(function* () {
 
 /**
  * Check the base commit out into a throwaway worktree (your files are never touched) and give it
- * dependencies: the folder in it that matches the current one.
+ * dependencies: the folder in it that matches the current one, and the settings to build it with.
  */
 export const checkOutBase = Effect.fnUntraced(function* (
   settings: Settings,
@@ -88,5 +88,7 @@ export const checkOutBase = Effect.fnUntraced(function* (
     isWhole = false;
     warn(warnings, missingSubmoduleWarning(submodule, { shortBase, isInstalled: Boolean(baseInstall) }));
   }
-  return { treeCwd, isWhole };
+  // Before it runs a script, pnpm installs what the lockfile of the base says: through the links, into your node_modules.
+  const env = baseInstall ? settings.env : { ...settings.env, pnpm_config_verify_deps_before_run: 'false' };
+  return { treeCwd, isWhole, baseSettings: { ...settings, env } };
 });
