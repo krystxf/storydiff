@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The report's data as the viewer reads it.
 
 import assert from 'node:assert/strict';
@@ -30,7 +29,9 @@ const capture = (name: string, theme: string, status: Item['status'], extra: Par
   status,
   ...extra,
 });
-const SNAPSHOT = { after: { html: '', css: [], w: 10, h: 10 } } as unknown as Item['snapshots'];
+const SNAPSHOT: Item['snapshots'] = {
+  after: { html: '', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 10, h: 10, page: { x: 0, y: 0, w: 10, h: 10 } },
+};
 const DATA: ReportData = {
   meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },
   totals: { changed: 2, added: 1, removed: 0, unchanged: 3 },

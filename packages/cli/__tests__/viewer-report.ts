@@ -43,16 +43,22 @@ export function reportPage() {
   // The tally and the compare modes are radio groups: one choice at a time.
   const checked = (selector: string): Promise<string | null> => page.locator(selector).getAttribute('aria-checked');
 
-  /** Opens the report, at the story and mode of `hash`. */
+  /** Loads the report anew, at the story and mode of `hash`. */
+  const openReport = async (hash = ''): Promise<void> => {
+    await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
+    await page.goto(`file://${file}${hash}`);
+  };
+
+  /** Opens a browser with the report, at the story and mode of `hash`. */
   async function setUp(hash = ''): Promise<{ browser: Browser; page: Page }> {
     browser = await chromium.launch();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await page.goto(`file://${file}${hash}`);
+    await openReport(hash);
     return { browser, page };
   }
   const tearDown = (): Promise<void> => browser.close();
 
-  return { errors, text, pressed, checked, setUp, tearDown };
+  return { errors, text, pressed, checked, openReport, setUp, tearDown };
 }

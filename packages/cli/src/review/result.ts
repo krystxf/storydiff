@@ -6,13 +6,15 @@ import * as Schema from 'effect/Schema';
 
 import type { CaptureError } from '../report-data.ts';
 
-/** One capture to review: a story in one theme, by what it looks like (`look`). */
+/** One capture to review: a story in one theme, on one device, by what it looks like (`look`). */
 const reviewItemSchema = Schema.Struct({
   look: Schema.String,
   key: Schema.String,
   title: Schema.String,
   name: Schema.String,
   theme: Schema.String,
+  /** Absent for the web. */
+  device: Schema.optionalKey(Schema.String),
   /** The Storybook id of the story. */
   id: Schema.String,
 });
@@ -20,7 +22,7 @@ export type ReviewItem = typeof reviewItemSchema.Type;
 /** review.json, which html-report.ts writes. */
 export const reviewListSchema = Schema.Struct({ items: Schema.Array(reviewItemSchema) });
 
-/** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
+/** A story to decide: every capture of it that changed (one per theme and device). It is decided as a whole. */
 export type StoryReview = {
   id: string;
   title: string;
@@ -92,22 +94,23 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
  *  stories with their reasons, what was not reviewed, and what was approved, each story once. Empty sections
- *  are left out. `shouldNameThemes`: name the themes (the run captured more than one); by default when the captures have several. */
+ *  are left out. `shouldNameThemes`: name the themes (the run captured more than one); by default when the captures have several. Devices are always named. */
 export function formatResult(r: ReviewResult, shouldNameThemes?: boolean): string {
   const all = [...r.approved, ...r.rejected.map((x) => x.item), ...r.undecided];
-  const areThemesNamed = shouldNameThemes ?? new Set(all.map((i) => i.theme)).size > 1;
+  const shouldName = (shouldNameThemes ?? new Set(all.map((i) => i.theme)).size > 1) || all.some((i) => i.device);
+  const named = (story: StoryReview): string => label({ ...story, themes: story.items.map(captureName) }, shouldName);
   const s = r.stories;
   const sections: string[] = [];
   if (s.rejected.length) {
     const lines = s.rejected.map((story) => {
       // The reason's own line breaks stay lines of their own, each indented under the story.
       const text = (story.reason.trim() || '(no reason given)').split(/\r\n|\r|\n/).map((l) => `      ${printable(l)}`);
-      return `  ✗ ${label(story, areThemesNamed)}\n${text.join('\n')}`;
+      return `  ✗ ${named(story)}\n${text.join('\n')}`;
     });
     sections.push(`Rejected:\n${lines.join('\n')}`);
   }
-  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, areThemesNamed)}`).join('\n')}`);
-  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, areThemesNamed)}`).join('\n')}`);
+  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${named(x)}`).join('\n')}`);
+  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${named(x)}`).join('\n')}`);
   return sections.join('\n\n');
 }
 
