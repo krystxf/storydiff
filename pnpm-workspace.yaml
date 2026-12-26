@@ -9,10 +9,6 @@ packages:
 # from packages/cli or packages/native-core, with only that package's production dependencies.
 nodeLinker: isolated
 
-# "@storydiff/ui": "*" (a dependency of the viewer and of the website) links the workspace's
-# packages/ui.
-linkWorkspacePackages: true
-
 # Versions pnpm installs although they were younger than its minimum release age when locked.
 minimumReleaseAgeExclude:
   - vite@8.4.5
