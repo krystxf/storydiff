@@ -230,13 +230,15 @@ describe('a review in the report of a pull request', () => {
       await page.clock.install();
       await answered(() => page.goto(`${reportWith('older', buildAt(1000))}#card--default__light`));
       const story = page.locator('#stage iframe.layer-after');
-      await page.frameLocator('#stage iframe.layer-after').locator('#storybook-root').waitFor();
+      const root = page.frameLocator('#stage iframe.layer-after').locator('#storybook-root');
+      await root.waitFor();
       await story.evaluate((el) => {
         if (el instanceof HTMLIFrameElement) el.contentDocument?.body.insertAdjacentHTML('afterbegin', '<input id="field">');
       });
       await page.unrouteAll();
       const later = await github({ report: reportWith('current', buildAt(2000)) });
-      const box = (await story.boundingBox()) ?? assert.fail('no story');
+      // Not the box of the frame, which is as large as the window of the capture: its middle can be out of sight.
+      const box = (await root.boundingBox()) ?? assert.fail('no story');
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.move(x, y);
       await page.clock.runFor(55_000);
