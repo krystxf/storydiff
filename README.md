@@ -117,8 +117,7 @@ comment, and hides the changes of the first.
 > machine today.
 
 When something changed, the run also uploads `storydiff-report.html` as a workflow artifact, linked
-from the report comment and the run summary. It is one self-contained file (it loads only the font of its
-title, from Google Fonts, and works without it): a story list next to a compare
+from the report comment and the run summary. It is one self-contained file: a story list next to a compare
 view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
 or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
 scroll the list to them. Each story has one row, however many themes it was captured in; pick the
@@ -920,12 +919,13 @@ it posts the comment and the status, and keeps the reports, which hold the scree
 artifacts. The native actions also upload the screenshots as pull request attachments, for their
 comment. The CLI uploads nothing; its first run downloads Chromium.
 
-The HTML report, like this project's website, loads one font from Google Fonts, for the
-"storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
-`fonts.gstatic.com`, which see your IP address and browser but nothing of the report. Offline, or
-with those addresses blocked, the report works the same with a fallback font. A report that shows the
-review of its pull request also loads the reviewers' pictures from GitHub, and in a public repository
-it asks GitHub's API, without a key, whether there is a newer report.
+The HTML report is one file that works offline. Opening it sends requests in two cases only:
+
+- A story's picture or font that could not be copied into the file is loaded from its own address.
+- A report that shows the review of its pull request loads the reviewers' pictures from GitHub, and in a
+  public repository it asks GitHub's API, without a key, whether there is a newer report.
+
+This project's website loads the font of its headings from Google Fonts.
 
 ## Requirements & notes
 
