@@ -119,7 +119,7 @@ const readOptions = Effect.gen(function* () {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
+  const isA11yOn = !args['no-a11y'];
   const isErrorScreenFailure = Boolean(args['story-errors']);
   if (!staticDir || !outDir) return yield* new Failure({ message: USAGE });
   const themeProblem = themesProblem(args.themes);

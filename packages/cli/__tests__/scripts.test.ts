@@ -360,25 +360,14 @@ describe('capture → diff → reports', () => {
       assert.deepEqual(reportOf(path.join(dir, 'out')).a11yTotals, { stories: 1, violations: 24, new: 0 });
     });
 
-    it('leaves it out with --no-a11y or STORYDIFF_A11Y=false', () => {
-      for (const [name, args, env] of [
-        ['flag', ['--no-a11y'], {}],
-        ['env', [], { STORYDIFF_A11Y: 'false' }],
-      ] as const) {
-        const dir = path.join(work, `shots-${name}`);
-        ok(
-          script(
-            'capture.ts',
-            ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', ...args],
-            work,
-            env,
-          ),
-        );
-        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as ManifestEntry[];
-        assert.ok(manifest.length > 0 && manifest.every((m) => m.a11y === undefined), name);
-      }
+    it('leaves it out with --no-a11y', () => {
+      const dir = path.join(work, 'shots-no-a11y');
+      const args = ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', '--no-a11y'];
+      ok(script('capture.ts', args, work));
+      const manifest = manifestOf(dir);
+      assert.ok(manifest.length > 0 && manifest.every((m) => m.a11y === undefined));
       const diffed = path.join(work, 'out-no-a11y');
-      ok(script('diff.ts', ['--base', path.join(work, 'shots-flag'), '--head', path.join(work, 'shots-env'), '--out', diffed], work));
+      ok(script('diff.ts', ['--base', dir, '--head', dir, '--out', diffed], work));
       const none = JSON.parse(fs.readFileSync(path.join(diffed, 'report.json'), 'utf8')) as Report;
       assert.equal(none.a11yTotals, undefined);
       assert.ok(none.items.every((i) => i.a11y === undefined));
