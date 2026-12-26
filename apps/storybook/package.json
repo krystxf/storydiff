@@ -12,7 +12,7 @@
   "devDependencies": {
     "@storybook/react-vite": "^11.0.7",
     "@storydiff/typescript-config": "workspace:*",
-    "@storydiff/ui": "*",
+    "@storydiff/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

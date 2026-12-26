@@ -338,8 +338,8 @@ How a run goes (what is different on Android is [below](#on-an-android-emulator)
    same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
    `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
    (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
-   the repository, its Expo SDK and the version of storydiff. Nothing else is noticed, such as an
-   `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
+   the repository, its Expo SDK, and the versions of Expo Go and storydiff. Nothing else is noticed,
+   such as an `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
 4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
    that storydiff booted is shut down. One that was running already keeps running.
 
