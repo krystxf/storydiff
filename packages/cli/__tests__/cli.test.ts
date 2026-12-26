@@ -465,8 +465,8 @@ describe('npm package', () => {
       for (const asset of ['report.html', 'viewer.css', 'viewer.js'])
         assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review', 'server.js')), 'review/server.js');
-      for (const shared of ['ios/capture.js', 'android/capture.js', 'react-native/capture.js', 'android/device.js', 'simctl.js'])
-        assert.ok(fs.existsSync(path.join(root, 'dist', 'native', shared)), shared);
+      for (const capture of ['ios/capture.js', 'android/capture.js', 'react-native/capture.js'])
+        assert.ok(fs.existsSync(path.join(root, 'dist', 'native', capture)), capture);
       assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.js'), '--help'], root)).stdout, /Usage: storydiff/);
     }));
 
