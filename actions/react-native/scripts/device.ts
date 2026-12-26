@@ -77,7 +77,7 @@ const prepareEmulator = Effect.fnUntraced(function* (wanted: string, appDir: str
   const shell = (command: string) => onDevice('shell', command);
 
   yield* waitForBoot(shell, serial, 300);
-  yield* Effect.timeoutOrElse(pinScreen(shell, log), {
+  yield* Effect.timeoutOrElse(pinScreen(shell, serial, log), {
     duration: '5 minutes',
     orElse: () => new Failure({ message: `The status bar of ${serial} did not start within 5 minutes.` }),
   });

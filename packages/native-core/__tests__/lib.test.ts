@@ -205,7 +205,7 @@ test('android: what pins the screen is put back', () => {
   const [, commands = ''] = /^"\/My SDK\/adb" -s R58M123 shell "([^"]*)"$/.exec(byHand) ?? [];
   // What is printed for a run that is killed does the same.
   for (const putBack of [() => commands.split('; ').forEach(shell), () => Effect.runSync(Scope.close(screen, Exit.void))]) {
-    Effect.runSync(pinScreen(inShell, () => {}));
+    Effect.runSync(pinScreen(inShell, 'R58M123', () => {}));
     shell('cmd uimode night no');
     assert.ok(isDemo);
     assert.deepEqual(
@@ -217,6 +217,33 @@ test('android: what pins the screen is put back', () => {
   }
 });
 
+test('android: the gesture bar is hidden until the end on an emulator, and never on a phone', async () => {
+  const sentTo = async (serial: string): Promise<string[]> => {
+    const sent: string[] = [];
+    const shell = (command: string) =>
+      Effect.sync(() => {
+        if (command.startsWith('cmd statusbar')) sent.push(command);
+        return '';
+      });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.andThen(
+          keepScreen(shell, '/sdk/adb', serial),
+          pinScreen(shell, serial, () => {}),
+        ),
+      ),
+    );
+    return sent;
+  };
+  assert.deepEqual(await sentTo('emulator-5554'), ['cmd statusbar send-disable-flag home recents', 'cmd statusbar send-disable-flag none']);
+  assert.deepEqual(await sentTo('R58M123'), []);
+});
+
+test('android: an emulator that cannot hide its gesture bar is used with it', async () => {
+  const shell = (command: string) => (command.startsWith('cmd statusbar') ? Effect.fail('exit 255') : Effect.succeed(''));
+  await Effect.runPromise(pinScreen(shell, 'emulator-5554', () => {}));
+});
+
 /** What asking for demo mode prints on a device with these commands. */
 const askForDemoMode = async (device: string): Promise<string[]> => {
   const loops: string[] = [];
@@ -225,7 +252,7 @@ const askForDemoMode = async (device: string): Promise<string[]> => {
       if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
       return '';
     });
-  await run(pinScreen(shell, () => {}));
+  await run(pinScreen(shell, 'emulator-5554', () => {}));
   return loops;
 };
 
