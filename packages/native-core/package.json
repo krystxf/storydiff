@@ -2,7 +2,7 @@
   "name": "@storydiff/native-core",
   "version": "0.0.0",
   "private": true,
-  "description": "The scripts the iOS, Android and React Native actions share: diff, the PR comment and status, attachment uploads, and capture helpers.",
+  "description": "What the captures of iOS, Android and React Native stories share.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -12,7 +12,6 @@
   "dependencies": {
     "@effect/platform-node-shared": "4.2.1",
     "effect": "4.2.1",
-    "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0"
   },
   "devDependencies": {

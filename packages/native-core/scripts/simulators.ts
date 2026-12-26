@@ -1,17 +1,11 @@
-// iOS simulator helpers shared by actions/ios and actions/react-native (capture on a simulator).
+// iOS simulator helpers, which the CLI uses to choose and prepare a simulator.
 
-import * as Schema from 'effect/Schema';
-
-const simDeviceSchema = Schema.Struct({
-  udid: Schema.String,
-  name: Schema.String,
-  state: Schema.String,
-  isAvailable: Schema.optionalKey(Schema.Boolean),
-});
-type SimDevice = typeof simDeviceSchema.Type;
-
-/** What `xcrun simctl list devices available -j` prints. */
-export const simulatorListSchema = Schema.Struct({ devices: Schema.Record(Schema.String, Schema.Array(simDeviceSchema)) });
+type SimDevice = {
+  udid: string;
+  name: string;
+  state: string;
+  isAvailable?: boolean;
+};
 
 export type Simulator = {
   /** e.g. com.apple.CoreSimulator.SimRuntime.iOS-18-2 */

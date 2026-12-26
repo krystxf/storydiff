@@ -465,7 +465,7 @@ describe('npm package', () => {
       for (const asset of ['report.html', 'viewer.css', 'viewer.js'])
         assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review', 'server.js')), 'review/server.js');
-      // The native captures, compiled from the actions' sources (tsconfig.native.json).
+      // The native captures, compiled from where they are (tsconfig.native.json).
       for (const shared of [
         'actions/ios/scripts/capture.js',
         'actions/android/scripts/capture.js',

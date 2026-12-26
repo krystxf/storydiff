@@ -156,7 +156,7 @@ const capture = Effect.gen(function* () {
   // parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
   if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
     return yield* new Failure({
-      message: `STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`,
+      message: `STORYDIFF_READY_TIMEOUT must be a number of seconds, like 600, not "${readyTimeout}".`,
     });
   }
   const themes = yield* attempt(() => parseThemes(args.themes));

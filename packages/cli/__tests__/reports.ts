@@ -1,5 +1,4 @@
-// Good and broken report.json files for report-check.ts. native-core and the CLI each run this
-// table against their own copy of it, and against their own evaluate.ts.
+// Good and broken report.json files, for report-check.ts and for evaluate.ts, which reads them with it.
 
 const item = {
   id: 'ui-button--primary',

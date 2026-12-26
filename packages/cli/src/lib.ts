@@ -10,8 +10,6 @@ import { PNG } from 'pngjs';
 import { manifestSchema, type A11yNode, type A11yRule, type ReportItem } from './report.ts';
 import { attempt, Failure } from './runtime.ts';
 
-export type { CaptureError, DiffStatus } from './report.ts'; // for report-check.ts, which is the same file in native-core
-
 /** The target of every element that a rule found: `nodes` holds the first 20 only, and allTargets all of them when there are more. */
 export const elementTargets = (rule: A11yRule): A11yNode['target'][] =>
   rule.allTargets?.map((t) => (typeof t === 'string' ? [t] : t)) ?? rule.nodes.map((n) => n.target);

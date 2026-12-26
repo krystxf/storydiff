@@ -82,7 +82,7 @@ const readArgs = Effect.gen(function* () {
   if (project && workspace) return yield* new Failure({ message: 'Set either the project or the workspace, not both.' });
   const extraArgs = yield* Effect.try({
     try: () => splitArgs(process.env.STORYDIFF_XCODEBUILD_ARGS ?? ''),
-    catch: (cause) => new Failure({ message: `Cannot read xcodebuild-args (STORYDIFF_XCODEBUILD_ARGS): ${messageOf(cause)}`, cause }),
+    catch: (cause) => new Failure({ message: `Cannot read STORYDIFF_XCODEBUILD_ARGS: ${messageOf(cause)}`, cause }),
   });
   return {
     deviceId,

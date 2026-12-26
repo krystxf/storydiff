@@ -382,7 +382,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     for (const value of ['10m', 'ten', '0']) {
       const r = await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: { ...dev.env, STORYDIFF_READY_TIMEOUT: value } });
       assert.equal(r.status, 1, log(r));
-      assert.equal(r.stderr, `STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${value}".\n`);
+      assert.equal(r.stderr, `STORYDIFF_READY_TIMEOUT must be a number of seconds, like 600, not "${value}".\n`);
     }
     assert.ok(!fs.existsSync(path.join(dev.state, 'launches')), 'nothing was started');
   });

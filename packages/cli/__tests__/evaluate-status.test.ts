@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import type { Report } from '../src/report.ts';
 import { entry, item, LOOK_B, pullRequest, reportOf } from './evaluate.ts';
+import { BROKEN_REPORTS } from './reports.ts';
 
 describe('evaluate.ts against the API', () => {
   const { tmp, gh, evaluate, review, last } = pullRequest();

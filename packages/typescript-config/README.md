@@ -23,6 +23,6 @@ a file here when two projects share the options. `apps/github-pages` extends Ast
 `base.json`.
 
 The files hold no comments and nothing here runs: only `tsc`, editors, oxlint and Vite read them. The
-actions install production dependencies only, so they never install this package.
+action installs production dependencies only, so it never installs this package.
 
 The package is private and never published.

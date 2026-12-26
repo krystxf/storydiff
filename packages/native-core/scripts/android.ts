@@ -1,15 +1,13 @@
-// Android device helpers shared by actions/android and actions/react-native (capture on an emulator).
+// Android device helpers, for the captures of Compose and React Native stories and for the CLI.
 
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
-import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import type { Scope } from 'effect/Scope';
 
 import { parseJson } from './lib.ts';
-import { Failure } from './runtime.ts';
 
 /** The Android SDK folder (ANDROID_HOME, else ANDROID_SDK_ROOT), or '' when neither is set. */
 export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
@@ -37,16 +35,6 @@ export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation
 
 /** Runs a command line in the device's shell: what it printed, trimmed. */
 type DeviceShell<E, R> = (command: string) => Effect.Effect<string, E, R>;
-
-/** Wait until Android has booted, for at most `seconds`: "adb wait-for-device" has no limit, and waits only until the device answers. */
-export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seconds: number) =>
-  shell('getprop sys.boot_completed').pipe(
-    Effect.repeat({ until: (booted) => booted === '1', schedule: Schedule.spaced('1 second') }),
-    Effect.timeoutOrElse({
-      duration: `${seconds} seconds`,
-      orElse: () => new Failure({ message: `${serial} didn't finish booting within ${seconds} s.` }),
-    }),
-  );
 
 const demo = (command: string): string => `am broadcast -a com.android.systemui.demo -e command ${command}`;
 /** Prints something when the status bar is in demo mode, from Android 12 on. */

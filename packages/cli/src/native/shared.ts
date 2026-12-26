@@ -1,5 +1,5 @@
-// The code the native flow shares with the native GitHub Actions: their capture scripts
-// (actions/*/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
+// The code of the native flow outside this package: the capture scripts (actions/*/scripts/capture)
+// and the helpers for simulators and emulators (packages/native-core/scripts/{simulators,android}).
 // They are not copied here. From a checkout they are used where they are; the npm package's build
 // compiles them into dist/native (tsconfig.native.json), laid out as in the repository.
 

@@ -101,7 +101,7 @@
       // here has no use for a package.
       "files": [
         "packages/cli/src/{status,report-check}.ts",
-        "packages/native-core/scripts/{status,platforms,same-screen,report-check}.ts",
+        "packages/native-core/scripts/{platforms,same-screen}.ts",
         "packages/{cli/src,native-core/scripts}/errors.ts"
       ],
       "rules": {
@@ -121,7 +121,6 @@
       // the only code from npm there, so none from lib.ts (it imports pngjs) either.
       "files": [
         "packages/cli/src/{comment,evaluate,github,markdown,pull-review,report-comments,review-slot}.ts",
-        "packages/native-core/scripts/{evaluate,publish-attachments,comment,comment-a11y,approvals,looks,report-comments,markdown,a11y}.ts",
         "packages/{cli/src,native-core/scripts}/runtime.ts"
       ],
       "rules": {

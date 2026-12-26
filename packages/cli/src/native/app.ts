@@ -1,4 +1,4 @@
-// The stories of an iOS app (SwiftUI) or an Android one (Jetpack Compose): one pass of the action's
+// The stories of an iOS app (SwiftUI) or an Android one (Jetpack Compose): one pass of the
 // capture script per side, which builds the app and runs the test in it that takes the screenshots.
 
 import * as Effect from 'effect/Effect';

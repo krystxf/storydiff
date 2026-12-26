@@ -5,8 +5,8 @@ packages:
   - packages/cli/__tests__/react
 
 # Every package resolves its imports from its own node_modules, which holds only what its
-# package.json declares; nothing relies on hoisting. That is how the actions run their scripts too:
-# from packages/cli or packages/native-core, with only that package's production dependencies.
+# package.json declares; nothing relies on hoisting. That is how the action runs its scripts too:
+# with only the production dependencies of packages/cli and packages/native-core.
 nodeLinker: isolated
 
 # Versions pnpm installs although they were younger than its minimum release age when locked.

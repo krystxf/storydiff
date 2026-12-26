@@ -3,10 +3,9 @@
 // What decides is checked here. Every other field is kept and stays `unknown`, so that whoever
 // reads one has to check it first.
 //
-// packages/cli/src and packages/native-core/scripts have the same file, because each action runs
-// with one of the packages only. A test fails when they differ. It imports only types.
+// It imports only types: status.ts uses it before any npm install.
 
-import type { CaptureError, DiffStatus } from './lib.ts';
+import type { CaptureError, DiffStatus } from './report.ts';
 
 type Images = { before?: string; after?: string; diff?: string };
 type Names = { title: string; name: string; theme: string; [field: string]: unknown };

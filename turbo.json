@@ -15,7 +15,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test.mjs",
-        "$TURBO_ROOT$/actions/*/{action.yml,scripts/**}",
+        "$TURBO_ROOT$/actions/*/scripts/**",
         "$TURBO_ROOT$/packages/cli/src/**"
       ]
     },
@@ -36,8 +36,7 @@
         "$TURBO_ROOT$/packages/native-core/scripts/**",
         "$TURBO_ROOT$/packages/native-core/__tests__/*.ts",
         "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/action.yml",
-        "$TURBO_ROOT$/actions/*/{README.md,action.yml}"
+        "$TURBO_ROOT$/action.yml"
       ]
     },
     "storydiff-cli#build:viewer": {

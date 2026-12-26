@@ -1,7 +1,7 @@
 {
   "name": "storydiff-monorepo",
   "private": true,
-  "description": "The Storydiff repository: the GitHub Actions, the storydiff-cli npm package (packages/cli) and the website (apps/github-pages).",
+  "description": "The Storydiff repository: the GitHub Action, the storydiff-cli npm package (packages/cli) and the website (apps/github-pages).",
   "license": "MIT",
   "type": "module",
   "scripts": {
