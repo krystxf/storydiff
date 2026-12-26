@@ -125,7 +125,7 @@ const say = (text: string): void => void process.stdout.write(`${text}\n`);
 /** A command line in the emulator's shell. */
 function shell(command: string): void {
   if (command.includes('sys.boot_completed')) return scenario.boot === 'never' ? hang() : undefined;
-  if (command.includes('until dumpsys')) {
+  if (command.includes('until ')) {
     if (scenario.isGone) {
       console.error('adb: device offline');
       process.exit(1);

@@ -229,15 +229,19 @@ const askForDemoMode = async (device: string): Promise<string[]> => {
   return loops;
 };
 
-test('android: demo mode is asked for until the status bar has it, also when that misses the first write of what allows it', async () => {
-  // As on Android 15, whose status bar has just started.
+test('android: demo mode is asked for until the status bar has it, also when that misses the first writes of what allows it', async () => {
+  // As on Android 15, whose status bar has just started. Android does not announce a value that is there already.
   const device = `
-    settings() { writes=$((writes + 1)); [ $writes -gt 1 ] && isAllowed=$4; }
+    settings() { writes=$((writes + 1)); [ $writes -gt 2 ] && [ "$4" != "$stored" ] && isAllowed=true; stored=$4; }
     am() { asked=$((asked + 1)); [ $asked -lt 5 ] || exit 1; [ -n "$isAllowed" ] && isDemo=true; }
     dumpsys() { echo "isInDemoMode=\${isDemo:-false}"; }
     getprop() { echo 35; }
     sleep() { :; }`;
   assert.deepEqual(await askForDemoMode(device), ['isInDemoMode=true\n']);
+});
+
+test('android: demo mode that is on already is allowed again, because the status bar ignores the clock without that', async () => {
+  assert.deepEqual(await askForDemoMode('settings() { echo "$4"; }; dumpsys() { echo isInDemoMode=true; }'), ['1\nisInDemoMode=true\n']);
 });
 
 test('android: demo mode is asked for once where the status bar does not say whether it has it', async () => {

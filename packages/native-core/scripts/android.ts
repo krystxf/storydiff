@@ -59,11 +59,12 @@ export const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemU
  */
 export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
   // System UI demo mode: fixed clock and icons, no notifications. Asked for until it is on: on a busy
-  // machine the status bar starts long after the boot, and Android may restart it. Allowed on each try,
-  // because the status bar of Android 15 and 16 can miss that while it starts.
+  // machine the status bar starts long after the boot, and Android may restart it. Allowed with a new value
+  // on each try: the status bar of Android 15 and 16 can miss a write while it starts, and Android does not
+  // announce one that changes nothing.
   // Before Android 12 (API level 31) it does not say whether it is on: asked for once.
   yield* shell(
-    `until ${DEMO_MODE}; do settings put global sysui_demo_allowed 1; ${demo('enter')}; [ $(getprop ro.build.version.sdk) -ge 31 ] || break; sleep 1; done`,
+    `until settings put global sysui_demo_allowed $((n += 1)); ${DEMO_MODE}; do ${demo('enter')}; [ $(getprop ro.build.version.sdk) -ge 31 ] || break; sleep 1; done`,
   );
 
   yield* shell('svc power stayon true');
