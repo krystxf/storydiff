@@ -121,6 +121,7 @@ const metaOf = Effect.fnUntraced(function* (report: Report, pr: string, reviewTo
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
   const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
   const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
+  const a11yNote = report.a11yNote ?? (report.devices && !report.a11yTotals && 'Accessibility was not checked for these stories.');
   return {
     label: process.env.STORYDIFF_LABEL || '',
     prLabel: repo && pr ? `${repo} #${pr}` : '',
@@ -132,7 +133,7 @@ const metaOf = Effect.fnUntraced(function* (report: Report, pr: string, reviewTo
     // A run on devices: which ones, and why their stories have no accessibility results.
     ...(report.platform && { platform: report.platform }),
     ...(report.devices && { devices: report.devices.map(({ name, scale }) => ({ name, scale })) }),
-    ...(report.devices && !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these stories.' }),
+    ...(a11yNote && { a11yNote }),
     ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
     // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
     ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),

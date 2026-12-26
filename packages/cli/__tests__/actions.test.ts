@@ -111,37 +111,40 @@ describe('the GitHub Actions', () => {
       assert.match(source, /^ {8}script: bash "\$\{\{ github\.action_path \}\}\/packages\/cli\/src\/capture\.sh"$/m);
     });
 
-    it('are one for each platform and runner, with its logs when it did not end well', () => {
-      const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
-      const steps = source.split(/^ {4}- name: /m).slice(1);
-      const plain = 'Screenshot & diff';
-      const emulator = 'Screenshot & diff on an Android emulator';
-      const logs = 'Upload the logs of the failed capture';
-      /** The steps that run on `event` when the capture ends as `end`. */
-      const ran = (event: string, os: string, platform: string, end: 'success' | 'failure' | 'cancelled'): string[] => {
-        const outcomes: Record<string, { outcome: string }> = {};
-        let state = 'success';
-        return steps.flatMap((step) => {
-          const [name = ''] = step.split('\n');
-          const condition = /^ {6}if: (.+)$/m.exec(step)?.[1] ?? 'true';
-          const isRun: unknown = vm.runInNewContext(condition.replaceAll(/\.([\w-]+)/g, '?.["$1"]'), {
-            github: { event_name: event },
-            runner: { os },
-            inputs: { platform },
-            steps: outcomes,
-            contains: (all: string[], part: string) => all.includes(part),
-            fromJSON: JSON.parse,
-            failure: () => state === 'failure',
-            cancelled: () => state === 'cancelled',
-          });
-          // As on GitHub, where a step that does not ask how the job goes runs only while it goes well.
-          const willRun = Boolean(isRun) && (state === 'success' || /failure\(\)|cancelled\(\)/.test(condition));
-          const id = /^ {6}id: (.+)$/m.exec(step)?.[1];
-          if (id) outcomes[id] = { outcome: willRun ? 'success' : 'skipped' };
-          if (willRun && name.startsWith(plain)) state = end;
-          return willRun ? [name] : [];
+    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../../action.yml'), 'utf8');
+    const steps = source.split(/^ {4}- name: /m).slice(1);
+    const plain = 'Screenshot & diff';
+    const emulator = 'Screenshot & diff on an Android emulator';
+    const logs = 'Upload the logs of the failed capture';
+    /** The steps that run on `event` when the capture ends as `end`. */
+    const ran = (event: string, os: string, platform: string, end: 'success' | 'failure' | 'cancelled', mode = ''): string[] => {
+      const outcomes: Record<string, { outcome: string; outputs: object }> = {};
+      let state = 'success';
+      return steps.flatMap((step) => {
+        const [name = ''] = step.split('\n');
+        const condition = /^ {6}if: (.+)$/m.exec(step)?.[1] ?? 'true';
+        const isRun: unknown = vm.runInNewContext(condition.replaceAll(/\.([\w-]+)/g, '?.["$1"]'), {
+          github: { event_name: event },
+          runner: { os },
+          inputs: { platform, mode },
+          steps: outcomes,
+          contains: (all: string[], part: string) => all.includes(part),
+          fromJSON: JSON.parse,
+          success: () => state === 'success',
+          failure: () => state === 'failure',
+          cancelled: () => state === 'cancelled',
         });
-      };
+        // As on GitHub, where a step that does not ask how the job goes runs only while it goes well.
+        const willRun = Boolean(isRun) && (state === 'success' || /(success|failure|cancelled)\(\)/.test(condition));
+        const id = /^ {6}id: (.+)$/m.exec(step)?.[1];
+        const output = willRun ? 'some' : '';
+        if (id) outcomes[id] = { outcome: willRun ? 'success' : 'skipped', outputs: { 'artifact-url': output, 'head-sha': output } };
+        if (willRun && (name.startsWith(plain) || name === 'Join the parts')) state = end;
+        return willRun ? [name] : [];
+      });
+    };
+
+    it('are one for each platform and runner, with its logs when it did not end well', () => {
       const jobs: [event: string, os: string, platform: string, capture?: string][] = [
         ['pull_request', 'Linux', 'web', plain],
         ['pull_request', 'macOS', 'ios', plain],
@@ -164,6 +167,8 @@ describe('the GitHub Actions', () => {
         for (const end of ['failure', 'cancelled'] as const)
           assert.equal(ran(event, os, platform, end).includes(logs), Boolean(capture) && platform !== 'web', `${job}: ${end}`);
       }
+      // Two jobs of one platform keep both of theirs.
+      assert.match(source, /^ {8}name: storydiff-logs-.*github\.job \}\}-\$\{\{ strategy\.job-index \}\}$/m);
       // They are where the CLI is told to work.
       const args = argsOf('', 'another');
       const work = path.relative(app, args[args.indexOf('--out') + 1] ?? '');
@@ -171,16 +176,67 @@ describe('the GitHub Actions', () => {
       assert.deepEqual(uploaded?.trim().split(/\s+/), [`${work}/head`, `${work}/base`]);
     });
 
+    it('leave their part in one job, for the report that another job makes', () => {
+      const capture = ran('pull_request', 'Linux', 'web', 'success', 'capture');
+      assert.deepEqual(capture, ['Install screenshot deps', plain, 'Save the part of this job']);
+      // Two jobs must not have one name, and merge-reports.ts takes the last attempt of a job by the end of it.
+      assert.match(
+        source,
+        /^ {8}name: storydiff-part-.*github\.job \}\}-.*strategy\.job-index \}\}-\$\{\{ job\.check_run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m,
+      );
+      /** What a step is given in `with` or `env`. */
+      const given = (name: string): Record<string, string> => {
+        const step = steps.find((text) => text.startsWith(`${name}\n`)) ?? '';
+        return Object.fromEntries([...step.matchAll(/^ {8}([\w-]+): (.+)$/gm)].map(([, key = '', value = '']) => [key, value]));
+      };
+      // Where merge-reports.ts looks for the parts, and for a report that a job without `mode: capture` saved.
+      const { path: left, 'if-no-files-found': without } = given('Save the part of this job');
+      assert.deepEqual([left, without], ['.storydiff/out', 'error']);
+      assert.deepEqual(given('Download the parts'), { pattern: 'storydiff-part-*', path: '.storydiff/parts' });
+      const saved = given('Save report for approval checks');
+      assert.equal(saved.overwrite, 'true');
+      assert.deepEqual(given('Look for another report'), { pattern: saved.name, path: '.storydiff/reports' });
+      assert.equal(given('Join the parts').NEEDS, '${{ inputs.needs }}');
+      const join = ['Remove what an older run left', 'Download the parts', 'Look for another report', 'Join the parts'];
+      const report = ran('pull_request', 'Linux', 'android', 'success', 'report');
+      const alone = ran('pull_request', 'Linux', 'web', 'success');
+      assert.deepEqual(
+        report,
+        alone.flatMap((name) => (name === plain ? join : [name])),
+        'the rest is as in one job',
+      );
+      // A review must find no report of another job then, and no status may stay.
+      const last = ['Save report for approval checks', 'Mark check as failed'];
+      for (const end of ['failure', 'cancelled'] as const) {
+        assert.deepEqual(ran('pull_request', 'Linux', 'web', end, 'report'), [
+          ...report.slice(0, report.indexOf('Join the parts') + 1),
+          ...last,
+        ]);
+        assert.deepEqual(ran('pull_request', 'Linux', 'web', end).slice(-1), last.slice(-1));
+        assert.ok(!ran('pull_request', 'Linux', 'web', end).includes('Save report for approval checks'));
+      }
+      // It can write nothing, and has nothing to say to a review.
+      for (const end of ['failure', 'cancelled'] as const)
+        assert.deepEqual(ran('pull_request', 'macOS', 'ios', end, 'capture'), ['Install screenshot deps', plain, logs]);
+      assert.deepEqual(ran('issue_comment', 'Linux', 'web', 'success', 'capture'), []);
+      assert.deepEqual(ran('issue_comment', 'Linux', 'web', 'success', 'report'), ran('issue_comment', 'Linux', 'web', 'success'));
+      for (const mode of ['', 'capture', 'report', 'merge'])
+        assert.equal(ran('pull_request', 'Linux', 'web', 'success', mode)[0] === 'Check the mode', mode === 'merge', mode);
+    });
+
     it('find the packages that the platform needs', () => {
       const repo = path.resolve(import.meta.dirname, '../../..');
       for (const [platform, isNative] of Object.entries({ web: false, ios: true, android: true, 'react-native': true })) {
         const step = stepScript('action.yml', 'Install screenshot deps').replace(/\$\{\{.+?\}\}/, repo);
-        const env = { ...process.env, PLATFORM: platform };
-        const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
-        assert.equal(r.status, 0, r.stderr);
-        assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
-        // What the capture scripts of the apps import.
-        assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
+        for (const MODE of ['', 'report']) {
+          const env = { ...process.env, PLATFORM: platform, MODE };
+          const r = spawnSync('bash', ['-eo', 'pipefail', '-c', `bash() { echo "$*"; }\n${step}`], { encoding: 'utf8', env });
+          assert.equal(r.status, 0, r.stderr);
+          assert.match(r.stdout, /--filter storydiff-cli\b/, platform);
+          // What the capture scripts of the apps import.
+          assert.equal(/--filter @storydiff\/native-core --filter storydiff-monorepo\b/.test(r.stdout), isNative, platform);
+          assert.equal(r.stdout.includes('install-chromium.sh'), !isNative && !MODE, `${platform} ${MODE}`);
+        }
       }
     });
 

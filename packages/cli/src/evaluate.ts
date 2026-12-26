@@ -83,6 +83,11 @@ const hasChanges = ({ items, errors, a11yTotals }: CheckedReport): boolean =>
 
 const readReport = Effect.gen(function* () {
   const json = yield* (yield* FileSystem).readFileString(reportPath);
+  // What merge-reports.ts leaves when it cannot make a report with every story.
+  if (/^\{("platform":"[^"]*")?\}$/.test(json))
+    return yield* new Failure({
+      message: 'The last storydiff run of this commit failed, so there is nothing to approve yet. Its log says why.',
+    });
   return yield* attempt(() => parseReport(json));
 });
 

@@ -33,7 +33,12 @@ describe('evaluate.ts against the API', () => {
       return fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : '';
     };
     assert.equal(await says(reportOf([item({})])), 'status-set=true\n');
-    assert.equal(await says('{}'), 'status-set=true\n', 'an error status too');
+    // What a report job leaves that could not join the parts (merge-reports.ts).
+    const failed = 'The last storydiff run of this commit failed, so there is nothing to approve yet. Its log says why.';
+    for (const left of ['{}', '{"platform":"web"}']) {
+      assert.equal(await says(left), 'status-set=true\n', 'an error status too');
+      assert.deepEqual(last(), ['error', failed]);
+    }
     gh.statusError = 502;
     assert.equal(await says(reportOf([item({})])), '');
   });

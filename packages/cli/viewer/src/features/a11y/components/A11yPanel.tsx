@@ -25,8 +25,8 @@ const getImpactRank = (rule: Rule): number => {
 const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) => getImpactRank(a) - getImpactRank(b));
 
 /** Who checked: axe on the web, storydiff's own checks for stories on a device. */
-const getChecker = () =>
-  getModel().meta.devices
+const getChecker = (item: Item) =>
+  item.device
     ? { found: 'No issues found', none: 'No accessibility issues found', undecided: 'The checks could not decide these automatically.' }
     : {
         found: 'axe found no issues',
@@ -34,9 +34,12 @@ const getChecker = () =>
         undecided: 'axe could not decide these automatically.',
       };
 
+/** Why a story on a device was not checked. */
+const getNote = (item: Item) => (item.device ? getModel().meta.a11yNote : undefined);
+
 const formatSub = (item: Item): string => {
-  if (!item.a11y) return getModel().meta.a11yNote ? 'Not checked' : '';
-  return getIssueCount(item) ? formatIssuesText(item) : getChecker().found;
+  if (!item.a11y) return getNote(item) ? 'Not checked' : '';
+  return getIssueCount(item) ? formatIssuesText(item) : getChecker(item).found;
 };
 
 const selectPanel = (state: ViewerState) => {
@@ -49,8 +52,8 @@ type BodyProps = { item: Item; isLive: boolean };
 
 const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
   const results = item.a11y;
-  const checker = getChecker();
-  const note = getModel().meta.a11yNote;
+  const checker = getChecker(item);
+  const note = getNote(item);
   return (
     <>
       {isLiveOn ? (
