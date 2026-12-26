@@ -10,7 +10,7 @@
     "typecheck": "tsc"
   },
   "devDependencies": {
-    "@storybook/react-vite": "^11.0.7",
+    "@storybook/react-vite": "^11.1.0",
     "@storydiff/typescript-config": "workspace:*",
     "@storydiff/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",

@@ -7,7 +7,7 @@
     "build-storybook": "storybook build"
   },
   "devDependencies": {
-    "@storybook/react-vite": "^11.0.7",
+    "@storybook/react-vite": "^11.1.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
