@@ -89,7 +89,8 @@ jobs:
     # Every pull request has a group of its own: another one must not cancel its required check.
     concurrency:
       group: e2e-macos-${{ github.ref }}
-    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-latest' }}
+    # Not macos-latest: GitHub often has no machine of that kind, and drops the job after 15 minutes.
+    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-15-intel' }}
     # Counts from when a machine takes the job, not while it waits for one. The suite needs 20 to 29.
     timeout-minutes: 60
     steps:
