@@ -46,7 +46,7 @@
     "@effect/platform-node-shared": "4.2.1",
     "@hono/node-server": "^2.1.13",
     "effect": "4.2.1",
-    "hono": "^5.0.4",
+    "hono": "^5.0.5",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.66.1",
     "pngjs": "^7.0.0"
@@ -59,7 +59,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "cmdk": "^1.1.1",
     "radix-ui": "^1.9.1",
     "react": "^19.3.1",
@@ -67,7 +67,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vite": "^8.4.5",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "optionalDependencies": {
     "sharp": "^0.35.6"
