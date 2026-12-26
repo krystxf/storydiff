@@ -14,6 +14,7 @@ import { describe, it } from 'node:test';
 import * as Effect from 'effect/Effect';
 
 import { readApprovals } from '../src/review/approvals.ts';
+import { hostOk } from '../src/review/guards.ts';
 import { checkPort, startReview } from '../src/review/server.ts';
 import { listeningOn } from './helpers.ts';
 import { BUTTON, items, post, serve, start, tmp, TOKEN } from './review-api.ts';
@@ -58,7 +59,7 @@ describe('review server', () => {
     const decide = JSON.stringify({ looks: BUTTON, decision: 'approved' });
     assert.equal((await send(decide, { 'content-type': 'text/plain' })).status, 415);
     assert.equal((await send(decide, { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
-    const large = await send(JSON.stringify({ look: 'look-1', decision: 'rejected', reason: 'x'.repeat(20_000) }));
+    const large = await send(JSON.stringify({ looks: ['look-1'], decision: 'rejected', reason: 'x'.repeat(20_000) }));
     assert.equal(large.status, 413);
     assert.match(((await large.json()) as { error: string }).error, /too large/);
     // Without a length: refused once it has read more than it takes.
@@ -103,17 +104,21 @@ describe('review server', () => {
     const server = await serve();
     for (const decision of ['approved', 'rejected', null]) {
       for (const looks of [['look-1'], ['look-3', 'look-2']]) {
-        const refused = await post(server, 'api/decide', { looks, decision });
+        const refused = await post(server, 'api/decide', { looks, decision, reason: '' });
         assert.equal(refused.status, 400);
         const { error } = (await refused.json()) as { error: string };
         assert.equal(error, 'Decide UI/Button › Primary in all its themes at once (light, dark)');
       }
     }
-    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 400);
+    assert.equal(
+      (await post(server, 'api/decide', { looks: ['look-3'], decision: 'rejected' })).status,
+      400,
+      'no reason, not even an empty one',
+    );
     assert.deepEqual(server.result().undecided, items, 'nothing was decided');
     assert.equal(fs.existsSync(server.file), false);
     // A story with one capture, by itself or with another whole story.
-    assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected' })).status, 200);
+    assert.equal((await post(server, 'api/decide', { looks: ['look-3'], decision: 'rejected', reason: '' })).status, 200);
     assert.equal((await post(server, 'api/decide', { looks: ['look-3', ...BUTTON], decision: 'approved' })).status, 200);
     assert.equal(await Effect.runPromise(server.ended), 'approved');
   });
@@ -138,11 +143,10 @@ describe('review server', () => {
     const server = await serve();
     const dir = path.dirname(server.file);
     fs.mkdirSync(dir, { recursive: true });
-    const state = async (): Promise<{ approved: string[]; rejected: Record<string, string>; remaining: number }> =>
+    const state = async (): Promise<{ approved: string[]; rejected: Record<string, string> }> =>
       (await (await fetch(new URL('api/state', server.url))).json()) as {
         approved: string[];
         rejected: Record<string, string>;
-        remaining: number;
       };
     // The open tabs follow the events: none may say a decision was taken that was not saved.
     const events: string[] = [];
@@ -169,8 +173,8 @@ describe('review server', () => {
       assert.equal(refused.status, 500);
       assert.match(((await refused.json()) as { error: string }).error, /^The decision could not be saved: EACCES/);
       assert.equal((await post(server, 'api/approve-all', {})).status, 500);
-      assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected', reason: 'No.' })).status, 500);
-      assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {}, remaining: 3 });
+      assert.equal((await post(server, 'api/decide', { looks: ['look-3'], decision: 'rejected', reason: 'No.' })).status, 500);
+      assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {} });
       assert.deepEqual(server.result().approved, []);
       await new Promise((r) => setTimeout(r, 50));
       assert.equal(events.length, before, 'no event for what was not saved');
@@ -218,7 +222,7 @@ describe('two reviews of one repository', () => {
     );
     const b = await serve(file);
     assert.equal((await post(a, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
-    assert.equal((await post(b, 'api/decide', { look: 'look-3', decision: 'approved' })).status, 200);
+    assert.equal((await post(b, 'api/decide', { looks: ['look-3'], decision: 'approved' })).status, 200);
     assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-2', 'look-3'], 'neither overwrote the other');
     assert.equal((await post(a, 'api/decide', { looks: BUTTON, decision: 'rejected', reason: 'From A.' })).status, 200);
     assert.deepEqual(Object.keys(stored(file).approved), ['look-3']);
@@ -235,7 +239,7 @@ describe('two reviews of one repository', () => {
         ['running__light', 'old'],
       ],
     );
-    assert.equal((await post(c, 'api/decide', { look: 'look-3', decision: null })).status, 200);
+    assert.equal((await post(c, 'api/decide', { looks: ['look-3'], decision: null })).status, 200);
     assert.deepEqual(Object.keys(stored(file).approved), [], 'C took the approval back');
 
     // B rejects what A rejected: the newer decision on that capture stands.
@@ -262,6 +266,12 @@ describe('two reviews of one repository', () => {
 });
 
 describe('an explicit --port', () => {
+  it('can be 80, which a browser leaves out of the address', () => {
+    assert.equal(hostOk('127.0.0.1', 80), true);
+    assert.equal(hostOk('evil.example', 80), false);
+    assert.equal(hostOk('127.0.0.1', 4000), false);
+  });
+
   it('is checked before the work starts: a taken port is refused, saying so, and a free one stays free', async () => {
     const taken = http.createServer();
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));

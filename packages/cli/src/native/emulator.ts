@@ -170,16 +170,15 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
     screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer, chosen].join('\n'),
     pin: shell(ENTER_DEMO_MODE).pipe(
-      Effect.timeout(phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`),
-      Effect.mapError(
-        (cause) =>
+      Effect.timeoutOrElse({
+        duration: phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`,
+        orElse: () =>
           new Failure({
             message: phone
               ? `The status bar of ${name} has no demo mode, so its clock would be in the screenshots. Use an emulator, or a phone with an Android closer to Google's.`
               : `The status bar of ${name} did not start within ${DEMO_MODE_MINUTES} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
-            cause,
           }),
-      ),
+      }),
       Effect.andThen(pinScreen(shell, log)),
       Effect.andThen(isUnlocked),
     ),

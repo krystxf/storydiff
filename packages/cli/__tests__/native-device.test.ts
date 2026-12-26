@@ -10,13 +10,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
+import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
+import * as realAndroid from '../../native-core/scripts/android.ts';
+import * as realSimulators from '../../native-core/scripts/simulators.ts';
 import { chooseDevice, chooseDevices } from '../src/native/device.ts';
-import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
+import {
+  isAndroid,
+  load,
+  loadSimulators,
+  simctlDevicesSchema,
+  type AndroidModule,
+  type SimctlDevices,
+  type SimulatorsModule,
+} from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
+
+// The types that src writes again by hand are those of the modules: checked by tsc.
+({ realAndroid, realSimulators }) satisfies { realAndroid: AndroidModule; realSimulators: SimulatorsModule };
 
 const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
   fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
@@ -153,6 +168,42 @@ describe('the simulator', () => {
     );
   });
 
+  it('is one that the selected Xcode can build an app for', async () => {
+    const list = JSON.stringify(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }, { name: 'iPhone 17' }], false));
+    const choose = async (platform: 'ios' | 'react-native', sdk: string, name?: string, os?: string) => {
+      const xcrun = fakeCommands((_, ...args) => ({
+        stdout: args.includes('--show-sdk-version') ? `${sdk}\n` : args[1] === 'list' ? list : '',
+      }));
+      const { device, warning } = await runEffect(chooseDevice({ platform, device: name, os }, 'darwin').pipe(Effect.provide(xcrun)));
+      return [device.platform === 'ios' && `${device.name}, ${device.os}`, warning];
+    };
+    assert.deepEqual(await choose('ios', '27.2'), ['iPhone 18 Pro Max, iOS 27.2', undefined]);
+    // Never the advice to create one: simctl would take the newest runtime, which Xcode cannot use.
+    const leftOut =
+      '\nThe selected Xcode builds for iOS 26.5 at most, so it cannot use:\n  iPhone 18 Pro Max (iOS 27.2)\n  iPhone 17 (iOS 27.2)';
+    assert.deepEqual(await choose('ios', '26.5'), [
+      'iPhone 17 Pro Max, iOS 26.5',
+      `iPhone 18 Pro Max cannot be used: using iPhone 17 Pro Max (iOS 26.5). Choose one with --device "<name>".${leftOut}`,
+    ]);
+    const messageOf = async (...args: Parameters<typeof choose>): Promise<string> =>
+      choose(...args).then(
+        () => assert.fail('it was chosen'),
+        (e: Error) => e.message,
+      );
+    const named = await messageOf('ios', '26.5', DEFAULT_DEVICE);
+    assert.match(named, /^No iPhone simulator that can be used is named "iPhone 18 Pro Max"\. The iPhones here:\n/);
+    assert.ok(named.endsWith(`\nPass one of them with --device.${leftOut}`), named);
+    assert.equal(
+      await messageOf('ios', '26.5', 'iPhone 17', '27.2'),
+      `"iPhone 17" cannot be used with iOS 27.2; it has iOS 26.5. Change or drop --os.${leftOut}`,
+    );
+    assert.match(
+      await messageOf('ios', '18.2'),
+      /^No iPhone simulator can be used\. Add one in Xcode .*\n.* {2}iPhone 18 Pro Max \(iOS 27\.2\)/s,
+    );
+    assert.deepEqual(await choose('react-native', '18.2'), ['iPhone 18 Pro Max, iOS 27.2', undefined], 'Expo Go is not built by Xcode');
+  });
+
   it('knows a booted one, which is then left running', () => {
     const list = withDevices(IOS_27, [{ name: DEFAULT_DEVICE, state: 'Booted' }]);
     assert.equal(pick(list).device.booted, true);
@@ -208,6 +259,9 @@ describe('the simulator', () => {
       nativeCacheName('001d633', 'light,dark', device),
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
+      // Alike in the name of the folder.
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト小' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト大' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
       nativeCacheName('001d632', 'light,dark', { ...device, platform: 'android' }),
       // Each setting on its own.

@@ -5,10 +5,10 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 
 import { consumeKey } from '../../../lib/keyEvents.ts';
-import { getFolders } from '../../../lib/model.ts';
+import { isInsideFolder } from '../../../lib/model.ts';
 import { collapseGroup, expandGroup, toggleGroup } from '../../../stores/folders.ts';
 import { selectFromList } from '../../../stores/navigation.ts';
-import type { ViewerState } from '../../../stores/viewer.ts';
+import { viewerStore, type ViewerState } from '../../../stores/viewer.ts';
 import { getLineId, getTreeMove, isTreeKey, type TreeLine } from '../utils/treeLines.ts';
 
 const getLineIdOf = (target: EventTarget): string | undefined => (target instanceof HTMLElement ? target.dataset.line : undefined);
@@ -20,11 +20,6 @@ const revealIn = (list: HTMLElement, el: Element): void => {
   const [box, frame] = [el.getBoundingClientRect(), list.getBoundingClientRect()];
   if (box.top < frame.top) list.scrollTop -= frame.top - box.top + 8;
   else if (box.bottom > frame.bottom) list.scrollTop += box.bottom - frame.bottom + 8;
-};
-
-const isInsideFolder = (title: string, path: readonly string[]): boolean => {
-  const own = getFolders(title);
-  return path.every((name, n) => own[n] === name);
 };
 
 /** What moves the focus from elsewhere: the open story, and the asks to scroll to it or to a folder. */
@@ -46,8 +41,8 @@ export const useTreeFocus = (lines: readonly TreeLine[], { currentStory, revealC
     setFocusedId(id);
     el.focus({ preventScroll: true });
     revealIn(listRef.current, el);
-    // NOTE: the selection follows the focus, as J and K.
-    if (line.type === 'story') selectFromList(line.item.key);
+    // NOTE: the selection follows the focus, as J and K. The list stays open for the next arrow.
+    if (line.type === 'story') selectFromList(line.item.key, viewerStore.get().isListOpen);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {

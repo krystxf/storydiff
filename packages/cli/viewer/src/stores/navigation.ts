@@ -9,6 +9,7 @@ import {
   getStoryId,
   getToReview,
   getVariants,
+  isInsideFolder,
   isStatus,
   type Axis,
   type Item,
@@ -31,8 +32,9 @@ export const setStarting = (isOn: boolean): void => {
   isStarting = isOn;
 };
 
-/** Show a capture. The view goes back to its base (Fit or 100%) and the accessibility outlines start over. */
-const showCapture = (key: string | null): void => {
+/** Show a capture. The view goes back to its base (Fit or 100%) and the accessibility outlines start over. The list
+ *  closes (the drawer on a phone), unless the reader is still at work in it. */
+const showCapture = (key: string | null, isListOpen = false): void => {
   isStarting = false;
   set({ hint: '' });
   const state = get();
@@ -40,7 +42,7 @@ const showCapture = (key: string | null): void => {
   const mode: Mode = item && item.status !== 'changed' ? 'single' : state.compareMode;
   viewport.resetToBase();
   clearA11yFocus();
-  set({ key, mode, isListOpen: false, openCount: state.openCount + 1 });
+  set({ key, mode, isListOpen, openCount: state.openCount + 1 });
 };
 /** The theme and the device to look at from now on: of a switch or a link, not of each story that opens. A story that
  *  changed in one theme only opens in it, and the next one is back in the chosen theme. */
@@ -55,9 +57,9 @@ export const keepChoice = ({ theme, device = get().device }: Pick<Item, Axis>): 
 let searchFrom: { key: string | null; opened: string | null } | null = null;
 
 /** Open a capture chosen in the list: its row is already in view. Chosen in a search, it stays open after it. */
-export const selectFromList = (key: string): void => {
+export const selectFromList = (key: string, isListOpen = false): void => {
   if (searchFrom) searchFrom.opened = null;
-  showCapture(key);
+  showCapture(key, isListOpen);
 };
 
 /** Scroll a capture's row into view, opening its sections first. (A search shows every section: they stay as
@@ -70,8 +72,8 @@ const revealCapture = (key: string | null): void => {
 };
 
 /** Open a capture from elsewhere (J and K, the command menu, a link): its section opens and its row scrolls into view. */
-export const openCapture = (key: string | null): void => {
-  showCapture(key);
+export const openCapture = (key: string | null, isListOpen = false): void => {
+  showCapture(key, isListOpen);
   revealCapture(key);
 };
 
@@ -84,7 +86,7 @@ export const stepStory = (by: number): void => {
 export const setFilter = (filter: Filter): void => {
   set({ filter });
   const shown = getShown();
-  if (!shown.some((item) => item.key === get().key)) openCapture(shown[0]?.key ?? null);
+  if (!shown.some((item) => item.key === get().key)) openCapture(shown[0]?.key ?? null, get().isListOpen);
 };
 export const setFilterByName = (name: string): void => setFilter(isFilter(name) ? name : 'all');
 export const setSearch = (text: string): void => {
@@ -101,7 +103,7 @@ export const setSearch = (text: string): void => {
   searchFrom = null;
   if (!back || !getShown().some((item) => item.key === back)) setFilter(get().filter);
   else if (back === keyBefore) revealCapture(back);
-  else openCapture(back);
+  else openCapture(back, get().isListOpen);
 };
 export const resetFilters = (): void => {
   searchFrom = null;
@@ -134,10 +136,7 @@ export const switchToNext = (axis: Axis): void => {
 export const revealFolder = (path: readonly string[]): void => {
   const closed = getFolderPaths(path).filter((p) => get().collapsed.has(p));
   if (closed.length) setCollapsedPaths(closed, false);
-  const isInside = (item: Item): boolean => {
-    const own = getFolders(item.title);
-    return path.every((name, n) => own[n] === name);
-  };
+  const isInside = (item: Item): boolean => isInsideFolder(item.title, path);
   // NOTE: the folder can be filtered out; then every story shows again.
   if (!getShown().some(isInside)) resetFilters();
   if (!getShown().some(isInside)) return;

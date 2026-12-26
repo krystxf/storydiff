@@ -32,7 +32,8 @@ const changedSince = (items: readonly ReviewItem[], saved: Decisions['saved']): 
   return items.filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
 };
 
-const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions): ReviewResult => ({
+/** Where a review stands with these decisions. */
+export const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions): ReviewResult => ({
   approved: items.filter((i) => i.look in saved),
   rejected: items.flatMap((item) => {
     const rejection = rejected[item.look];
@@ -54,7 +55,7 @@ const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions):
 function writeDecisions(
   { file, items, run }: { file: string; items: readonly ReviewItem[]; run: string },
   next: Decisions,
-  touched: string[],
+  touched: readonly string[],
 ): void {
   const stored = readStored(file);
   const approved = { ...stored.approved };
@@ -85,26 +86,19 @@ export const startSession = Effect.fnUntraced(function* (
   const total = known.size;
   let now: Decisions = { saved: yield* readApprovals(file), rejected: {} };
   const run = crypto.randomBytes(6).toString('hex');
-  yield* resetRejections(
-    file,
-    items.map((i) => i.key),
-    run,
-  );
+  yield* resetRejections(file, items, run);
   let endedWith: Ended | null = null;
   const ended = yield* Deferred.make<Ended>();
 
   const approvedLooks = (): string[] => [...known.keys()].filter((l) => l in now.saved);
   let revision = 0;
   const state = (): ReviewState => {
-    const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(now.rejected).map(([look, r]) => [look, r.reason]));
     return {
       revision,
-      approved,
+      approved: approvedLooks(),
       rejected: reasons,
       changedSince: changedSince([...known.values()], now.saved),
-      total,
-      remaining: total - approved.length - Object.keys(now.rejected).length,
       ended: endedWith,
     };
   };
@@ -122,14 +116,14 @@ export const startSession = Effect.fnUntraced(function* (
    * Write the decisions, then take them: when the file cannot be written (no permission, a full disk,
    * the folder removed) this throws and nothing changed, here or in the open tabs.
    */
-  function save(next: Decisions, touched: string[]): void {
+  function save(next: Decisions, touched: readonly string[]): void {
     writeDecisions({ file, items, run }, next, touched);
     now = next;
     changed();
     // Everything approved: nothing left to say. Anything else waits for "Submit review".
     if (total > 0 && approvedLooks().length === total) end('approved');
   }
-  function decide(looks: string[], decision: Decision): void {
+  function decide(looks: readonly string[], decision: Decision): void {
     const next = draft(now);
     for (const item of items) if (looks.includes(item.look)) set(next, item, decision);
     save(next, looks);

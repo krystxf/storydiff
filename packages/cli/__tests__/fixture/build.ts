@@ -4,7 +4,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, plays?, extendsDate?, timers?, setsCookie?, text?, child?, around?, after?, grows?, adopts? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, plays?, extendsDate?, timers?, setsCookie?, text?, html?, child?, around?, after?, grows?, adopts?, padded?, above? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -36,7 +36,10 @@
 // `grows` adds a custom element that writes its own content when it is made, and gets one more child after that:
 // a copy of it is made anew, without that child.
 // `adopts` adds a canvas with a drawing and a text field with a value that the document of an iframe made.
+// `padded` gives the body a padding of 16px, as Storybook's own layout does.
+// `above` (a color) adds a box of that color to the body, 30px high, above the story root.
 // `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
+// `html` is added to the box as it is.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
 // one: a stylesheet that sets a custom property, and a font (./font.woff2, next to this file). None of them
@@ -108,6 +111,7 @@ if (story.text) {
   box.style.font = '14px sans-serif';
   box.append(story.text);
 }
+if (story.html) box.insertAdjacentHTML('beforeend', story.html);
 if (story.dot) {
   const dot = document.createElement('div');
   dot.style.cssText = 'position:absolute;left:0;top:0;width:' + story.dot + 'px;height:' + story.dot + 'px;background:#000';
@@ -135,6 +139,8 @@ if (story.portal) {
   layer.append(dialog);
   document.body.append(layer);
 }
+if (story.padded) document.body.style.padding = '16px';
+if (story.above) document.body.insertAdjacentHTML('afterbegin', '<div style="height:30px;background:' + story.above + '"></div>');
 if (story.liveRegion) {
   const region = document.createElement('div');
   region.setAttribute('aria-live', 'polite');

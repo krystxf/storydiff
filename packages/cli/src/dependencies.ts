@@ -41,28 +41,35 @@ function foldersUp(prefix: string): string[] {
   );
 }
 
-/** The lockfiles that are not the same at `baseSha` as in the working tree, as repository paths. */
+/** A lockfile that is not the same at the base as in the working tree: its repository path, and whether the base has it at all. */
+type ChangedLockfile = { file: string; isAtBase: boolean };
+
+/** The lockfiles that are not the same at `baseSha` as in the working tree. */
 export const changedLockfiles = Effect.fnUntraced(function* ({ repoRoot, prefix, baseSha }: Place & { baseSha: string }) {
   const paths = foldersUp(prefix).flatMap((folder) => Object.keys(LOCKFILES).map((name) => folder + name));
-  const isChanged = Effect.fnUntraced(function* (file: string) {
+  const changed: ChangedLockfile[] = [];
+  for (const file of paths) {
     const isHere = fs.existsSync(path.join(repoRoot, file));
     const atBase = yield* git(['rev-parse', '--verify', '--quiet', `${baseSha}:${file}`], repoRoot);
-    if (!atBase) return isHere && (yield* git(['check-ignore', '--quiet', file], repoRoot)) === null; // an ignored one is on no commit
-    // As git would store it, so that a checkout's line endings are no difference.
-    return !isHere || (yield* git(['hash-object', '--', file], repoRoot)) !== atBase;
-  });
-  return yield* Effect.filter(paths, isChanged);
+    const isChanged = atBase
+      ? // As git would store it, so that a checkout's line endings are no difference.
+        !isHere || (yield* git(['hash-object', '--', file], repoRoot)) !== atBase
+      : isHere && (yield* git(['check-ignore', '--quiet', file], repoRoot)) === null; // an ignored one is on no commit
+    if (isChanged) changed.push({ file, isAtBase: atBase !== null });
+  }
+  return changed;
 });
 
 /** What to say about lockfiles that changed since the base commit; null when none did. */
-export function dependencyWarning(changed: string[], shortBase: string): string | null {
-  const [first] = changed;
-  if (!first) return null;
+export function dependencyWarning(changed: ChangedLockfile[], shortBase: string): string | null {
+  if (!changed.length) return null;
+  const atBase = changed.find(({ isAtBase }) => isAtBase);
+  const command = atBase ? LOCKFILES[path.posix.basename(atBase.file)] : '<command that installs them>';
   const isOne = changed.length === 1;
   return (
-    `${changed.join(', ')} ${isOne ? 'is' : 'are'} not the same at ${shortBase}, but ${shortBase} is built with the dependencies installed ` +
+    `${changed.map(({ file }) => file).join(', ')} ${isOne ? 'is' : 'are'} not the same at ${shortBase}, but ${shortBase} is built with the dependencies installed ` +
     `in your working tree: what an upgraded dependency changes does not show. To build it with its own, pass ` +
-    `--base-install "${LOCKFILES[path.posix.basename(first)]}".`
+    `--base-install "${command}".`
   );
 }
 
@@ -180,11 +187,9 @@ function link(target: string, at: string): void {
   }
 }
 
-export type LinkedDependencies = {
+type LinkedDependencies = {
   /** Workspace packages (repository paths) that the base checkout's node_modules link to in the checkout. */
   workspace: string[];
-  /** Workspace packages linked in the working tree that the base commit does not have. */
-  missing: string[];
   /** Workspace packages whose entry point (main or module) is in the working tree but not in the
    *  checkout: built files, which the base build will not find. */
   unbuilt: { dir: string; entry: string }[];
@@ -205,7 +210,7 @@ export const linkDependencies = (place: Place, tree: string) => attempt(() => li
 
 function linkInstalled(place: Place, tree: string): LinkedDependencies {
   const repoReal = fs.realpathSync(place.repoRoot);
-  const result: LinkedDependencies = { workspace: [], missing: [], unbuilt: [] };
+  const result: LinkedDependencies = { workspace: [], unbuilt: [] };
   /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
   const workspacePackage = (real: string): string | null => {
     const rel = path.relative(repoReal, real);
@@ -240,8 +245,8 @@ function linkInstalled(place: Place, tree: string): LinkedDependencies {
               result.unbuilt.push({ dir: pkg, entry: entryFile });
             }
           }
-        } else if (fs.statSync(real).isDirectory() && !result.missing.includes(pkg)) result.missing.push(pkg);
-        return;
+        }
+        return; // no link to a package that the base does not have
       }
     } else if (path.basename(from) === '.bin' && entry.isFile()) {
       // pnpm's bin scripts find their package relative to where they are: from a copy, a

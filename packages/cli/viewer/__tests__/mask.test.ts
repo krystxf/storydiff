@@ -79,6 +79,7 @@ describe('diff mask', () => {
 
     const story = (key: string, size = { w: 4, h: 4 }): Item => ({
       key,
+      id: key,
       title: 'UI/Button',
       name: key,
       theme: 'light',

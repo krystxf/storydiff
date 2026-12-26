@@ -41,7 +41,7 @@ const serveBuilds = Effect.fnUntraced(function* (headBuild: string, baseBuild: s
 
 /**
  * Compare the screenshots of the two sides, and put the report into `outDir`. `isWritten` is false when only its
- * page is missing, and `token` is what the page of a review shows its server.
+ * page is missing (always with --no-html), and `token` is what the page of a review shows its server.
  */
 export const makeReport = Effect.fnUntraced(function* (
   settings: Settings,
@@ -69,29 +69,31 @@ export const makeReport = Effect.fnUntraced(function* (
   const branch = (yield* git(['rev-parse', '--abbrev-ref', 'HEAD'])) ?? 'HEAD';
   const token = crypto.randomBytes(24).toString('hex');
   const live = args.review && platform === 'web' ? yield* serveBuilds(headBuild, path.join(baseDir, 'storybook')) : null;
-  const isWritten = yield* runScript(
-    settings,
-    'html-report',
-    ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
-    {
-      ...(args.review ? { STORYDIFF_REVIEW_TOKEN: token } : {}),
-      ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
-      STORYDIFF_LABEL: `working tree (${branch}) vs ${base.baseLabel} @ ${base.shortBase}${(devices ?? []).map((d) => ` · ${d.name}, ${d.os}`).join('')}`,
-      GITHUB_REPOSITORY: '',
-      PR_NUMBER: '',
-      HEAD_SHA: '',
-    },
-  );
+  const isWritten =
+    !args['no-html'] &&
+    (yield* runScript(
+      settings,
+      'html-report',
+      ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
+      {
+        ...(args.review ? { STORYDIFF_REVIEW_TOKEN: token } : {}),
+        ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
+        STORYDIFF_LABEL: `working tree (${branch}) vs ${base.baseLabel} @ ${base.shortBase}${(devices ?? []).map((d) => ` · ${d.name}, ${d.os}`).join('')}`,
+        GITHUB_REPOSITORY: '',
+        PR_NUMBER: '',
+        HEAD_SHA: '',
+      },
+    ));
   if (!isWritten) {
     // What it left can be cut short (a full disk), and with --review the page holds the run's token.
     for (const file of ['storydiff-report.html', 'review.json']) yield* disk.remove(path.join(madeDir, file), { force: true });
   }
   if (platform === 'web') yield* replaceFolder(headDir, lastHead); // a device's were taken there, where another run can be by now
+  const report = yield* readJson(path.join(madeDir, 'report.json'), reportSchema); // not from outDir, where another run's can be
   yield* replaceFolder(madeDir, outDir);
   if (args.review) yield* removeOldReviews(settings.work);
 
   const reportJson = path.join(outDir, 'report.json');
-  const report = yield* readJson(reportJson, reportSchema);
   return { outDir, reportJson, reportHtml: path.join(outDir, 'storydiff-report.html'), report, isWritten, token, live };
 });
 

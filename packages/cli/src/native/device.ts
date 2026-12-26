@@ -10,7 +10,15 @@ import { attempt, Failure } from '../runtime.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
 import { ensureExpoGo, ensureExpoGoOnAndroid } from './expo-go.ts';
 import { loadSimulators } from './shared.ts';
-import { deviceScale, listDevices, prepareDevice as prepareSimulator, resolveDevice, simulatorProblem, type Device } from './simulator.ts';
+import {
+  deviceScale,
+  listDevices,
+  prepareDevice as prepareSimulator,
+  resolveDevice,
+  simulatorProblem,
+  simulatorSdk,
+  type Device,
+} from './simulator.ts';
 
 export type ChosenDevice = ({ platform: 'ios' } & Device) | { platform: 'android'; name: string; /** Its adb serial. */ phone?: string };
 
@@ -36,7 +44,8 @@ const chooseIphone = Effect.fnUntraced(function* (wanted: Wanted, platform: Node
   const problem = yield* simulatorProblem(platform);
   if (problem) return yield* new Failure({ message: problem });
   const [devices, simulators] = [yield* listDevices(), yield* loadSimulators];
-  return yield* attempt(() => resolveDevice(devices, simulators, wanted.device, wanted.os));
+  const sdk = wanted.platform === 'ios' ? yield* simulatorSdk : undefined; // Expo Go is not built here
+  return yield* attempt(() => resolveDevice(devices, simulators, wanted.device, wanted.os, sdk));
 });
 
 /**
@@ -126,7 +135,7 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     const ready: ReadyDevice = { platform: 'android', name: device.name, isPhone, ...emulator, screen: `${emulator.screen}\n${expoGo}` };
     return ready;
   }
-  const { name, udid, os } = device;
+  const { name, udid, os, deviceTypeIdentifier = '' } = device;
   yield* prepareSimulator(device, yield* loadSimulators, log);
   if (expoDir !== null) yield* ensureExpoGo(udid, expoDir, log);
   const ready: ReadyDevice = {
@@ -135,8 +144,8 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     isPhone: false,
     udid,
     os,
-    scale: yield* deviceScale(udid),
-    screen: '',
+    scale: yield* deviceScale(deviceTypeIdentifier),
+    screen: deviceTypeIdentifier,
     pin: Effect.void,
     isPinned: Effect.succeed(true),
   };

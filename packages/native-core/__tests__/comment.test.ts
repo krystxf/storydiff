@@ -1,9 +1,8 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { renderComment } from '../scripts/comment.ts';
-import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
+import type { CaptureError, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { markers } from '../scripts/report-comments.ts';
 import { ios, item, m, render, reportOf } from './comments.ts';
@@ -150,7 +149,7 @@ test('renderComment: what the report says cannot add lines, HTML or mentions to 
       hostile({ key: 'k3', status: 'removed', images: { before: 'b.png' } }),
     ]),
     a11yTotals: { stories: `1\n${evil}`, violations: 1, new: 1 },
-  } as unknown as Report;
+  };
   const bodies = renderComment(report, rn, {
     isApproved: () => false,
     headSha: 'abcdef1234',

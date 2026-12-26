@@ -15,16 +15,21 @@ import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
+import type { ReportData } from '../src/report-data.ts';
 import type { ManifestEntry, Snapshot, Report, ReportItem } from '../src/report.ts';
 import {
   BASE,
   PAGE_WIDTH,
   PR_ENV,
   SCALE,
+  buildStorybook,
   captureAndDiff,
+  dataOf,
+  manifestOf,
   ok,
   readJson,
   readPng,
+  reportOf,
   root,
   run,
   script,
@@ -271,6 +276,20 @@ describe('capture → diff → reports', () => {
     assert.equal(item('legacy--old', 'light').status, 'removed');
   });
 
+  it('stops when the head has no story, and not when only the base has none', () => {
+    const empty = path.join(work, 'shots-none');
+    fs.mkdirSync(empty);
+    fs.writeFileSync(path.join(empty, 'manifest.json'), '[]');
+    const diff = (base: string, head: string) =>
+      script('diff.ts', ['--base', base, '--head', head, '--out', path.join(work, 'out-none')], work);
+    for (const base of ['shots-base', empty]) {
+      const r = diff(base, empty);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /No stories found in the pull request/);
+    }
+    ok(diff(empty, 'shots-head'));
+  });
+
   describe('accessibility', () => {
     const rules = (i: ReportItem): string[] => (i.a11y?.violations ?? []).map((r) => r.id);
 
@@ -314,6 +333,33 @@ describe('capture → diff → reports', () => {
       assert.deepEqual(report.a11yTotals, { stories: 6, violations: 6, new: 4 });
     });
 
+    it('compares every element of a rule, also those after the 20 that it stores', () => {
+      const dir = path.join(work, 'many');
+      const image = (id: string) => `<img id="${id}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">`;
+      const images = Array.from({ length: 24 }, (_, i) => image(`image-${i}`));
+      const inShadow = `<div id="host"><template shadowrootmode="open">${image('inner')}</template></div>`;
+      const story = { id: 'gallery--default', title: 'Gallery', name: 'Default', width: 1, height: 1, color: '#fff' };
+      // The head fixes the first of 25, so the 21st is among its first 20.
+      for (const [side, shown] of [
+        ['base', images],
+        ['head', images.slice(1)],
+      ] as const) {
+        buildStorybook(path.join(dir, side), [story]);
+        const built = path.join(dir, side, 'storybook-static');
+        fs.writeFileSync(
+          path.join(built, 'iframe.html'),
+          `<!doctype html><body><div id="storybook-root">${shown.join('')}${inShadow}</div></body>`,
+        );
+        ok(script('capture.ts', ['--static', built, '--out', path.join(dir, `shots-${side}`), '--themes', 'light'], dir));
+      }
+      const [rule] = manifestOf(path.join(dir, 'shots-base'))[0]?.a11y?.violations ?? [];
+      assert.equal(rule?.nodes.length, 20);
+      assert.equal(rule.allTargets?.length, 25);
+      assert.deepEqual(rule.allTargets.at(-1), [['#host', '#inner']]); // a shadow root
+      ok(script('diff.ts', ['--base', 'shots-base', '--head', 'shots-head', '--out', 'out'], dir));
+      assert.deepEqual(reportOf(path.join(dir, 'out')).a11yTotals, { stories: 1, violations: 24, new: 0 });
+    });
+
     it('leaves it out with --no-a11y or STORYDIFF_A11Y=false', () => {
       for (const [name, args, env] of [
         ['flag', ['--no-a11y'], {}],
@@ -344,24 +390,7 @@ describe('capture → diff → reports', () => {
   });
 
   describe('HTML report', () => {
-    type ReportData = {
-      meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
-      styles: Record<string, string>;
-      items: {
-        key: string;
-        look?: string;
-        title: string;
-        name: string;
-        status: string;
-        images?: Record<string, { src: string; w: number; h: number } | undefined>;
-        snapshots?: Record<string, { css: string[]; html: string; w: number; h: number } | undefined>;
-        a11y?: { violations: { id: string }[]; newViolations: string[] };
-      }[];
-      a11yTotals?: { stories: number; violations: number; new: number };
-    };
     const file = path.join(out, 'storydiff-report.html');
-    const dataOf = (html: string): ReportData =>
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as ReportData;
     let html: string;
     let data: ReportData;
 
@@ -388,7 +417,7 @@ describe('capture → diff → reports', () => {
         const [type, base64 = ''] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
         const embedded = Buffer.from(base64, 'base64');
         assert.equal(type, 'webp', which);
-        assert.match(source.images![which]!, /\.png$/); // what is uploaded to the pull request
+        assert.match(source.images![which]!, /\.png$/);
         assert.ok(embedded.length < png.length, `${which}: ${embedded.length} < ${png.length}`);
         const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
         assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
@@ -454,14 +483,13 @@ describe('capture → diff → reports', () => {
 
     it('knows the pull request', () => {
       assert.deepEqual(
-        { ...data.meta, generated: undefined, scale: undefined },
+        { ...data.meta, generated: undefined },
         {
           label: '',
           prLabel: 'acme/app #7',
           prUrl: 'https://github.com/acme/app/pull/7',
           sha: 'abcdef1',
           generated: undefined,
-          scale: undefined,
         },
       );
     });

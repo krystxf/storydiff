@@ -17,6 +17,7 @@ const node = (rect?: A11yNode['rect']): A11yNode => ({
 });
 const item = (status: Item['status'], nodes: A11yNode[]): Item => ({
   key: 'k',
+  id: 'k',
   title: 'Button',
   name: 'Primary',
   theme: 'light',

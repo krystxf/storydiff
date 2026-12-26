@@ -41,7 +41,7 @@ class FakeChannel extends EventTarget {
 /** An element with every field of its type: the schema drops one that it does not have. */
 type Full<Kind extends NativeElement['kind']> = Required<Extract<NativeElement, { kind: Kind }>>;
 
-const treeFor = (storyId: string): NativeTree => ({ source: 'rn-fiber-probe', platform: 'ios', storyId, elements: [] });
+const treeFor = (storyId: string): NativeTree => ({ source: 'rn-fiber-probe', storyId, elements: [] });
 
 /** Connect to a fake channel that opens, or fails to. */
 async function connect(opening: 'open' | 'error' = 'open') {
@@ -126,8 +126,6 @@ describe('native-a11y: asking the app over the channel', () => {
       name: 'Save',
       nativeChildren: ['SymbolView'],
       role: 'button',
-      hint: 'Saves',
-      state: { disabled: true },
       hitSlop: { top: 4, left: 3, bottom: 2, right: 1 },
     };
     const text: Full<'text'> = {
