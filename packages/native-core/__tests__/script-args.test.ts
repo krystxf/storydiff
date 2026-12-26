@@ -41,6 +41,7 @@ for (const [platform, tool, body] of DEVICE_TOOLS) {
     git('init', '-q');
     git('config', 'user.email', 't@example.com');
     git('config', 'user.name', 't');
+    git('config', 'commit.gpgsign', 'false');
     git('commit', '-q', '--allow-empty', '-m', 'no stories');
 
     const res = spawnSync('bash', [path.join(SCRIPTS, `../../../actions/${platform}/scripts/capture-pr.sh`)], {
