@@ -200,7 +200,7 @@ steps: # checkout and Node.js as in the Quickstart, then:
 - **What git does not have** is missing in the base: `Pods`, a project that XcodeGen or Tuist makes,
   `google-services.json`. Make it with `--base-install`, which runs in the working directory of the base:
   `--base-install "pod install"`.
-- **The emulator** is a Pixel 7 with Android 15 (API level 35). The Linux runner needs KVM, as GitHub's have.
+- **The emulator** is a Pixel 7 with Android 14 (API level 34). The Linux runner needs KVM, as GitHub's have.
 - **More arguments for the build** go into `env` of the step: `STORYDIFF_XCODEBUILD_ARGS` and
   `STORYDIFF_GRADLE_ARGS`.
 - **When the capture fails**, the run has its logs as an artifact, `storydiff-logs-…`.
