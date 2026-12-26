@@ -114,7 +114,13 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
     'the build of the base, on SIGINT': { side: 'base', signal: 'SIGINT', code: 130, isInBase: true },
     'the build of the base, on SIGTERM': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true },
     'the build of the base, on SIGQUIT (Ctrl+\\)': { side: 'base', signal: 'SIGQUIT', code: 131, isInBase: true },
-    'the build of the base, when it ignores the signal': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true, isStubborn: true },
+    'the build of the base, when it ignores the signal, and a second one comes': {
+      side: 'base',
+      signal: 'SIGINT',
+      code: 130,
+      isInBase: true,
+      isStubborn: true,
+    },
     'the build of the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
     'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isInBase: true, isFromTerminal: true },
     'the checkout of the base, on SIGTERM': { side: 'checkout', signal: 'SIGTERM', code: 143, isInBase: true },
@@ -190,6 +196,11 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
         if (side) assert.ok(started.includes(Number(fs.readFileSync(pidFile, 'utf8'))));
         if (isFromTerminal) process.kill(-child.pid!, signal);
         else child.kill(signal); // it must stop what it started itself
+        if (isStubborn) {
+          // As GitHub does to a cancelled run that does not end.
+          while (isRunning(child.pid!) && !fs.existsSync(`${pidFile}.signal`)) await new Promise((r) => setTimeout(r, 50));
+          child.kill('SIGTERM');
+        }
         const status = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running after 30 s'), 30_000).unref())]);
         assert.deepEqual(started.filter(isRunning), [], `what it started is still running\n${output}`);
         assert.equal(status, code, output);
