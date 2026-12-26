@@ -285,7 +285,7 @@ describe('a review in the report of a pull request', () => {
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       await page.keyboard.press('v');
       await page.keyboard.press('/');
-      await page.waitForTimeout(100); // the field has the focus in the next frame
+      await page.locator('#search:focus').waitFor(); // it gets the focus in the next frame
       answer();
       await page.keyboard.type('overview');
       assert.equal(await page.locator('#search').inputValue(), 'overview');
