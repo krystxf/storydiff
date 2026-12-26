@@ -18,8 +18,9 @@ import * as Stream from 'effect/Stream';
 import { messageOf } from './errors.ts';
 import { manifestEntrySchema, type ManifestEntry } from './lib.ts';
 import { PLATFORM_LABEL, type Platform } from './platforms.ts';
-import { isRecord } from './report-check.ts';
 import { STOP_TIMEOUT } from './runtime.ts';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export type Theme = 'light' | 'dark';
 export const isTheme = (theme: string): theme is Theme => theme === 'light' || theme === 'dark';
