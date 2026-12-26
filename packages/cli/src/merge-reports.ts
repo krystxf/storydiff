@@ -27,9 +27,11 @@ const PARTS = '.storydiff/parts';
 const SAVED = '.storydiff/reports';
 const OUT = '.storydiff/out';
 
-/** The names of the regular files right in a folder. */
+/** The regular files right in a folder, with a name as storydiff makes them (safe() in lib.ts): another could write into the log. */
 const filesIn = (dir: string) =>
-  attempt(() => new Set(fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isFile() ? [f.name] : []))));
+  attempt(
+    () => new Set(fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isFile() && /^[\w.-]+$/.test(f.name) ? [f.name] : []))),
+  );
 
 /** The report in a folder that GitHub downloaded. */
 const readReport = Effect.fnUntraced(function* <S extends Schema.ConstraintDecoder<unknown>>(dir: string, schema: S) {

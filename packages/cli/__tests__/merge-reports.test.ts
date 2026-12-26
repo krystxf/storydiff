@@ -124,7 +124,17 @@ describe('merge-reports.ts', () => {
   it('reads no file but those right in the folder of a part', () => {
     fs.writeFileSync(path.join(work, 'secret.png'), 'secret');
     const folder = 'storydiff-part-web-Linux-web-0-71-1';
-    const names = ['../../../secret.png', path.join(work, 'secret.png'), 'link.png', 'folder', '../out/report.json', 'missing.png', ''];
+    const forged = '\n::error::forged.png';
+    const names = [
+      forged,
+      '../../../secret.png',
+      path.join(work, 'secret.png'),
+      'link.png',
+      'folder',
+      '../out/report.json',
+      'missing.png',
+      '',
+    ];
     for (const name of names) {
       for (const item_ of [item({ images: { before: 'b.png', after: name, diff: 'd.png' } }), item({ snapshots: { after: name } })]) {
         fs.rmSync(at(), { recursive: true, force: true });
@@ -132,6 +142,7 @@ describe('merge-reports.ts', () => {
         for (const made of ['link.png', 'folder', 'missing.png']) fs.rmSync(at('parts', folder, made), { force: true });
         fs.symlinkSync(path.join(work, 'secret.png'), at('parts', folder, 'link.png'));
         fs.mkdirSync(at('parts', folder, 'folder'));
+        fs.writeFileSync(at('parts', folder, forged), '');
         refuses(/names a file that it does not have/);
       }
     }
