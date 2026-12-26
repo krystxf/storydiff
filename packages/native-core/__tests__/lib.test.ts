@@ -101,47 +101,58 @@ test('android: ready devices from adb devices, adb from the SDK or PATH', async 
   assert.equal(ANIMATION_SCALES.length, 3);
 });
 
-test('android: what pins the screen is put back', () => {
-  const before = {
-    window_animation_scale: '1.0',
-    transition_animation_scale: '0.5',
-    animator_duration_scale: '1',
-    stay_on_while_plugged_in: '0',
-  };
-  const settings = new Map<string, string>(Object.entries(before));
-  let night = 'yes';
-  let isDemo = false;
-  const shell = (command: string): string => {
-    const [program, ...args] = command.split(' ');
-    const [, , key = '', value = ''] = args;
-    if (command.startsWith('settings get')) return settings.get(key) ?? 'null';
-    if (command.startsWith('settings put')) settings.set(key, value);
-    if (command.startsWith('settings delete')) settings.delete(key);
-    if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
-    if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
-    if (command.includes(DEMO_MODE)) {
-      settings.set('sysui_demo_allowed', '1');
-      isDemo = true;
+for (const [device, serial] of Object.entries({ 'a phone': 'R58M123', 'an emulator': 'emulator-5554' })) {
+  test(`android: what pins the screen of ${device} is put back`, () => {
+    const before = {
+      window_animation_scale: '1.0',
+      transition_animation_scale: '0.5',
+      animator_duration_scale: '1',
+      stay_on_while_plugged_in: '0',
+    };
+    const settings = new Map<string, string>(Object.entries(before));
+    let night = 'yes';
+    let isDemo = false;
+    let hasBar = true;
+    const shell = (command: string): string => {
+      const [program, ...args] = command.split(' ');
+      const [, , key = '', value = ''] = args;
+      if (command.startsWith('settings get')) return settings.get(key) ?? 'null';
+      if (command.startsWith('settings put')) settings.set(key, value);
+      if (command.startsWith('settings delete')) settings.delete(key);
+      if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
+      if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
+      if (command.includes(DEMO_MODE)) {
+        settings.set('sysui_demo_allowed', '1');
+        isDemo = true;
+      }
+      if (command.startsWith('cmd statusbar')) hasBar = key === 'none';
+      if (program === 'am' && args.includes('exit')) isDemo = false;
+      return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
+    };
+    const inShell = (command: string) => Effect.sync(() => shell(command));
+    const screen = Scope.makeUnsafe();
+    const byHand = Effect.runSync(Scope.provide(screen)(keepScreen(inShell, '/My SDK/adb', serial)));
+    const [, commands = ''] = new RegExp(`^"/My SDK/adb" -s ${serial} shell "([^"]*)"$`).exec(byHand) ?? [];
+    // What is printed for a run that is killed does the same.
+    for (const putBack of [() => commands.split('; ').forEach(shell), () => Effect.runSync(Scope.close(screen, Exit.void))]) {
+      Effect.runSync(pinScreen(inShell, serial, () => {}));
+      shell('cmd uimode night no');
+      assert.ok(isDemo);
+      assert.equal(hasBar, device === 'a phone');
+      assert.deepEqual(
+        ANIMATION_SCALES.map((key) => settings.get(key)),
+        ['0', '0', '0'],
+      );
+      putBack();
+      assert.deepEqual([Object.fromEntries(settings), night, isDemo, hasBar], [before, 'yes', false, true]);
     }
-    if (program === 'am' && args.includes('exit')) isDemo = false;
-    return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
-  };
-  const inShell = (command: string) => Effect.sync(() => shell(command));
-  const screen = Scope.makeUnsafe();
-  const byHand = Effect.runSync(Scope.provide(screen)(keepScreen(inShell, '/My SDK/adb', 'R58M123')));
-  const [, commands = ''] = /^"\/My SDK\/adb" -s R58M123 shell "([^"]*)"$/.exec(byHand) ?? [];
-  // What is printed for a run that is killed does the same.
-  for (const putBack of [() => commands.split('; ').forEach(shell), () => Effect.runSync(Scope.close(screen, Exit.void))]) {
-    Effect.runSync(pinScreen(inShell, () => {}));
-    shell('cmd uimode night no');
-    assert.ok(isDemo);
-    assert.deepEqual(
-      ANIMATION_SCALES.map((key) => settings.get(key)),
-      ['0', '0', '0'],
-    );
-    putBack();
-    assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
-  }
+  });
+}
+
+test('android: an emulator that cannot hide its gesture bar is used with it', async () => {
+  const refuse = (command: string) => execFileSync('sh', ['-c', `cmd() { return 255; }\n${command}`], { encoding: 'utf8' });
+  const shell = (command: string) => Effect.sync(() => (command.startsWith('cmd statusbar') ? refuse(command) : ''));
+  await Effect.runPromise(pinScreen(shell, 'emulator-5554', () => {}));
 });
 
 /** What asking for demo mode prints on a device with these commands. */
@@ -152,7 +163,7 @@ const askForDemoMode = async (device: string): Promise<string[]> => {
       if (command.includes('until ')) loops.push(execFileSync('sh', ['-c', `${device}\n${command}`], { encoding: 'utf8' }));
       return '';
     });
-  await run(pinScreen(shell, () => {}));
+  await run(pinScreen(shell, 'emulator-5554', () => {}));
   return loops;
 };
 

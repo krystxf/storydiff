@@ -44,7 +44,11 @@ export type SimulatorsModule = {
 /** What packages/native-core/scripts/android exports for a device that has booted. */
 export type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
-  pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
+  pinScreen: <E, R>(
+    shell: (command: string) => Effect.Effect<string, E, R>,
+    serial: string,
+    log: (message: string) => void,
+  ) => Effect.Effect<void, E, R>;
   keepScreen: <E, R>(
     shell: (command: string) => Effect.Effect<string, E, R>,
     adb: string,
