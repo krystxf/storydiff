@@ -448,9 +448,10 @@ bundling and Expo Go starting; a screenshot takes about half a second.
 - **The emulator** is started without a window, with software rendering and without a snapshot, and is
   stopped at the end. One that runs already is used as it is, and keeps running.
 - **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
-  Wi-Fi, no mobile signal, no notifications), the gesture bar at the bottom is hidden (of three
-  buttons only the back button stays), and animations and error dialogs are turned off. All of it, and
-  the appearance, is put back.
+  Wi-Fi, no mobile signal, no notifications), the gesture bar at the bottom is hidden (an emulator with
+  three buttons there keeps only the back button), and animations and error dialogs are turned off. All of
+  it, and the appearance, is put back. If storydiff is killed, the bar stays hidden until its next run or a
+  cold boot of the emulator.
 - **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
   every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
   each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
