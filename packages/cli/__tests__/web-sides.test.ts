@@ -48,7 +48,7 @@ describe('a story that cannot be captured', () => {
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`file://${path.join(app, '.storydiff', 'out', 'storydiff-report.html')}`);
       const list = page.locator('#not-captured');
-      assert.equal(await list.locator('summary').innerText(), '2 not captured, so not compared');
+      assert.equal(await list.locator('summary').innerText(), '1 story not captured, so not compared');
       assert.match(
         await list.locator('li').first().innerText(),
         /^UI\/Card › Default\S* \(dark\)\s+Failed with your changes: .*Content Security/,
@@ -115,6 +115,14 @@ describe('a story that throws', () => {
     fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify([BASE[0], { ...BASE[3], noPreview: true }]));
     assert.deepEqual(cli().errors, [{ ...error, side: 'both', error: 'Storybook has no preview for the story' }]);
   });
+});
+
+it('a build that fails in a folder without a Storybook says where to run it', () => {
+  const repo = path.join(tmp, 'elsewhere');
+  fixtureRepo(repo, repo);
+  fs.writeFileSync(path.join(repo, 'npx'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const r = script('cli.ts', ['HEAD', '--no-open'], repo, { PATH: `${repo}:${process.env.PATH}` });
+  assert.match(r.stderr, /The Storybook build failed\. There is no \.storybook folder in \S+elsewhere: run storydiff where/);
 });
 
 describe('a Storybook without stories', () => {
