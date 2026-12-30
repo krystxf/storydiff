@@ -165,7 +165,11 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     } else {
       keepValue(from, to);
     }
-    const style = to.getAttribute('style');
+    // Of `border: 1px solid var(--line)` with a `borderTopColor` set after it, the attribute has the other parts without their values.
+    const style = to
+      .getAttribute('style')
+      ?.replace(/([\w-]+):\s*(?=;)/g, (_, name: string) => `${name}: ${getComputedStyle(from).getPropertyValue(name)}`);
+    if (style) to.setAttribute('style', style);
     if (style && /url\(/i.test(style)) {
       jobs.push(inlineUrls(style, document.baseURI, toDataUrl).then((s) => to.setAttribute('style', s)));
     }
