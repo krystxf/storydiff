@@ -24,7 +24,7 @@ const buildHead = Effect.fnUntraced(function* (settings: Settings, headBuild: st
   // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
   yield* lockOut(folder, `is building into ${folder}`);
   const isElsewhere = !settings.args['build-command'] && !fs.existsSync('.storybook');
-  const hint = ` There is no .storybook folder in ${process.cwd()}: run storydiff where you build Storybook, or pass --build-command.`;
+  const hint = ` There is no .storybook folder in ${process.cwd()}: run storydiff where you build Storybook (in the action: \`working-directory\`), or pass --build-command.`;
   yield* buildStorybook(settings, {
     cwd: process.cwd(),
     staticPath: folder,
