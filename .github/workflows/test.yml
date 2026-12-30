@@ -112,7 +112,7 @@ jobs:
     # runs its unit tests, as an app that adds it would. It imports UIKit, so `swift build` on macOS
     # cannot build it: xcodebuild does, for the iOS simulator.
     name: test (swift)
-    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-15-intel' }}
     permissions:
       contents: read
     timeout-minutes: 30

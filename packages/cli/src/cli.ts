@@ -18,7 +18,7 @@ import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { git, mainCheckout } from './git.ts';
 import { readVersion } from './lib.ts';
 import { makeReport } from './make-report.ts';
-import { because, warn } from './messages.ts';
+import { annotate, because, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
 import { openInBrowser } from './processes.ts';
@@ -211,7 +211,7 @@ const program = Effect.gen(function* () {
   for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete process.env[name];
   const settings = yield* readSettings(options);
   yield* Effect.mapError(compare(settings), (cause) => new Failure({ message: `\nstorydiff: ${wordsOf(cause)}`, cause }));
-});
+}).pipe(Effect.tapError((error) => Effect.sync(() => annotate('error', wordsOf(error).replace(/^\s*storydiff: /, '')))));
 runMain(program, (signal) => {
   if (!isReviewing()) console.error(`\nstorydiff: stopped (${signal})`);
 });

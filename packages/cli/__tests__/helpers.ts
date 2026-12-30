@@ -153,7 +153,7 @@ export function run(command: string, args: string[], cwd: string, env: NodeJS.Pr
   const r = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...env },
+    env: { ...process.env, GITHUB_ACTIONS: '', NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...env },
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
