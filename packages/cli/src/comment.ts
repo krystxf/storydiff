@@ -67,6 +67,14 @@ function notesOf({ feedback, ...story }: PullDecision['stories'][number]): strin
   return [...(wasApproved ? ['changed since it was approved'] : []), ...(blocked ? [plain(blocked)] : [])];
 }
 
+/** Whose approval a story needs, when CODEOWNERS says anything about it. */
+function approversOf({ rule, owners }: PullDecision['stories'][number]): string | undefined {
+  if (rule === 'owners') return plain(cut(owners.users.join(' or '), 200));
+  if (rule !== 'unresolved-owners') return undefined;
+  const names = [...owners.teams.map((team) => `@${team}`), ...owners.emails].join(' or ');
+  return `anyone with write access (storydiff cannot tell who ${plain(cut(names, 200))} is)`;
+}
+
 function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
   const decided = new Map(decision.stories.map((story) => [story.key, story]));
   const stories = new Map<string, Story>();
@@ -79,7 +87,7 @@ function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
     stories.set(storyOf(i), story);
     if (!said || state !== story.state) continue;
     for (const note of notesOf(said)) story.notes.add(note);
-    if (said.state === 'pending' && said.rule === 'owners') story.owners = plain(cut(said.owners.users.join(' or '), 200));
+    if (said.state === 'pending') story.owners = approversOf(said);
   }
   // Themes are not named here, so a story that somebody has approved must say why it still waits.
   for (const i of items) {

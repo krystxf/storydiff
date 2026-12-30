@@ -171,6 +171,12 @@ describe('evaluate.ts: the pure half', () => {
     assert.match(body, /Primary<\/b> — waits for ann\n> - <b>UI\/Card › Default<\/b> — waits for ben\n/);
   });
 
+  it('renderComment: says that everyone can approve what only a team or an address owns', () => {
+    const { body } = render(reportOf([item({})]), [], '* @org/team a@b.cd');
+    const who = 'anyone with write access (storydiff cannot tell who @\u2060org/team or a@\u2060b.cd is)';
+    assert.ok(body.includes(`**1 story needs approval by ${who}: it looks different.**`), body);
+  });
+
   it('renderComment: does not take two stories with one name for one story', () => {
     const items = [item({}), item({ id: 'button-2', key: 'k2' })];
     assert.equal(render(reportOf(items)).description, '2 stories need approval');
