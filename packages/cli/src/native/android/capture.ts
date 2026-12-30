@@ -4,7 +4,7 @@
 //                    [--test com.example.StorydiffTest] [--themes light,dark]
 //
 // Env: ANDROID_SERIAL                adb device to use (needed when several are connected)
-//      STORYDIFF_IGNORE_STORY_NAMES  comma-separated story-name substrings the test skips
+//      STORYDIFF_IGNORE_STORY_NAMES  comma-separated parts of story names the test skips
 //                                    (default "All Variants")
 //      STORYDIFF_GRADLE_ARGS         extra Gradle arguments, split like a shell would
 //      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data.
