@@ -839,7 +839,8 @@ React Native stories and for those of an [Android app](#ios-and-android-apps).
 
 1. Open the report from the link in the pull request comment.
 2. Approve or reject each changed story, and say something about any of them if you like.
-3. Press **Submit review**. The report makes a comment of your review: post it on the pull request.
+3. Press **Submit review**. The report makes a comment of your review: post it as a normal comment on the
+   pull request. A review in GitHub's own form, or a comment on a line of the diff, is not read.
 
 The status `storydiff` is `pending` until every changed story is approved, `failure` while one is
 rejected, and `success` after that. The pull request comment is short: how many stories are rejected (with

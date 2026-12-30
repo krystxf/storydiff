@@ -14,7 +14,7 @@ import { getReviewComments } from '../api/commentReview.ts';
 
 const formatText = (count: number, open: number): string => {
   const what = count === 1 ? 'Copy this comment' : `Copy these ${count} comments`;
-  const post = `${what} and post ${count === 1 ? 'it' : 'each on its own'}, unchanged, on the pull request.`;
+  const post = `${what} and post ${count === 1 ? 'it' : 'each on its own'}, unchanged, as a normal comment on the pull request. A review in GitHub's own form is not read.`;
   return open ? `${post} ${formatStoryCount(open)} ${open === 1 ? 'is' : 'are'} not decided yet, and not part of it.` : post;
 };
 
