@@ -132,11 +132,12 @@ describe('the files of a run', () => {
       a: { type: 'story', id: 'ui-button--primary', title: 'UI/Button', name: 'Primary' },
       b: { type: 'docs', id: 'ui-button--docs', title: 'UI/Button', name: 'Docs' },
       c: { type: 'story', id: 'ui-button--all-variants', title: 'UI/Button', name: 'All Variants' },
+      d: { type: 'story', id: 'ui-button--small-variants', title: 'UI/Button', name: 'Small Variants' },
     };
     const ids = (ignored?: string) => storiesOf({ entries }, ignored).map(({ id }) => id);
-    assert.deepEqual(ids(), ['ui-button--primary']);
-    assert.deepEqual(ids(' primary ,'), ['ui-button--all-variants']);
-    assert.deepEqual(ids(''), ['ui-button--primary', 'ui-button--all-variants']);
+    assert.deepEqual(ids(), ['ui-button--primary', 'ui-button--small-variants'], 'from the start of the name or after a space');
+    assert.deepEqual(ids(' prim ,variants'), []);
+    assert.deepEqual(ids('').length, 3);
   });
 
   it('html-report.ts --record-url adds the address, and keeps what other scripts wrote', () => {

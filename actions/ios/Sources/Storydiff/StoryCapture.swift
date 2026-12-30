@@ -15,8 +15,8 @@ import UIKit
 /// - `STORYDIFF_OUTPUT_DIR`: where the PNGs and `manifest.json` go. Unset: a new temporary
 ///   folder, whose path is printed.
 /// - `STORYDIFF_THEMES`: comma-separated `light` / `dark` (default `light,dark`).
-/// - `STORYDIFF_IGNORE_STORY_NAMES`: comma-separated, case-insensitive substrings of story names
-///   to skip (default `All Variants`).
+/// - `STORYDIFF_IGNORE_STORY_NAMES`: comma-separated, case-insensitive parts of story names to
+///   skip, each from the start of the name or after a space (default `All Variants`).
 @available(iOSApplicationExtension, unavailable)
 @MainActor
 public enum StoryCapture {
@@ -169,8 +169,8 @@ struct CaptureConfiguration {
     }
 
     func isIgnored(_ storyName: String) -> Bool {
-        let name = storyName.lowercased()
-        return ignoredNames.contains { name.contains($0) }
+        let name = " " + storyName.lowercased()
+        return ignoredNames.contains { name.contains(" " + $0) }
     }
 
     private static func list(_ value: String) -> [String] {
