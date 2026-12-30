@@ -275,7 +275,8 @@ describe('capturing React Native stories', { concurrency: true }, () => {
         }, 20);
       },
     });
-    assert.equal(r.status, 143, log(r));
+    // null: on a busy machine the last signal can come when everything is put back, and then it ends the script.
+    assert.ok(r.status === 143 || r.status === null, log(r));
     assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
     assert.ok(await isMetroGone(dev), 'Metro and its channel server are stopped');
   });
