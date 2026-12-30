@@ -102,8 +102,9 @@ export const showDrawing = (c: HTMLCanvasElement, to: Element): void => {
     const img = document.createElement('img');
     img.src = c.toDataURL();
     for (const attr of Array.from(to.attributes)) img.setAttribute(attr.name, attr.value);
-    img.style.width ||= `${c.clientWidth}px`;
-    img.style.height ||= `${c.clientHeight}px`;
+    const { width, height } = getComputedStyle(c);
+    img.style.width ||= width;
+    img.style.height ||= height;
     to.replaceWith(img);
   } catch {
     // a tainted canvas stays an empty canvas

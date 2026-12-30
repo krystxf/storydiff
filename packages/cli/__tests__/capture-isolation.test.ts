@@ -85,6 +85,18 @@ describe('a story that sets a border with a variable, and one side of it apart',
   });
 });
 
+describe('a story with a canvas in a border', () => {
+  it('has it in the same size in its snapshot', () => {
+    const dir = path.join(tmp, 'canvas');
+    const html = '<canvas width="50" height="20" style="box-sizing: border-box; border: 6px solid red"></canvas>';
+    buildStorybook(dir, [{ id: 'canvas--one', title: 'Canvas', name: 'One', width: 100, height: 40, color: '#ff0000', html }]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    const snapshot = readJson<{ html: string }>(path.join(shots, 'canvas--one__light.snapshot.json'));
+    assert.match(snapshot.html, /<img [^>]*style="[^"]*width: 62px; height: 32px;"/); // with the border, which is part of it
+  });
+});
+
 describe('a story with an SVG that draws itself in', () => {
   it('is captured as it is in the end, and so is its snapshot', () => {
     const dir = path.join(tmp, 'svg-end');
