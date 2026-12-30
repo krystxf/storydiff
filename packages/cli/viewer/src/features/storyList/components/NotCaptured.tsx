@@ -1,4 +1,4 @@
-import { formatNumber, formatStoryName } from '../../../lib/format.ts';
+import { formatStoryCount, formatStoryName } from '../../../lib/format.ts';
 import type { CaptureError } from '../../../lib/model.ts';
 import { formatCapture } from '../../../stores/selectors.ts';
 import { getModel } from '../../../stores/viewer.ts';
@@ -10,11 +10,11 @@ const SIDE = { base: 'on the base', head: 'with your changes', both: 'on both si
 
 /** The captures that failed, with the reason. They were not compared, so no filter or search hides them. */
 export const NotCaptured = () => {
-  const { errors } = getModel();
+  const { errors, failedCount } = getModel();
   if (!errors.length) return null;
   return (
     <details className="not-captured" id="not-captured" open>
-      <summary className="group-title">{`${formatNumber(errors.length)} not captured, so not compared`}</summary>
+      <summary className="group-title">{`${formatStoryCount(failedCount)} not captured, so not compared`}</summary>
       <ul>
         {errors.map((error) => (
           <li key={error.key}>

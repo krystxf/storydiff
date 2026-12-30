@@ -155,7 +155,13 @@ const takeCached = Effect.fnUntraced(function* (
   const needsBuild = platform === 'web' && Boolean(args.review); // the base build, which --review serves too
   const isCopied = yield* Effect.gen(function* () {
     yield* checkCache(cacheFolder); // again: the builds ran since
-    if (!(yield* isEntry(entry)) || (needsBuild && !fs.existsSync(path.join(entry, 'storybook')))) return false;
+    if (!(yield* isEntry(entry))) return false;
+    if (needsBuild && !fs.existsSync(path.join(entry, 'storybook'))) {
+      console.log(
+        `The cached screenshots of ${shortBase} are of a run without --review, which keeps no Storybook build: taking them again.`,
+      );
+      return false;
+    }
     const cachedBuild = path.join(yield* disk.realPath(entry), 'storybook');
     yield* resetFolder(baseDir);
     yield* copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
