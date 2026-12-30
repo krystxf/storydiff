@@ -164,9 +164,11 @@ describe('the discussion', () => {
     const { stories, unreadable, status } = decide({ stories: [button], comments, codeowners: undefined, canWrite });
     assert.equal(stories[0]?.feedback.length, 1);
     assert.equal(stories[0]?.feedback[0]?.comment, good);
-    assert.deepEqual(unreadable, [{ comment: broken, reason: "line 6 of the block is not the entry's verdict" }]);
+    assert.deepEqual(unreadable, [], 'its author has posted a good one since');
     assert.equal(status, 'success');
-    assert.equal(decide({ stories: [button], comments: [broken], codeowners: undefined, canWrite }).status, 'pending');
+    const alone = decide({ stories: [button], comments: [good, broken], codeowners: undefined, canWrite });
+    assert.deepEqual(alone.unreadable, [{ comment: broken, reason: "line 6 of the block is not the entry's verdict" }]);
+    assert.equal(alone.status, 'pending');
   });
 
   it('takes the later of two entries about a story in one block', () => {

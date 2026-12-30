@@ -112,8 +112,9 @@ export type Decision<C extends ReviewComment> = {
   status: 'success' | 'failure' | 'pending';
   stories: StoryDecision<C>[];
   /**
-   * Comments whose review block counts for nothing: it cannot be read, or someone else edited it. A
-   * comment that someone else edited is here without a block too, when a story waits for its author.
+   * Comments whose review block counts for nothing: it cannot be read, or someone else edited it. Not
+   * here once a newer review of their author has taken their place. A comment that someone else edited is
+   * here without a block too, when a story waits for its author.
    */
   unreadable: { comment: C; reason: string }[];
   /** The lines of CODEOWNERS that cannot be read, whether they concern a changed story or not. */
@@ -244,8 +245,11 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
     };
   });
   const awaited = new Set(decided.flatMap((story) => story.awaited.map(loginKey)));
+  const settled = new Set(
+    decided.flatMap(({ feedback }) => feedback.filter((one) => one.isDeciding).map(({ comment }) => loginKey(comment.login))),
+  );
   const unreadable = refused
-    .filter(({ comment, isReview }) => isReview || awaited.has(loginKey(comment.login)))
+    .filter(({ comment, isReview }) => awaited.has(loginKey(comment.login)) || (isReview && !settled.has(loginKey(comment.login))))
     .map(({ comment, reason }) => ({ comment, reason }));
   return { status: statusOf(decided.map(({ state }) => state)), stories: decided, unreadable, unreadableLines: parsed.unreadable };
 }
