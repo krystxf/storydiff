@@ -98,9 +98,12 @@ describe('a story in the HTML report', () => {
       await page.close();
     };
 
-    it(`is where its screenshot has it, as a ${kind} story`, async () => {
-      const ids = STORIES.map(({ id }) => id).filter((id) => kind === 'snapshot' || !BY_WINDOW.includes(id));
-      await Promise.all(ids.flatMap((id) => [check(`${id}__light`, '1up', 0), check(`${id}__dark`, 'swipe', 0.5)]));
+    describe(`is where its screenshot has it, as a ${kind} story`, { concurrency: 4 }, () => {
+      for (const { id } of STORIES) {
+        if (kind === 'live' && BY_WINDOW.includes(id)) continue;
+        it(`${id}, alone`, () => check(`${id}__light`, '1up', 0));
+        it(`${id}, with the old one`, () => check(`${id}__dark`, 'swipe', 0.5));
+      }
     });
   }
 
