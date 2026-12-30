@@ -27,7 +27,7 @@ export const getRemarks = (captures: readonly DecidedCapture[]): Remark[] => {
 const STANDING = {
   owner: '',
   writer: '',
-  'not-owner': 'CODEOWNERS does not name them for this story',
+  'not-owner': 'not named as an owner',
   'no-write-access': 'no write access',
   bot: 'a bot',
   'story-blocked': 'nobody can approve this story now',
