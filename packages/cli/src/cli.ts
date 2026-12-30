@@ -49,7 +49,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --themes <list>         Storybook themes to capture (on a device: its appearance, light and dark
                           only). Default: light,dark
   --ignore-story-names <list>  Story-name substrings to skip. Default: All Variants
-  --min-diff-pixels <n>   Ignore diffs smaller than this. Default: 20
+  --min-diff-pixels <n>   Ignore diffs smaller than this; a changed size always counts.
+                          Default: 20
   --threshold <0-1>       Per-pixel color sensitivity. Default: 0.03
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
