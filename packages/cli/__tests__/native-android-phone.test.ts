@@ -9,7 +9,7 @@ import { describe, it } from 'node:test';
 
 import { androidProject, assertPutBack, log, MODEL, PHONE, SERIAL, SETTINGS, signalWhen, stories, storydiff } from './fake-device.ts';
 
-describe('storydiff on a fake Android phone', { concurrency: true, skip: process.platform === 'win32' }, () => {
+describe('storydiff on a fake Android phone', { concurrency: 4, skip: process.platform === 'win32' }, () => {
   it('captures both sides, and keeps the data of Expo Go and the settings', async () => {
     const dev = await androidProject({ running: true, phone: true });
     const r = await storydiff(dev, ['--device', PHONE, '--json']);
