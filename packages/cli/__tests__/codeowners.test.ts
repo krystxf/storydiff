@@ -181,9 +181,20 @@ it('nobody owns a file that no pattern matches', () => {
   assert.equal(ownersIn('b @me', 'a'), '');
 });
 
-it('an email address has something on both sides of a dot after the @', () => {
-  assert.equal(ownersIn('* me@a.b me@a.b.c', 'a'), 'mail:me@a.b mail:me@a.b.c');
-  for (const word of ['me@a', 'me@.b', 'me@a.', '@a.b', 'me@a@b.c']) {
+// What GitHub's API answers for these: "Invalid owner" for those that cannot be read.
+it('an email address is one that GitHub takes, whose ending has 2 to 6 letters', () => {
+  const emails = ['me+tag@example.com', 'me.x@sub.example.com', 'me%x@example.com', "o'x@example.com", 'me@example.museum'];
+  assert.deepEqual(parseCodeowners(`* ${emails.join(' ')}`).ownersOf('a').owners.emails, emails);
+  for (const word of [
+    'me@localhost',
+    'me@example.c',
+    'me@example.c0m',
+    'me@example.engineering',
+    'me@example.com,',
+    'me@example.com.',
+    'me&x@example.com',
+    'mé@example.com',
+  ]) {
     assert.equal(parseCodeowners(`* ${word}`).unreadable.length, 1, word);
   }
 });
