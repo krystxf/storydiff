@@ -16,7 +16,7 @@ import UIKit
 ///   folder, whose path is printed.
 /// - `STORYDIFF_THEMES`: comma-separated `light` / `dark` (default `light,dark`).
 /// - `STORYDIFF_IGNORE_STORY_NAMES`: comma-separated, case-insensitive parts of story names to
-///   skip, each from the start of a word (default `All Variants`).
+///   skip, each from the start of the name or after a space (default `All Variants`).
 @available(iOSApplicationExtension, unavailable)
 @MainActor
 public enum StoryCapture {

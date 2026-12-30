@@ -53,7 +53,7 @@ import java.io.File
  * Instrumentation arguments (`am instrument -e <name> <value>`; the storydiff action sets them):
  * - `storydiffThemes`: comma-separated `light` / `dark` (default `light,dark`).
  * - `storydiffIgnoreStoryNames`: comma-separated, case-insensitive parts of story names to skip,
- *   each from the start of a word (default `All Variants`).
+ *   each from the start of the name or after a space (default `All Variants`).
  * - `storydiffOutputDir`: where the PNGs and `manifest.json` go (default `files/storydiff` in the
  *   app's internal storage, which `adb exec-out run-as <app id>` can read).
  */

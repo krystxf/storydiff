@@ -135,7 +135,7 @@ describe('the files of a run', () => {
       d: { type: 'story', id: 'ui-button--small-variants', title: 'UI/Button', name: 'Small Variants' },
     };
     const ids = (ignored?: string) => storiesOf({ entries }, ignored).map(({ id }) => id);
-    assert.deepEqual(ids(), ['ui-button--primary', 'ui-button--small-variants'], 'from the start of a word');
+    assert.deepEqual(ids(), ['ui-button--primary', 'ui-button--small-variants'], 'from the start of the name or after a space');
     assert.deepEqual(ids(' prim ,variants'), []);
     assert.deepEqual(ids('').length, 3);
   });

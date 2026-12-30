@@ -69,8 +69,8 @@ export const storybookIndexSchema = Schema.Struct({
 });
 export type StorybookIndex = typeof storybookIndexSchema.Type;
 
-// Story names to skip: each is looked for in any case, from the start of a word, so that "All Variants" does
-// not skip "Small Variants". (A story with all variants repeats what the others show.)
+// Story names to skip: each is looked for in any case, from the start of the name or after a space, so that
+// "All Variants" does not skip "Small Variants". (A story with all variants repeats what the others show.)
 export const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
 /** The playable (non-docs) stories of a Storybook, without those whose name is in `ignored`. */
