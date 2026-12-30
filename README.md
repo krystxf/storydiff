@@ -840,7 +840,8 @@ React Native stories and for those of an [Android app](#ios-and-android-apps).
 
 1. Open the report from the link in the pull request comment.
 2. Approve or reject each changed story, and say something about any of them if you like.
-3. Press **Submit review**. The report makes a comment of your review: post it on the pull request.
+3. Press **Submit review**. The report makes a comment of your review: post it as a normal comment on the
+   pull request. A review in GitHub's own form, or a comment on a line of the diff, is not read.
 
 The status `storydiff` is `pending` until every changed story is approved, `failure` while one is
 rejected, and `success` after that. The pull request comment is short: how many stories are rejected (with
@@ -853,11 +854,12 @@ Each changed story needs **at least one approval and no rejection from a code ow
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
   is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
-  admin). When a line that GitHub cannot read may name the owner, and no line before it names a user,
-  nobody can approve until that line is mended: the comment names it. A code owner needs write access too. Reviews of anyone else are shown but do not count, and
-  those of bots neither. With a `CODEOWNERS`, a web story whose file storydiff did not find cannot
-  be approved: the comment says so. An iOS or Android app does not say which file a story is
-  in, so everyone with write access can approve its stories, whatever `CODEOWNERS` says.
+  admin). A code owner needs write access too. When a line that GitHub cannot read may name the owner, and
+  no line before it names a user, nobody can approve until that line is mended: the comment names it.
+  Reviews of anyone else are shown but do not count. That includes bots, and members of a team that
+  `CODEOWNERS` names next to a user. With a `CODEOWNERS`, a web story whose file storydiff did not find
+  cannot be approved: the comment says so. An iOS or Android app does not say which file a story is in, so
+  everyone with write access can approve its stories, whatever `CODEOWNERS` says.
 - **What a review covers:** the stories as they look in the report it was made in. It keeps counting
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
@@ -868,6 +870,8 @@ Each changed story needs **at least one approval and no rejection from a code ow
   reviewer said before it does not count any more: their stories wait for a new review. When reviewers
   edit an approval of their own, it does not get newer: it stays behind a rejection they posted after it.
   A rejection does get newer when they edit it.
+- **A review that cannot be read** has the same effect as a comment that somebody else edited. When its
+  author mends or deletes it, what they said before it counts again.
 - **The check trusts everyone with write access:** it does not notice when one of them deletes the
   rejection of somebody else. After you change the base branch of a pull request, push again: its
   `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.

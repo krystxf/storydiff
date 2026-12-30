@@ -67,6 +67,14 @@ function notesOf({ feedback, ...story }: PullDecision['stories'][number]): strin
   return [...(wasApproved ? ['changed since it was approved'] : []), ...(blocked ? [plain(blocked)] : [])];
 }
 
+/** Whose approval a story needs, when CODEOWNERS says anything about it. */
+function approversOf({ rule, owners }: PullDecision['stories'][number]): string | undefined {
+  if (rule === 'owners') return plain(cut(owners.users.join(' or '), 200));
+  if (rule !== 'unresolved-owners') return undefined;
+  const names = [...owners.teams.map((team) => `@${team}`), ...owners.emails].join(' or ');
+  return `anyone with write access (storydiff cannot tell who ${plain(cut(names, 200))} is)`;
+}
+
 function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
   const decided = new Map(decision.stories.map((story) => [story.key, story]));
   const stories = new Map<string, Story>();
@@ -79,7 +87,7 @@ function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
     stories.set(storyOf(i), story);
     if (!said || state !== story.state) continue;
     for (const note of notesOf(said)) story.notes.add(note);
-    if (said.state === 'pending' && said.rule === 'owners') story.owners = plain(cut(said.owners.users.join(' or '), 200));
+    if (said.state === 'pending') story.owners = approversOf(said);
   }
   // Themes are not named here, so a story that somebody has approved must say why it still waits.
   for (const i of items) {
@@ -163,8 +171,10 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
   // NOTE: only a report with review data has the review in it, and it has the hidden line too.
   const how =
     reportUrl && opts.latestBuild
-      ? `Approve or reject in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
-      : 'This commit has no report to review in: push again to get one.';
+      ? ` Approve or reject in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
+      : ' This commit has no report to review in: push again to get one.';
+  // When nobody can approve any of them, each says why, and a review would change nothing.
+  const canReview = opts.decision.stories.some(({ state, awaited }) => state === 'pending' || (state === 'blocked' && awaited.length > 0));
   const onBase = errors.some((e) => e.side !== 'head')
     ? ' One that always fails on the base can be skipped with `--ignore-story-names`.'
     : '';
@@ -184,7 +194,7 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
       waiting.length &&
         box(
           'WARNING',
-          `**${need(waiting.length)}${owners && !otherOwners.length ? ` by ${owners}` : ''}: ${waiting.length === 1 ? 'it looks' : 'they look'} different.** ${how}`,
+          `**${need(waiting.length)}${owners && !otherOwners.length ? ` by ${owners}` : ''}: ${waiting.length === 1 ? 'it looks' : 'they look'} different.**${canReview ? how : ''}`,
           waitingLines,
           maxListed,
         ),

@@ -171,6 +171,12 @@ describe('evaluate.ts: the pure half', () => {
     assert.match(body, /Primary<\/b> — waits for ann\n> - <b>UI\/Card › Default<\/b> — waits for ben\n/);
   });
 
+  it('renderComment: says that everyone can approve what only a team or an address owns', () => {
+    const { body } = render(reportOf([item({})]), [], '* @org/team a@b.cd');
+    const who = 'anyone with write access (storydiff cannot tell who @\u2060org/team or a@\u2060b.cd is)';
+    assert.ok(body.includes(`**1 story needs approval by ${who}: it looks different.**`), body);
+  });
+
   it('renderComment: does not take two stories with one name for one story', () => {
     const items = [item({}), item({ id: 'button-2', key: 'k2' })];
     assert.equal(render(reportOf(items)).description, '2 stories need approval');
@@ -202,6 +208,21 @@ describe('evaluate.ts: the pure half', () => {
     assert.match(body, />ann<\/a> ➖ no verdict on how it looks now · /);
     assert.match(body, />cat<\/a> ➖ does not count\n/);
     assert.match(body, /⚠️ Line 2 of CODEOWNERS on the base branch cannot be read: `\[x\] @ann`\n/);
+  });
+
+  it('renderComment: asks for no review where nobody can approve', () => {
+    const report = reportOf([item({})]);
+    const { body } = render(report, [], '* @first.last');
+    assert.match(
+      body,
+      /\*\*1 story needs approval: it looks different\.\*\*\n> - <b>[^<]*<\/b> — Nobody can approve it: .* Mend it on the base branch/,
+    );
+    assert.match(render(report, [], '* @ann').body, /it looks different\.\*\* This commit has no report to review in/);
+    const edited = [{ login: 'ann', entries: [entry(item({}))], editor: 'ben' }];
+    assert.match(
+      render(report, edited, '* @ann').body,
+      /This commit has no report to review in[^\n]*\n> - .* — It waits for a new review by ann/,
+    );
   });
 
   it('renderComment: many reviews that do not count push none that does out of the comment', () => {

@@ -186,6 +186,12 @@ function parse(lines: string[]): ReadResult {
     if (!verdict) return wrong(at, "the entry's verdict");
     const message = unquote(lines[++at], FIELDS.message);
     if (message !== undefined) at++;
+    else if (lines[at]?.startsWith(FIELDS.message.trimEnd())) {
+      return wrong(
+        at,
+        'the entry\'s message as the report writes it: in one pair of quotes, with `\\"` for a quote in it and `\\n` for a line break',
+      );
+    }
     stories.push({ story, look, verdict, ...(message !== undefined && { message }) });
   } while (at < lines.length);
   return { kind: 'block', block: { commit, stories } };
