@@ -142,7 +142,7 @@ function packagesBox(files: unknown): string {
   const names = files.slice(0, MAX_PROBLEMS).map((file) => literal(cut(String(file), 200)));
   return box(
     'WARNING',
-    `**Changes from upgraded packages do not show.** ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} not the same at the base, but the base was built with the packages of this pull request. Set \`--base-install\` in the \`args\` of the action, in each web or React Native job without it.`,
+    `**Changes from upgraded packages do not show**, unless \`--build-command\` installs them. ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} not the same at the base, but the base was built with the packages of this pull request. Set \`--base-install "<command that installs them>"\` in the \`args\` of the action, in each web or React Native job without it.`,
     [],
     0,
   );
