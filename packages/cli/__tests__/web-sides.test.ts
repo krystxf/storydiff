@@ -117,6 +117,14 @@ describe('a story that throws', () => {
   });
 });
 
+it('a build that fails in a folder without a Storybook says where to run it', () => {
+  const repo = path.join(tmp, 'elsewhere');
+  fixtureRepo(repo, repo);
+  fs.writeFileSync(path.join(repo, 'npx'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const r = script('cli.ts', ['HEAD', '--no-open'], repo, { PATH: `${repo}:${process.env.PATH}` });
+  assert.match(r.stderr, /The Storybook build failed\. There is no \.storybook folder in \S+elsewhere: run storydiff where/);
+});
+
 describe('a Storybook without stories', () => {
   const repo = path.join(tmp, 'empty-repo');
   const cli = (...args: string[]): Result =>

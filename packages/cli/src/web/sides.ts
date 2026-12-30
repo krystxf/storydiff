@@ -1,5 +1,6 @@
 // Both sides of a web Storybook: each is built, and its stories are captured in Chromium.
 
+import fs from 'node:fs';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
@@ -22,7 +23,13 @@ const buildHead = Effect.fnUntraced(function* (settings: Settings, headBuild: st
   const folder = path.resolve(settings.staticDir);
   // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
   yield* lockOut(folder, `is building into ${folder}`);
-  yield* buildStorybook(settings, { cwd: process.cwd(), staticPath: folder, failure: 'The Storybook build failed.' });
+  const isElsewhere = !settings.args['build-command'] && !fs.existsSync('.storybook');
+  const hint = ` There is no .storybook folder in ${process.cwd()}: run storydiff where you build Storybook, or pass --build-command.`;
+  yield* buildStorybook(settings, {
+    cwd: process.cwd(),
+    staticPath: folder,
+    failure: `The Storybook build failed.${isElsewhere ? hint : ''}`,
+  });
   yield* requireStories(folder, settings.env.STORYDIFF_IGNORE_STORY_NAMES);
   yield* copyFolder(folder, headBuild);
 }, Effect.scoped);
