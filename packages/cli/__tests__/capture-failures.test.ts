@@ -166,7 +166,8 @@ describe('a story that throws, without --story-errors', () => {
 });
 
 describe('a story that freezes or crashes its page', () => {
-  it('is the only one that is not captured', { timeout: 180_000 }, async () => {
+  // Longer than capture.ts gives one story: only that limit ends a page that freezes after its last check that it answers.
+  it('is the only one that is not captured', { timeout: 480_000 }, async () => {
     const dir = path.join(tmp, 'frozen');
     // A story that asks for this has its page killed, or the whole browser.
     const server = http.createServer(({ url }) => {
@@ -202,7 +203,7 @@ describe('a story that freezes or crashes its page', () => {
     const shots = path.join(dir, 'shots');
     const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'];
     const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
-      timeout: 170_000,
+      timeout: 470_000,
     });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
