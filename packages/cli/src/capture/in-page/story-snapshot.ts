@@ -129,15 +129,18 @@ export const keepValue = (from: Element, to: Element): void => {
 export const hasStyle = (el: Element): el is Element & ElementCSSInlineStyle => 'style' in el;
 
 /**
- * Fills in what the `style` attribute leaves out: of `border: 1px solid var(--line)` with a `borderTopColor`
- * set after it, the other parts have no value there.
+ * Fills in what is lost when the `style` attribute is read again: of `border: 1px solid var(--line)` with a
+ * `borderTopColor` set after it, the other parts have no value there. Only that: `font: 16px/1.5 var(--f)` has to
+ * stay as it is, because its children inherit the 1.5, not the pixels.
  */
 export const keepStyle = (from: Element, to: Element): void => {
   if (!hasStyle(from) || !hasStyle(to)) return;
+  const written = document.createElement('i').style;
+  written.cssText = from.style.cssText;
+  const kept = new Set(Array.from(written));
   for (const name of Array.from(from.style)) {
-    if (from.style.getPropertyValue(name)) continue;
-    const value = getComputedStyle(from).getPropertyValue(name);
-    if (value) to.style.setProperty(name, value, from.style.getPropertyPriority(name)); // an empty one would remove a variable
+    if (kept.has(name)) continue;
+    to.style.setProperty(name, getComputedStyle(from).getPropertyValue(name), from.style.getPropertyPriority(name));
   }
 };
 
