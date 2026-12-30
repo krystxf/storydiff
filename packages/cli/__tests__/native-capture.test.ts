@@ -101,7 +101,7 @@ function capturedAll(r: Pass, themes: string[], stories = STORIES): void {
 }
 
 // Each pass takes 5-20 s, mostly waiting: run them side by side.
-describe('capturing React Native stories', { concurrency: true }, () => {
+describe('capturing React Native stories', { concurrency: 4 }, () => {
   it('takes two screenshots per story, and checks only the last one when every story looks different', async () => {
     const r = await capturePass({ crash: 'never' }, 'light,dark');
     capturedAll(r, ['light', 'dark']);
