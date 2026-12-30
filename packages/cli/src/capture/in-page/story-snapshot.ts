@@ -126,6 +126,21 @@ export const keepValue = (from: Element, to: Element): void => {
   }
 };
 
+export const hasStyle = (el: Element): el is Element & ElementCSSInlineStyle => 'style' in el;
+
+/**
+ * Fills in what the `style` attribute leaves out: of `border: 1px solid var(--line)` with a `borderTopColor`
+ * set after it, the other parts have no value there.
+ */
+export const keepStyle = (from: Element, to: Element): void => {
+  if (!hasStyle(from) || !hasStyle(to)) return;
+  for (const name of Array.from(from.style)) {
+    if (from.style.getPropertyValue(name)) continue;
+    const value = getComputedStyle(from).getPropertyValue(name);
+    if (value) to.style.setProperty(name, value, from.style.getPropertyPriority(name)); // an empty one would remove a variable
+  }
+};
+
 /** Makes the copies (`copy`, in the order of the elements in `live`) show what the elements show, without a script or a file of their own. */
 export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: ToDataUrl): Promise<void> => {
   const jobs: Promise<void>[] = [];
@@ -146,6 +161,7 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     // An SVG animation, which the screenshot does not have either: it would go on in the report.
     if (['animate', 'animatemotion', 'animatetransform', 'set'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
+    keepStyle(from, to);
     if (isTag(from, 'canvas')) {
       showDrawing(from, to);
     } else if (isTag(from, 'img')) {
@@ -165,11 +181,7 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     } else {
       keepValue(from, to);
     }
-    // Of `border: 1px solid var(--line)` with a `borderTopColor` set after it, the attribute has the other parts without their values.
-    const style = to
-      .getAttribute('style')
-      ?.replace(/([\w-]+):\s*(?=;)/g, (_, name: string) => `${name}: ${getComputedStyle(from).getPropertyValue(name)}`);
-    if (style) to.setAttribute('style', style);
+    const style = to.getAttribute('style');
     if (style && /url\(/i.test(style)) {
       jobs.push(inlineUrls(style, document.baseURI, toDataUrl).then((s) => to.setAttribute('style', s)));
     }
