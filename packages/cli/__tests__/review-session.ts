@@ -33,6 +33,7 @@ export function reviewCli(tmp: string) {
   ];
   const env = (): NodeJS.ProcessEnv => ({
     ...process.env,
+    GITHUB_ACTIONS: '',
     NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
     TMPDIR: isolated,
     STORYDIFF_STATE_DIR: state,
