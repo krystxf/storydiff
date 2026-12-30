@@ -52,8 +52,8 @@ import java.io.File
  *
  * Instrumentation arguments (`am instrument -e <name> <value>`; the storydiff action sets them):
  * - `storydiffThemes`: comma-separated `light` / `dark` (default `light,dark`).
- * - `storydiffIgnoreStoryNames`: comma-separated, case-insensitive substrings of story names to
- *   skip (default `All Variants`).
+ * - `storydiffIgnoreStoryNames`: comma-separated, case-insensitive parts of story names to skip,
+ *   each from the start of a word (default `All Variants`).
  * - `storydiffOutputDir`: where the PNGs and `manifest.json` go (default `files/storydiff` in the
  *   app's internal storage, which `adb exec-out run-as <app id>` can read).
  */
@@ -334,8 +334,8 @@ internal class CaptureConfiguration(arguments: Bundle, defaultOutputDirectory: F
     }
 
     fun isIgnored(storyName: String): Boolean {
-        val name = storyName.lowercase()
-        return ignoredNames.any { name.contains(it) }
+        val name = " ${storyName.lowercase()}"
+        return ignoredNames.any { name.contains(" $it") }
     }
 
     private fun list(value: String): List<String> = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }

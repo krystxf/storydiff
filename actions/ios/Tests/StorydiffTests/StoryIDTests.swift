@@ -26,6 +26,7 @@ final class StoryIDTests: XCTestCase {
         XCTAssertEqual(configuration.outputDirectory.path, "/tmp/out")
         XCTAssertEqual(configuration.themes, [.light, .dark])
         XCTAssertTrue(configuration.isIgnored("Button / all variants"))
+        XCTAssertFalse(configuration.isIgnored("Small Variants"))
         XCTAssertFalse(configuration.isIgnored("Default"))
     }
 
