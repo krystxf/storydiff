@@ -48,7 +48,7 @@ describe('a story that cannot be captured', () => {
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`file://${path.join(app, '.storydiff', 'out', 'storydiff-report.html')}`);
       const list = page.locator('#not-captured');
-      assert.equal(await list.locator('summary').innerText(), '2 not captured, so not compared');
+      assert.equal(await list.locator('summary').innerText(), '1 story not captured, so not compared');
       assert.match(
         await list.locator('li').first().innerText(),
         /^UI\/Card › Default\S* \(dark\)\s+Failed with your changes: .*Content Security/,
