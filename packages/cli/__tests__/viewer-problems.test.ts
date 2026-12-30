@@ -165,7 +165,7 @@ describe('HTML report viewer', () => {
       const banner = tab.locator('#capture-notice');
       assert.match(await banner.innerText(), /^1 story could not be captured, so it was not compared\./);
       const list = tab.locator('#not-captured');
-      assert.match(await list.locator('summary').innerText(), /^2 not captured, so not compared$/);
+      assert.match(await list.locator('summary').innerText(), /^1 story not captured, so not compared$/);
       assert.equal(await list.locator('li').count(), 2);
       const entry = await list.locator('li').first().innerText();
       assert.ok(entry.includes('UI/Gauge › Live <i> (dark)') && entry.includes(reason), entry);

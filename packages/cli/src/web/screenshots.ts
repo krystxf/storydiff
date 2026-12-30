@@ -23,7 +23,9 @@ export const ensureBrowser = Effect.fnUntraced(function* (settings: ForCommands)
   step('Downloading Chromium for screenshots (once per Playwright version)');
   const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
   if (!(yield* runChild(settings, process.execPath, [playwrightCli, 'install', 'chromium', '--only-shell'])))
-    return yield* fail(`Downloading Chromium failed. Try: npx playwright install chromium\nStarting it said: ${problem.message}`);
+    return yield* fail(
+      `Downloading Chromium failed (see above). Check your connection or proxy (HTTPS_PROXY), and run storydiff again.\nStarting it said: ${problem.message}`,
+    );
 });
 
 /**

@@ -301,8 +301,9 @@ npx storydiff-cli --build-command "pnpm build-storybook"
 ```
 
 Your working tree is compared with the commit it forked from that branch, like a pull request.
-The first run downloads Chromium. Nothing has to be added to your `.gitignore`: the `.storydiff` folders
-that storydiff makes ignore themselves.
+The first run downloads Chromium. The `.storydiff` folders that storydiff makes ignore themselves. The build
+of your working tree stays in `storybook-static` (`--static-dir`), as after `storybook build`: have git
+ignore that folder.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
 (`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.19 or newer.
@@ -314,7 +315,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--static-dir <dir>`          | `storybook-static`    | Build output directory.                                                                                                                                                                      |
 | `--themes <list>`             | `light,dark`          | Themes to capture.                                                                                                                                                                           |
 | `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
-| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more.                                                                                                                                   |
+| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more. A changed size always counts.                                                                                                     |
 | `--threshold <0-1>`           | `0.03`                | How different a pixel's color must be, from 0 to 1, lower is stricter (see below). Like `--min-diff-pixels`, another value is an error before anything is built.                             |
 | `--out <dir>`                 | `.storydiff`          | Work and output directory. The cache of base screenshots is not in it (see below).                                                                                                           |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
@@ -852,7 +853,8 @@ Each changed story needs **at least one approval and no rejection from a code ow
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
   is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
-  admin). A code owner needs write access too. Reviews of anyone else are shown but do not count, and
+  admin). When a line that GitHub cannot read may name the owner, and no line before it names a user,
+  nobody can approve until that line is mended: the comment names it. A code owner needs write access too. Reviews of anyone else are shown but do not count, and
   those of bots neither. With a `CODEOWNERS`, a web story whose file storydiff did not find cannot
   be approved: the comment says so. An iOS or Android app does not say which file a story is
   in, so everyone with write access can approve its stories, whatever `CODEOWNERS` says.
