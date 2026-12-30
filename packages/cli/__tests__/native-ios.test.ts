@@ -13,7 +13,7 @@ import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff } fr
 import { gitIn, isRunning, type Result } from './helpers.ts';
 
 // A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
-describe('storydiff on a fake simulator', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+describe('storydiff on a fake simulator', { concurrency: 4, skip: process.platform !== 'darwin' }, () => {
   for (const { title, isStubborn } of [
     { title: 'on a signal', isStubborn: false },
     { title: 'when a second signal comes while the install is still stopping', isStubborn: true },
@@ -205,7 +205,7 @@ setInterval(() => {}, 1000);`,
   });
 });
 
-describe('storydiff on an iOS app', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+describe('storydiff on an iOS app', { concurrency: 4, skip: process.platform !== 'darwin' }, () => {
   const IOS_APP = { 'App.xcodeproj/project.pbxproj': '', 'App/Stories.swift': 'import Storydiff\n' };
 
   it('tests the app of each side, in build folders of their own, and keeps the base', async () => {

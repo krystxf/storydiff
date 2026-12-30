@@ -30,7 +30,7 @@ async function twoDevices() {
   return { dev, other, runOnOther };
 }
 
-describe('storydiff on a fake Android emulator', { concurrency: true, skip: process.platform === 'win32' }, () => {
+describe('storydiff on a fake Android emulator', { concurrency: 4, skip: process.platform === 'win32' }, () => {
   it('boots the virtual device without a window, captures both sides, and stops it', async (t) => {
     const dev = await androidProject({ hasSharedHelper: true });
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
