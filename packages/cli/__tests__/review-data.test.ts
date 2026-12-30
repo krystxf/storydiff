@@ -93,4 +93,5 @@ it('reviewersOf() counts stories, by what stands: rejected in one theme is rejec
     'no verdict on how it looks now',
     'does not count',
   ]);
+  assert.equal(formatVerdicts({ ...person('ann'), approved: 0, rejected: 0, uncounted: 1, isCounting: true }), '1 not counted');
 });
