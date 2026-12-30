@@ -218,6 +218,11 @@ describe('evaluate.ts: the pure half', () => {
       /\*\*1 story needs approval: it looks different\.\*\*\n> - <b>[^<]*<\/b> — Nobody can approve it: .* Mend it on the base branch/,
     );
     assert.match(render(report, [], '* @ann').body, /it looks different\.\*\* This commit has no report to review in/);
+    const edited = [{ login: 'ann', entries: [entry(item({}))], editor: 'ben' }];
+    assert.match(
+      render(report, edited, '* @ann').body,
+      /This commit has no report to review in[^\n]*\n> - .* — It waits for a new review by ann/,
+    );
   });
 
   it('renderComment: many reviews that do not count push none that does out of the comment', () => {
