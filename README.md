@@ -301,8 +301,9 @@ npx storydiff-cli --build-command "pnpm build-storybook"
 ```
 
 Your working tree is compared with the commit it forked from that branch, like a pull request.
-The first run downloads Chromium. Nothing has to be added to your `.gitignore`: the `.storydiff` folders
-that storydiff makes ignore themselves.
+The first run downloads Chromium. The `.storydiff` folders that storydiff makes ignore themselves. The build
+of your working tree stays in `storybook-static` (`--static-dir`), as after `storybook build`: have git
+ignore that folder.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
 (`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.19 or newer.
@@ -313,8 +314,8 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--build-command <cmd>`       | `npx storybook build` | Builds Storybook into the static dir.                                                                                                                                                        |
 | `--static-dir <dir>`          | `storybook-static`    | Build output directory.                                                                                                                                                                      |
 | `--themes <list>`             | `light,dark`          | Themes to capture.                                                                                                                                                                           |
-| `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
-| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more.                                                                                                                                   |
+| `--ignore-story-names <list>` | `All Variants`        | Parts of story names to skip, each from the start of the name or after a space.                                                                                                              |
+| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more. A changed size always counts.                                                                                                     |
 | `--threshold <0-1>`           | `0.03`                | How different a pixel's color must be, from 0 to 1, lower is stricter (see below). Like `--min-diff-pixels`, another value is an error before anything is built.                             |
 | `--out <dir>`                 | `.storydiff`          | Work and output directory. The cache of base screenshots is not in it (see below).                                                                                                           |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |

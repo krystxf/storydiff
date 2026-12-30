@@ -126,6 +126,24 @@ export const keepValue = (from: Element, to: Element): void => {
   }
 };
 
+export const hasStyle = (el: Element): el is Element & ElementCSSInlineStyle => 'style' in el;
+
+/**
+ * Fills in what is lost when the `style` attribute is read again: of `border: 1px solid var(--line)` with a
+ * `borderTopColor` set after it, the other parts have no value there. Only that: `font: 16px/1.5 var(--f)` has to
+ * stay as it is, because its children inherit the 1.5, not the pixels.
+ */
+export const keepStyle = (from: Element, to: Element): void => {
+  if (!hasStyle(from) || !hasStyle(to)) return;
+  const written = document.createElement('i').style;
+  written.cssText = from.style.cssText;
+  const kept = new Set(Array.from(written));
+  for (const name of Array.from(from.style)) {
+    if (kept.has(name)) continue;
+    to.style.setProperty(name, getComputedStyle(from).getPropertyValue(name), from.style.getPropertyPriority(name));
+  }
+};
+
 /** Makes the copies (`copy`, in the order of the elements in `live`) show what the elements show, without a script or a file of their own. */
 export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: ToDataUrl): Promise<void> => {
   const jobs: Promise<void>[] = [];
@@ -146,6 +164,7 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     // An SVG animation, which the screenshot does not have either: it would go on in the report.
     if (['animate', 'animatemotion', 'animatetransform', 'set'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
+    keepStyle(from, to);
     if (isTag(from, 'canvas')) {
       showDrawing(from, to);
     } else if (isTag(from, 'img')) {

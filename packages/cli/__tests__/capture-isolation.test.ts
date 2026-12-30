@@ -69,6 +69,22 @@ describe('a story with an SVG that moves by itself', () => {
   });
 });
 
+describe('a story that sets a border with a variable, and one side of it apart', () => {
+  it('has the whole border in its snapshot, also around a canvas', () => {
+    const dir = path.join(tmp, 'border');
+    const set = "Object.assign(this.previousElementSibling.style, { border: '6px solid var(--line)', borderTopColor: 'red' })";
+    const element = (tag: string) => `<div><${tag}></${tag}><img src="data:," onerror="${set}"></div>`;
+    const font = 'font: 16px/1.5 var(--f)'; // has all its parts, and gives the 1.5 to the children
+    const html = `<div style="--line: #00f; --f: serif">${element('p')}${element('canvas')}<p style="${font}"></p></div>`;
+    buildStorybook(dir, [{ id: 'border--one', title: 'Border', name: 'One', width: 100, height: 20, color: '#ff0000', html }]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    const snapshot = readJson<{ html: string }>(path.join(shots, 'border--one__light.snapshot.json'));
+    assert.equal(snapshot.html.match(/border-color: red rgb\(0, 0, 255\) rgb\(0, 0, 255\);[^"]*border-width: 6px;/g)?.length, 2);
+    assert.ok(snapshot.html.includes(`<p style="${font}">`), snapshot.html);
+  });
+});
+
 describe('a story with an SVG that draws itself in', () => {
   it('is captured as it is in the end, and so is its snapshot', () => {
     const dir = path.join(tmp, 'svg-end');

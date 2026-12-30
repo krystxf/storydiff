@@ -4,7 +4,7 @@
 //                    [--app-dir .] [--project App.xcodeproj | --workspace App.xcworkspace]
 //                    [--test AppTests/StorydiffTests] [--themes light,dark]
 //
-// Env: STORYDIFF_IGNORE_STORY_NAMES  comma-separated story-name substrings the test skips
+// Env: STORYDIFF_IGNORE_STORY_NAMES  comma-separated parts of story names the test skips
 //                                    (default "All Variants")
 //      STORYDIFF_XCODEBUILD_ARGS     extra xcodebuild arguments, split like a shell would
 //      STORYDIFF_DERIVED_DATA        -derivedDataPath (default $RUNNER_TEMP/storydiff-ios/DerivedData).
