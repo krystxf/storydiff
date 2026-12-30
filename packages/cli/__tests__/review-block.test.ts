@@ -271,6 +271,7 @@ describe('read', () => {
     ['a comment after a value', text.replace(verdict, `${verdict} # yes`), line(6)],
     ['an escape write does not use', text.replace('"approved"', '"\\u0061pproved"'), line(6)],
     ['a message with bare backticks', write(withMessage('x')).replace('"x"', '"a```"'), line(7)],
+    ['a message with a bare quote', write(withMessage('x')).replace('"x"', '"a "b" c"'), /line 7 of the block is not the entry's message/],
   ];
   for (const [what, body, reason] of unreadable) {
     it(`refuses ${what}`, () => {
