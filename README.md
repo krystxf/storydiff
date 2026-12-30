@@ -867,6 +867,8 @@ Each changed story needs **at least one approval and no rejection from a code ow
   reviewer said before it does not count any more: their stories wait for a new review. When reviewers
   edit an approval of their own, it does not get newer: it stays behind a rejection they posted after it.
   A rejection does get newer when they edit it.
+- **A review that cannot be read** has the same effect as a comment that somebody else edited. When its
+  author mends or deletes it, what they said before it counts again.
 - **The check trusts everyone with write access:** it does not notice when one of them deletes the
   rejection of somebody else. After you change the base branch of a pull request, push again: its
   `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
