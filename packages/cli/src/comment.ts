@@ -163,8 +163,10 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
   // NOTE: only a report with review data has the review in it, and it has the hidden line too.
   const how =
     reportUrl && opts.latestBuild
-      ? `Approve or reject in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
-      : 'This commit has no report to review in: push again to get one.';
+      ? ` Approve or reject in <a href="${url(reportUrl)}">the report</a>, then post the comment it gives you here.`
+      : ' This commit has no report to review in: push again to get one.';
+  // When nobody can approve any of them, each says why, and a review would change nothing.
+  const canReview = opts.decision.stories.some(({ state, awaited }) => state === 'pending' || awaited.length > 0);
   const onBase = errors.some((e) => e.side !== 'head')
     ? ' One that always fails on the base can be skipped with `--ignore-story-names`.'
     : '';
@@ -184,7 +186,7 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
       waiting.length &&
         box(
           'WARNING',
-          `**${need(waiting.length)}${owners && !otherOwners.length ? ` by ${owners}` : ''}: ${waiting.length === 1 ? 'it looks' : 'they look'} different.** ${how}`,
+          `**${need(waiting.length)}${owners && !otherOwners.length ? ` by ${owners}` : ''}: ${waiting.length === 1 ? 'it looks' : 'they look'} different.**${canReview ? how : ''}`,
           waitingLines,
           maxListed,
         ),

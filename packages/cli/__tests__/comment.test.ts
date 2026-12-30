@@ -204,6 +204,16 @@ describe('evaluate.ts: the pure half', () => {
     assert.match(body, /⚠️ Line 2 of CODEOWNERS on the base branch cannot be read: `\[x\] @ann`\n/);
   });
 
+  it('renderComment: asks for no review where nobody can approve', () => {
+    const report = reportOf([item({})]);
+    const { body } = render(report, [], '* @first.last');
+    assert.match(
+      body,
+      /\*\*1 story needs approval: it looks different\.\*\*\n> - <b>[^<]*<\/b> — Nobody can approve it: .* Mend it on the base branch/,
+    );
+    assert.match(render(report, [], '* @ann').body, /it looks different\.\*\* This commit has no report to review in/);
+  });
+
   it('renderComment: many reviews that do not count push none that does out of the comment', () => {
     const button = item({});
     const guests = Array.from({ length: 31 }, (_, n) => ({ login: `guest${n}`, entries: [entry(button)] }));
