@@ -120,7 +120,9 @@ describe('a story that throws', () => {
 describe('a Storybook without stories', () => {
   const repo = path.join(tmp, 'empty-repo');
   const cli = (...args: string[]): Result =>
-    script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', ...args], repo);
+    script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', ...args], repo, {
+      GITHUB_ACTIONS: 'true',
+    });
 
   before(() => fixtureRepo(repo, repo));
 
@@ -133,6 +135,7 @@ describe('a Storybook without stories', () => {
     const empty = cli();
     assert.equal(empty.status, 1, empty.stdout);
     assert.match(empty.stderr, /No stories found: .*Check the `stories` globs/);
+    assert.match(empty.stderr, /^::error title=Storydiff::No stories found: /m);
     assert.doesNotMatch(empty.stdout, /Taking screenshots/);
   });
 
@@ -143,5 +146,6 @@ describe('a Storybook without stories', () => {
     const json: { totals: Record<string, number>; warnings: string[] } = JSON.parse(r.stdout);
     assert.deepEqual(json.totals, { changed: 0, added: 6, removed: 0, unchanged: 0 });
     assert.match(json.warnings.join(), /^[0-9a-f]{7} has no stories: all of yours show as added/);
+    assert.match(r.stderr, /^::warning title=Storydiff::[0-9a-f]{7} has no stories: /m);
   });
 });
