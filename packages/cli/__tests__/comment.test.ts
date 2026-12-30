@@ -250,7 +250,7 @@ describe('evaluate.ts: the pure half', () => {
     const { body, state } = render(report);
     assert.match(
       body,
-      /> \[!WARNING\]\n> \*\*What upgraded packages change does not show\.\*\* `pnpm-lock\.yaml` is not the same at the base/,
+      /> \[!WARNING\]\n> \*\*Changes from upgraded packages do not show\.\*\* `pnpm-lock\.yaml` is not the same at the base/,
     );
     assert.equal(state, 'success');
   });
