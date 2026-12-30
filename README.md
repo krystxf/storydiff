@@ -301,8 +301,9 @@ npx storydiff-cli --build-command "pnpm build-storybook"
 ```
 
 Your working tree is compared with the commit it forked from that branch, like a pull request.
-The first run downloads Chromium. Nothing has to be added to your `.gitignore`: the `.storydiff` folders
-that storydiff makes ignore themselves.
+The first run downloads Chromium. The `.storydiff` folders that storydiff makes ignore themselves. The build
+of your working tree stays in `storybook-static` (`--static-dir`), as after `storybook build`: have git
+ignore that folder.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
 (`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.19 or newer.
