@@ -8,7 +8,7 @@ import * as Effect from 'effect/Effect';
 
 import { openBrowser } from '../capture/browser.ts';
 import { readManifest } from '../lib.ts';
-import { fail, step } from '../messages.ts';
+import { annotate, fail, step } from '../messages.ts';
 import { runChild, runScript, type ForCommands } from '../processes.ts';
 import type { Settings } from '../settings.ts';
 import { resetFolder } from '../work-folder.ts';
@@ -50,7 +50,12 @@ export const captureStories = Effect.fnUntraced(function* (
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail('Taking screenshots failed (see above).');
   // Printed already, by the capture.
-  for (const m of yield* readManifest(out)) if (m.unsettled) warnings.push(`${m.title} › ${m.name} [${m.theme}], ${side}: ${m.unsettled}`);
+  for (const m of yield* readManifest(out)) {
+    if (!m.unsettled) continue;
+    const warning = `${m.title} › ${m.name} [${m.theme}], ${side}: ${m.unsettled}`;
+    warnings.push(warning);
+    annotate('warning', warning);
+  }
   if (!didSucceed)
     console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
 });

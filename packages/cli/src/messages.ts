@@ -9,6 +9,7 @@ export const step = (message: string): void => console.log(`\n▸ ${message}`);
 /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON (`warnings`). */
 export function warn(warnings: string[], message: string): void {
   warnings.push(message);
+  annotate('warning', message);
   console.warn(`\n! ${message}`);
 }
 

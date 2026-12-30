@@ -136,6 +136,7 @@ describe('a Storybook without stories', () => {
     assert.equal(empty.status, 1, empty.stdout);
     assert.match(empty.stderr, /No stories found: .*Check the `stories` globs/);
     assert.match(empty.stderr, /^::error title=Storydiff::No stories found: /m);
+    assert.match(cli('--bulid-command', 'x').stderr, /^::error title=Storydiff::[^s].*--bulid-command/m);
     assert.doesNotMatch(empty.stdout, /Taking screenshots/);
   });
 

@@ -173,7 +173,6 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   /** The exit code, and with --json the result as the last line of stdout. */
   function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING, report)): void {
     process.exitCode = code;
-    for (const warning of warnings) annotate('warning', warning);
     if (args.json) process.stdout.write(`${JSON.stringify(jsonResult(made, base, warnings, review))}\n`);
   }
   printTotals(report, base.shortBase);
@@ -208,11 +207,8 @@ const program = Effect.gen(function* () {
   // the temporary base worktree must not touch that index, so git finds the repository from cwd again.
   for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete process.env[name];
   const settings = yield* readSettings(options);
-  yield* compare(settings).pipe(
-    Effect.tapError((error) => Effect.sync(() => annotate('error', wordsOf(error)))),
-    Effect.mapError((cause) => new Failure({ message: `\nstorydiff: ${wordsOf(cause)}`, cause })),
-  );
-});
+  yield* Effect.mapError(compare(settings), (cause) => new Failure({ message: `\nstorydiff: ${wordsOf(cause)}`, cause }));
+}).pipe(Effect.tapError((error) => Effect.sync(() => annotate('error', wordsOf(error).replace(/^\s*storydiff: /, '')))));
 runMain(program, (signal) => {
   if (!isReviewing()) console.error(`\nstorydiff: stopped (${signal})`);
 });
