@@ -245,6 +245,16 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(render(reportOf([])).description, 'No visual changes');
   });
 
+  it('renderComment: warns that the base was built with the packages of the pull request', () => {
+    const report = { ...reportOf([item({ status: 'unchanged' })]), changedLockfiles: ['pnpm-lock.yaml'] };
+    const { body, state } = render(report);
+    assert.match(
+      body,
+      /> \[!WARNING\]\n> \*\*Changes from upgraded packages do not show\*\*, unless `--build-command` installs them\. `pnpm-lock\.yaml` is not the same at the base/,
+    );
+    assert.equal(state, 'success');
+  });
+
   it('renderComment: a failed capture blocks, whatever is approved', () => {
     const error = (over: Partial<CaptureError> = {}): CaptureError => ({
       key: 'ui-chart--default__light',

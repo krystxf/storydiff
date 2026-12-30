@@ -163,7 +163,10 @@ export const captureInfoSchema = Schema.Struct({
   devices: Schema.optionalKey(Schema.Array(captureDeviceSchema)),
   /** Why the stories have no accessibility results (a run on a device that could not check them). */
   a11yNote: Schema.optionalKey(Schema.String),
+  /** The lockfiles that are not the same at the base, when it was built with the head's packages all the same. */
+  changedLockfiles: Schema.optionalKey(Schema.Array(Schema.String)),
 });
+export type CaptureInfo = typeof captureInfoSchema.Type;
 
 export const reportSchema = Schema.Struct({
   ...captureInfoSchema.fields,

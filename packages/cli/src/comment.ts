@@ -136,6 +136,18 @@ function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, ite
     .join('');
 }
 
+/** What a pull request that upgrades packages must know: "no visual changes" says nothing about them. */
+function packagesBox(files: unknown): string {
+  if (!Array.isArray(files) || !files.length) return '';
+  const names = files.slice(0, MAX_PROBLEMS).map((file) => literal(cut(String(file), 200)));
+  return box(
+    'WARNING',
+    `**Changes from upgraded packages do not show**, unless \`--build-command\` installs them. ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} not the same at the base, but the base was built with the packages of this pull request. Set \`--base-install "<command that installs them>"\` in the \`args\` of the action, in each web or React Native job without it.`,
+    [],
+    0,
+  );
+}
+
 /** The new accessibility issues. Informational, like Storybook's default "todo" mode: they never change the status. */
 function a11yCount(t: unknown): string[] {
   const added = isRecord(t) ? num(t.new) : 0;
@@ -217,6 +229,7 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
   const write = (maxListed: number): string =>
     `${MARKER}\n${opts.latestBuild ? `${latestBuildLine(opts.latestBuild)}\n` : ''}${HEADING}\n\n` +
     (opts.isFork ? FORK_NOTE : '') +
+    packagesBox(report.changedLockfiles) +
     boxes(maxListed) +
     `${facts.join(' · ')}\n\n` +
     (changed.length ? reviewLines(opts.decision, items) : '');

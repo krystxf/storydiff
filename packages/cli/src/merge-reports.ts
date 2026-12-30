@@ -147,9 +147,11 @@ const mergeReports = Effect.gen(function* () {
   const sum = (field: 'stories' | 'violations' | 'new'): number => a11y.reduce((all, part) => all + part[field], 0);
   const devices = new Map(parts.flatMap((part) => part.devices ?? []).map((device) => [device.name, device]));
   const notes = parts.flatMap(({ platform, a11yNote }) => (a11yNote ? `${platform}: ${a11yNote}` : []));
+  const lockfiles = [...new Set(parts.flatMap((part) => part.changedLockfiles ?? []))];
   const report: Report = {
     ...(devices.size && { devices: [...devices.values()] }),
     ...(notes.length && { a11yNote: [...new Set(notes)].join(' ') }),
+    ...(lockfiles.length && { changedLockfiles: lockfiles }),
     totals,
     ...(a11y.length && { a11yTotals: { stories: sum('stories'), violations: sum('violations'), new: sum('new') } }),
     items,

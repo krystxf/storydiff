@@ -58,9 +58,14 @@ describe('a story that cannot be captured', () => {
     }
   });
 
-  it('does not fail without --fail-on-changes', () => {
+  it('does not fail without --fail-on-changes, and names a lockfile that the base does not have', () => {
+    const lockfile = path.join(app, 'yarn.lock');
+    fs.writeFileSync(lockfile, '');
     const r = ok(cli('HEAD'));
+    fs.rmSync(lockfile);
     assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
+    const report: { changedLockfiles: unknown } = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8'));
+    assert.deepEqual(report.changedLockfiles, ['apps/web/yarn.lock']);
   });
 
   for (const failure of [{ broken: true }, { throws: 'No theme' }]) {
