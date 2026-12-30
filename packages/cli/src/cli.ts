@@ -157,10 +157,10 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   yield* removeLeftTrees;
   if (settings.note) console.log(`\n${settings.note}`);
   const isApp = platform === 'ios' || platform === 'android'; // built without the packages of node_modules
-  if (!settings.baseInstall && !missing && !isApp) {
-    const outdated = dependencyWarning(yield* changedLockfiles({ ...place, baseSha: base.baseSha }), base.shortBase);
-    if (outdated) warn(warnings, outdated);
-  }
+  const hasHeadPackages = !settings.baseInstall && !missing && !isApp;
+  const lockfiles = hasHeadPackages ? yield* changedLockfiles({ ...place, baseSha: base.baseSha }) : [];
+  const outdated = dependencyWarning(lockfiles, base.shortBase);
+  if (outdated) warn(warnings, outdated);
 
   const sides = { place, base, folders, isBaseMissing: missing !== null };
   /** The devices the stories were captured on, and why they have no accessibility results (on a device). */
@@ -168,7 +168,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   if (platform === 'web') yield* captureWebSides(settings, sides, warnings);
   else captured = yield* captureNativeSides(settings, sides, warnings);
 
-  const made = yield* makeReport(settings, sides, captured);
+  const upgraded = lockfiles.length > 0 && { changedLockfiles: lockfiles.map(({ file }) => file) };
+  const made = yield* makeReport(settings, sides, { ...captured, ...upgraded });
   const { report, reportHtml, reportJson, isWritten } = made;
   /** The exit code, and with --json the result as the last line of stdout. */
   function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING, report)): void {

@@ -992,7 +992,8 @@ args: >-
 The pull request is built in the workspace, and its base in a checkout of its own in a temporary folder:
 
 - Keep `--base-install`. Without it the base is built with the packages of the pull request: what an
-  upgraded dependency changes does not show, and a removed one can break the build of the base.
+  upgraded dependency changes does not show, and a removed one can break the build of the base. The
+  comment warns when a lockfile has changed and there is no `--base-install`.
 - What earlier steps of the job generated or changed is only in the workspace, except `.env` files that git
   ignores, in the working directory and the folders above it. Do it in `--build-command`, or for the base in
   `--base-install`, such as `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`. A generated

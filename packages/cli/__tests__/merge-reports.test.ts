@@ -52,6 +52,7 @@ describe('merge-reports.ts', () => {
     part('storydiff-part-web-Linux-web-0-71-1', {
       items: [item({ snapshots }), item({ key: 'old', status: 'removed', images: { before: 'old.png' } })],
       a11yTotals: { stories: 1, violations: 3, new: 2 },
+      changedLockfiles: ['pnpm-lock.yaml'],
     });
     part('storydiff-part-ios-macOS-apps-0-71-1', { platform: 'ios', devices: [phone], a11yNote: 'Not checked.', errors: [failed] });
     for (const index of [1, 2])
@@ -65,6 +66,7 @@ describe('merge-reports.ts', () => {
       platform: 'react-native',
       items: [],
       a11yTotals: { stories: 10, violations: 20, new: 30 },
+      changedLockfiles: ['pnpm-lock.yaml', 'yarn.lock'],
     });
     ok(merge({ web: 'success', apps: 'success', docs: 'skipped' }));
 
@@ -84,6 +86,7 @@ describe('merge-reports.ts', () => {
     assert.deepEqual(report.devices, [phone]);
     assert.deepEqual(report.a11yTotals, { stories: 11, violations: 23, new: 32 });
     assert.equal(report.a11yNote, 'android: Not checked. ios: Not checked.');
+    assert.deepEqual(report.changedLockfiles, ['pnpm-lock.yaml', 'yarn.lock']);
     assert.equal(report.platform, undefined, 'it has no platform of its own');
   });
 
