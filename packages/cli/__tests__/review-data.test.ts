@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 
 import { write } from '../src/review-block.ts';
-import { forReport, reviewersOf, type ReviewData } from '../src/review-data.ts';
+import { formatVerdicts, forReport, reviewersOf, type ReviewData } from '../src/review-data.ts';
 import { decide } from '../src/review-decision.ts';
 
 it('forReport() keeps the decision and who said what, without the text of the comments', () => {
@@ -63,12 +63,13 @@ it('reviewersOf() counts stories, by what stands: rejected in one theme is rejec
     by('ann', 'b__dark', 'approved', 4),
     by('ben', 'b__dark', 'comment', 5),
     by('guest', 'b__dark', 'rejected', 6),
+    by('ann', 'c__dark', 'rejected', 7),
   ];
   const { stories } = forReport(
     decide({
-      stories: ['a__dark', 'a__light', 'b__dark'].map((key) => ({ key, look: 'a'.repeat(16), file: 'a.stories.tsx' })),
+      stories: ['a__dark', 'a__light', 'b__dark', 'c__dark'].map((key) => ({ key, look: 'a'.repeat(16), file: `${key}.stories.tsx` })),
       comments: said,
-      codeowners: undefined,
+      codeowners: 'c* @ben',
       canWrite: new Map([
         ['ann', true],
         ['ben', true],
@@ -76,12 +77,15 @@ it('reviewersOf() counts stories, by what stands: rejected in one theme is rejec
       ]),
     }),
   );
-  assert.deepEqual(
-    reviewersOf(stories, (key) => key.split('__')[0] ?? key),
-    [
-      { ...person('ann'), approved: 1, rejected: 1, isCounting: true },
-      { ...person('ben'), approved: 0, rejected: 0, isCounting: true },
-      { ...person('guest'), approved: 0, rejected: 0, isCounting: false },
-    ],
-  );
+  const reviewers = reviewersOf(stories, (key) => key.split('__')[0] ?? key);
+  assert.deepEqual(reviewers, [
+    { ...person('ann'), approved: 1, rejected: 1, uncounted: 1, isCounting: true },
+    { ...person('ben'), approved: 0, rejected: 0, uncounted: 0, isCounting: true },
+    { ...person('guest'), approved: 0, rejected: 0, uncounted: 1, isCounting: false },
+  ]);
+  assert.deepEqual(reviewers.map(formatVerdicts), [
+    '1 rejected, 1 approved, 1 not counted',
+    'no verdict on how it looks now',
+    'does not count',
+  ]);
 });
