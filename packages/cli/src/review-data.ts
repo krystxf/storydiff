@@ -110,9 +110,12 @@ export function reviewersOf(captures: readonly DecidedCapture[], storyOf: (key: 
 /** What a reviewer's verdicts come to, in words. */
 export function formatVerdicts({ approved, rejected, uncounted, isCounting }: Reviewer): string {
   if (!isCounting) return 'does not count';
-  const parts = [...(rejected ? [`${rejected} rejected`] : []), ...(approved ? [`${approved} approved`] : [])];
-  const verdicts = parts.join(', ') || 'no verdict on how it looks now';
-  return uncounted ? `${verdicts}, ${uncounted} not counted` : verdicts;
+  const parts = [
+    ...(rejected ? [`${rejected} rejected`] : []),
+    ...(approved ? [`${approved} approved`] : []),
+    ...(uncounted ? [`${uncounted} not counted`] : []),
+  ];
+  return parts.join(', ') || 'no verdict on how it looks now';
 }
 
 /** Why a capture cannot be approved now; null when it can. */

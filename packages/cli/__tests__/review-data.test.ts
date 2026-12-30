@@ -50,11 +50,11 @@ it('forReport() keeps the decision and who said what, without the text of the co
 
 it('reviewersOf() counts stories, by what stands: rejected in one theme is rejected', () => {
   const person = (login: string) => ({ login, avatar: `https://x.test/${login}.png`, profile: `https://x.test/${login}` });
-  const by = (login: string, story: string, verdict: 'approved' | 'rejected' | 'comment', editedAt = 1) => ({
+  const by = (login: string, story: string, verdict: 'approved' | 'rejected' | 'comment', editedAt = 1, look = 'a') => ({
     ...person(login),
     editedAt,
     url: 'https://x.test/1',
-    body: write({ commit: 'c'.repeat(40), stories: [{ story, look: 'a'.repeat(16), verdict }] }),
+    body: write({ commit: 'c'.repeat(40), stories: [{ story, look: look.repeat(16), verdict }] }),
   });
   const said = [
     by('ann', 'a__dark', 'approved'),
@@ -64,12 +64,17 @@ it('reviewersOf() counts stories, by what stands: rejected in one theme is rejec
     by('ben', 'b__dark', 'comment', 5),
     by('guest', 'b__dark', 'rejected', 6),
     by('ann', 'c__dark', 'rejected', 7),
+    by('ann', 'd__dark', 'rejected', 8, 'b'), // on an earlier look
   ];
   const { stories } = forReport(
     decide({
-      stories: ['a__dark', 'a__light', 'b__dark', 'c__dark'].map((key) => ({ key, look: 'a'.repeat(16), file: `${key}.stories.tsx` })),
+      stories: ['a__dark', 'a__light', 'b__dark', 'c__dark', 'd__dark'].map((key) => ({
+        key,
+        look: 'a'.repeat(16),
+        file: `${key}.stories.tsx`,
+      })),
       comments: said,
-      codeowners: 'c* @ben',
+      codeowners: 'c* @ben\nd* @ben',
       canWrite: new Map([
         ['ann', true],
         ['ben', true],
