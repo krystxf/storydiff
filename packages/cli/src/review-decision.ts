@@ -153,7 +153,8 @@ export const BLOCKED_BY: Record<Rule, string | null> = {
     'Nobody can approve it: none of the users that CODEOWNERS names for it has write access. Give one of them access, or change CODEOWNERS on the base branch, then run the workflow again.',
   'unreadable-owners':
     'Nobody can approve it: a line of CODEOWNERS that may name its owner cannot be read. Mend it on the base branch, then run the workflow again.',
-  'unusable-path': 'Nobody can approve it: storydiff could not tell which file the story is in. The log of the run says why.',
+  'unusable-path':
+    'Nobody can approve it: storydiff could not tell which file the story is in. The log of the run that took the screenshots says why.',
 };
 
 /** Whose write access decide() has to know: the owners of the stories, and the authors of
