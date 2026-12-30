@@ -79,31 +79,42 @@ export type Reviewer = Pick<ReportComment, 'login' | 'avatar' | 'profile'> & {
   /** The stories their verdict stands on: rejected in one theme is rejected. */
   approved: number;
   rejected: number;
+  /** The stories they approved or rejected as they look now, where their word does not count. */
+  uncounted: number;
   /** Whether anything they said is from someone whose word counts. */
   isCounting: boolean;
 };
 
 /** Who said something in a review, in the order in which they first did. `storyOf` names a capture's story. */
 export function reviewersOf(captures: readonly DecidedCapture[], storyOf: (key: string) => string): Reviewer[] {
-  const people = new Map<string, Reviewer & { verdicts: Map<string, 'approved' | 'rejected'> }>();
+  const people = new Map<string, Reviewer & { verdicts: Map<string, 'approved' | 'rejected'>; others: Set<string> }>();
   const all = captures.flatMap(({ key, feedback }) => feedback.map((one) => ({ ...one, story: storyOf(key) })));
-  for (const { comment, entry, story, isCounting, isDeciding } of all.toSorted((a, b) => a.comment.editedAt - b.comment.editedAt)) {
+  for (const { comment, entry, story, isCounting, isCurrent, isDeciding } of all.toSorted(
+    (a, b) => a.comment.editedAt - b.comment.editedAt,
+  )) {
     const { login, avatar, profile } = comment;
-    const person = people.get(login) ?? { login, avatar, profile, approved: 0, rejected: 0, isCounting: false, verdicts: new Map() };
+    const none = { approved: 0, rejected: 0, uncounted: 0, isCounting: false };
+    const person = people.get(login) ?? { login, avatar, profile, ...none, verdicts: new Map(), others: new Set() };
     people.set(login, person);
     person.isCounting ||= isCounting;
-    if (isDeciding && entry.verdict !== 'comment' && person.verdicts.get(story) !== 'rejected') person.verdicts.set(story, entry.verdict);
+    if (entry.verdict === 'comment') continue;
+    if (isDeciding && person.verdicts.get(story) !== 'rejected') person.verdicts.set(story, entry.verdict);
+    if (isCurrent && !isCounting) person.others.add(story);
   }
-  return Array.from(people.values(), ({ verdicts, ...person }) => {
+  return Array.from(people.values(), ({ verdicts, others, ...person }) => {
     const rejected = [...verdicts.values()].filter((verdict) => verdict === 'rejected').length;
-    return { ...person, approved: verdicts.size - rejected, rejected };
+    return { ...person, approved: verdicts.size - rejected, rejected, uncounted: others.size };
   });
 }
 
 /** What a reviewer's verdicts come to, in words. */
-export function formatVerdicts({ approved, rejected, isCounting }: Reviewer): string {
+export function formatVerdicts({ approved, rejected, uncounted, isCounting }: Reviewer): string {
   if (!isCounting) return 'does not count';
-  const parts = [...(rejected ? [`${rejected} rejected`] : []), ...(approved ? [`${approved} approved`] : [])];
+  const parts = [
+    ...(rejected ? [`${rejected} rejected`] : []),
+    ...(approved ? [`${approved} approved`] : []),
+    ...(uncounted ? [`${uncounted} not counted`] : []),
+  ];
   return parts.join(', ') || 'no verdict on how it looks now';
 }
 
