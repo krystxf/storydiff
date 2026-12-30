@@ -66,7 +66,7 @@ describe('evaluate.ts against the API', () => {
     // A story whose file the run did not find may have an owner: nobody can say who.
     await evaluate(reportOf([item({ file: null })]));
     assert.equal(last()[0], 'pending');
-    assert.match(gh.bodiesBy()[0] ?? '', /Nobody can approve it: the file of the story was not found/);
+    assert.match(gh.bodiesBy()[0] ?? '', /Nobody can approve it: storydiff could not tell which file/);
     gh.codeowners = {};
     await evaluate(reportOf([item({ file: null })]));
     assert.equal(last()[0], 'success', 'without CODEOWNERS it needs no file');

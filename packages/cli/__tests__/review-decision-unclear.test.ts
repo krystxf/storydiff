@@ -197,6 +197,7 @@ describe('a comment that someone else edited', () => {
   for (const [what, codeowners, all, states, status] of table) {
     it(`${what} -> ${states.join(', ')}`, () => {
       const result = on(all, codeowners);
+      if (states.includes('blocked')) assert.ok(result.unreadable.length, 'the comment that it waits for is named');
       assert.deepEqual(
         result.stories.map(({ state }) => state),
         states,
