@@ -853,11 +853,12 @@ Each changed story needs **at least one approval and no rejection from a code ow
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
   is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
-  admin). A code owner needs write access too. Reviews of anyone else are shown but do not count. That
-  includes bots, and members of a team that `CODEOWNERS` names next to a user. With a
-  `CODEOWNERS`, a web story whose file storydiff did not find cannot be approved: the comment says so.
-  An iOS or Android app does not say which file a story is in, so everyone with write access can approve
-  its stories, whatever `CODEOWNERS` says.
+  admin). A code owner needs write access too. When a line that GitHub cannot read may name the owner, and
+  no line before it names a user, nobody can approve until that line is mended: the comment names it.
+  Reviews of anyone else are shown but do not count. That includes bots, and members of a team that
+  `CODEOWNERS` names next to a user. With a `CODEOWNERS`, a web story whose file storydiff did not find
+  cannot be approved: the comment says so. An iOS or Android app does not say which file a story is in, so
+  everyone with write access can approve its stories, whatever `CODEOWNERS` says.
 - **What a review covers:** the stories as they look in the report it was made in. It keeps counting
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
